@@ -1,6 +1,6 @@
 import type { NotificationInterestRepository } from '../../notifications/interest/notificationInterestRepository'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
-import { fireEvent, render as renderUi, screen, waitFor, within, type RenderOptions } from '@testing-library/react'
+import { act, fireEvent, render as renderUi, screen, waitFor, within, type RenderOptions } from '@testing-library/react'
 import type { ReactElement } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -9,6 +9,7 @@ import {
 } from './HousingComplexDetailPanel'
 import { NotificationInterestProvider } from '../../notifications/interest/NotificationInterest'
 import type { FindComplexFloorPlans } from '../../housing/complexFloorPlans'
+import { saveBudget } from '../budget/useBudget'
 import { ComplexFloorPlansContext, createComplexFloorPlanStore } from '../floor-plans/ComplexFloorPlansContext'
 import { floorPlan } from '../floor-plans/floorPlanTestSupport'
 
@@ -60,7 +61,7 @@ const BASE_DETAIL: HousingComplexDetailData = {
       exclusiveArea: 44.87,
       supplyArea: 60.12,
       isDuplex: true,
-      maintenanceFee: 123_456,
+      maintenanceFee: null,
       basicRentalCondition: null,
       currentSupplyConditions: [],
     },
@@ -120,7 +121,7 @@ function FeedbackTargetProbe() {
 describe('HousingComplexDetailPanel', () => {
   // 올해가 아닌 날짜에는 '작년'이나 '내년'이 붙으므로 오늘을 고정한다.
   beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-01T03:00:00Z') }) })
-  afterEach(() => { vi.useRealTimers() })
+  afterEach(() => { vi.useRealTimers(); act(() => saveBudget(null)) })
 
   it('글자 버튼은 이 단지의 종류·ID·이름을 붙여 의견 창으로 넘긴다', () => {
     render(<Routes>
@@ -302,6 +303,21 @@ describe('HousingComplexDetailPanel', () => {
     expect(homes).toEqual([['101동 201호19.8㎡ · 6.0평', '100만원', '100,000원'], ['101동 302호30㎡ · 9.1평', '200만원', '100,000원']])
     expect(within(panel).getByRole('table', { name: '주택형별 임대 조건' })).toHaveTextContent('이전 임대 조건이번 공급 호수의 임대 조건과 달라요.')
     expect(within(panel).getByRole('article', { name: '서울가람 행복주택 101동 302호' })).toHaveTextContent('2순위보증금 400만원월세 150,000원')
+
+    // 이번 집과 이전 임대 조건이 함께 있어도 입력하는 줄은 하나고, 값은 두 표에 모두 붙는다.
+    act(() => saveBudget({ cash: 2_000_000, loanRate: 6 }))
+    expect(within(panel).getAllByRole('button', { name: /월 부담 계산/ })).toHaveLength(1)
+    expect(within(panel).getAllByRole('row', { name: /예상 월 부담/ }).map((row) => row.textContent)).toEqual([
+      expect.stringContaining('100,000원1순위 기준 · 이자 없음'), expect.stringContaining('100,000원1순위 기준 · 이자 없음'), expect.stringContaining('385,500원')])
+  })
+
+  it('공급 호수의 금액이 아직 없으면 월 부담을 계산하는 줄을 이전 임대 조건 위에 둔다', () => {
+    const undecided = { complexId: '17', buildingDong: '101', unitNumber: '201', unitTypeName: null, exclusiveArea: 19.8, roomCount: null, floorLabel: null, elevatorInstalled: null, genderLimit: null,
+      leases: [{ supplyTargetId: 't', target: '1순위', deposit: null, monthlyRent: null, maxConvertedDeposit: null, minConvertedMonthlyRent: null, noDepositMonthlyRent: null }] }
+    const past = { ...BASE_DETAIL.housingTypes[1], basicRentalCondition: BASIC }
+    const { panel } = renderPanel(detailWith({ rentalTypeLabel: '매입임대', housingTypes: [past], currentHomes: [{ announcementId: '201', groups: [], homes: [undecided] }] }))
+    const bar = within(panel).getByRole('button', { name: /월 부담 계산/ })
+    expect(bar.closest('section')).toContainElement(within(panel).getByRole('table', { name: '주택형별 임대 조건' }))
   })
 
   it('주택군으로 신청하는 건물은 신청 단위와 금액의 기준을 표 앞에 적고, 공고에서 고른 대상의 금액을 이어서 보인다', () => {
@@ -465,6 +481,21 @@ describe('HousingComplexDetailPanel', () => {
       expect(await screen.findByRole('button', { name: '평면도 보기' })).toHaveFocus()
       expect(screen.queryByText(/평면도 제공 여부|평면도 확인 중/)).toBeNull()
     })
+  })
+
+  it('관리비는 면적마다 공용관리비를 보이고 출처를 밝힌다', () => {
+    const { panel } = renderPanel(detailWith({
+      housingTypes: BASE_DETAIL.housingTypes.map((type, index) => ({ ...type, maintenanceFee: [75_100, 94_200][index]! })),
+    }))
+
+    const fees = within(panel).getByRole('table', { name: '전용면적별 공용관리비' })
+    expect(within(fees).getAllByRole('row').slice(1).map((row) => row.textContent)).toEqual(['36㎡약 75,100원', '44㎡약 94,200원'])
+    expect(within(panel).getByText('출처 K-apt')).toBeVisible()
+  })
+
+  it('관리비를 모르는 단지에는 관리비를 두지 않는다', () => {
+    const { panel } = renderPanel()
+    expect(within(panel).queryByRole('heading', { name: '관리비' })).not.toBeInTheDocument()
   })
 })
 

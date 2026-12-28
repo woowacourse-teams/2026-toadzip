@@ -155,6 +155,21 @@ button.complexName:hover strong {
   color: var(--ds-color-label);
 }
 
+.commonFee {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--ds-space-3);
+  margin: 0;
+  padding: var(--ds-space-2) 0 var(--ds-space-3);
+  color: var(--ds-color-label);
+}
+
+.commonFee span {
+  color: var(--ds-color-text);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
 .unconfirmed {
   margin-top: var(--ds-space-2);
 }

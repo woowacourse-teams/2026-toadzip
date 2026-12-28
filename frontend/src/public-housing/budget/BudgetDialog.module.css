@@ -1,0 +1,136 @@
+.content {
+  padding: 16px 24px 24px;
+  overflow-y: auto;
+}
+
+.heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-right: -10px;
+}
+
+.heading h2 {
+  margin: 0;
+  font-size: var(--ds-text-heading);
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  outline: none;
+}
+
+.field {
+  margin-top: var(--ds-space-4);
+}
+
+.field label {
+  display: block;
+  margin-bottom: 8px;
+  font-weight: 600;
+}
+
+.field label small {
+  color: var(--ds-color-label);
+  font-size: var(--ds-text-caption);
+  font-weight: 400;
+}
+
+.control {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.input {
+  width: 100%;
+  height: 52px;
+  box-sizing: border-box;
+  padding: 0 64px 0 14px;
+  border: 1px solid var(--ds-color-control-border);
+  border-radius: var(--ds-radius-control);
+  background: var(--ds-color-surface);
+  color: var(--ds-color-text);
+  font: inherit;
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+
+.input::placeholder {
+  color: var(--ds-color-muted);
+}
+
+.input:focus {
+  border-color: var(--ds-color-text);
+  outline: none;
+  box-shadow: inset 0 0 0 1px var(--ds-color-text);
+}
+
+.input[aria-invalid='true'] {
+  border-color: var(--ds-color-deadline);
+}
+
+.input[aria-invalid='true']:focus {
+  box-shadow: inset 0 0 0 1px var(--ds-color-deadline);
+}
+
+.unit {
+  position: absolute;
+  right: 14px;
+  color: var(--ds-color-label);
+  font-size: var(--ds-text-control-lg);
+  pointer-events: none;
+}
+
+/* 안내나 오류가 나타나도 창의 높이가 바뀌지 않게 한 줄을 비워 둔다. */
+.fieldNote {
+  min-height: 1.5em;
+  margin: 6px 0 0;
+  line-height: 1.5;
+  color: var(--ds-color-label);
+  font-size: var(--ds-text-caption);
+  word-break: keep-all;
+}
+
+.fieldNote[data-error] {
+  color: var(--ds-color-error-text);
+  font-weight: 600;
+}
+
+.additions {
+  margin-top: 4px;
+}
+
+.additions button {
+  min-height: 44px;
+}
+
+.basis {
+  margin: var(--ds-space-4) 0 0;
+  color: var(--ds-color-label);
+  font-size: var(--ds-text-caption);
+}
+
+.actions {
+  display: grid;
+  margin-top: var(--ds-space-3);
+}
+
+.clear {
+  min-height: 44px;
+  margin-top: 4px;
+  border: 0;
+  background: none;
+  color: var(--ds-color-label);
+  font: inherit;
+  cursor: pointer;
+}
+
+.clear:hover {
+  color: var(--ds-color-text);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.clear:focus-visible {
+  border-radius: var(--ds-radius-control);
+  outline: 2px solid var(--ds-color-action);
+}

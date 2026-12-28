@@ -95,11 +95,11 @@
   transform: translateX(3px);
 }
 
-.rows > tr + tr > * {
+.rows > tr + tr:not([data-monthly-cost]) > * {
   border-top: 1px solid var(--ds-color-divider);
 }
 
-.rows > tr > * {
+.rows > tr:not([data-monthly-cost]) > * {
   padding-block: 10px;
 }
 

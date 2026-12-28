@@ -148,6 +148,7 @@ export interface RawComplexHousingType {
   readonly floorPlanImageUrl: string | null
   readonly floorPlan3dImageUrl: string | null
   readonly isDuplex: boolean | null
+  /** 이 전용면적의 한 달 공용관리비 */
   readonly maintenanceFee: number | null
   readonly basicRentalCondition: ComplexBasicRentalCondition | null
   readonly currentSupplyConditions: readonly RawComplexSupplyCondition[]
@@ -214,6 +215,7 @@ export interface ComplexHousingType {
   readonly floorPlanImageUrl: string | null
   readonly floorPlan3dImageUrl: string | null
   readonly isDuplex: boolean | null
+  /** 이 전용면적의 한 달 공용관리비 */
   readonly maintenanceFee: number | null
   readonly basicRentalCondition: ComplexBasicRentalCondition | null
   readonly currentSupplyConditions: readonly ComplexSupplyCondition[]
@@ -502,6 +504,8 @@ export interface RawAnnouncementSupplyRow {
   readonly occupancyExpectedYearMonth: string | null
   readonly supplyType: string | null
   readonly totalSupplyHouseholdCount: number | null
+  /** 이 줄의 전용면적으로 나눈 한 달 공용관리비 */
+  readonly maintenanceFee?: number | null
   readonly targets: readonly RawAnnouncementSupplyTarget[]
 }
 
@@ -613,6 +617,8 @@ export interface AnnouncementSupplyRow {
   readonly occupancyExpectedYearMonth: string | null
   readonly supplyType: string | null
   readonly totalSupplyHouseholdCount: number | null
+  /** 이 줄의 전용면적으로 나눈 한 달 공용관리비 */
+  readonly maintenanceFee?: number | null
   readonly targets: readonly AnnouncementSupplyTarget[]
 }
 

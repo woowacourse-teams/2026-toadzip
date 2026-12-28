@@ -14,7 +14,8 @@ function keepAboveKeyboard(dialog: HTMLDialogElement): () => void {
   const fit = () => {
     const zoomed = viewport.scale > 1
     const top = zoomed ? 0 : viewport.offsetTop
-    const bottom = zoomed ? 0 : Math.max(0, dialog.clientHeight - top - viewport.height)
+    // 바닥에 붙은 시트는 창의 높이가 화면보다 낮으므로 창의 아래 끝이 가려진 만큼을 잰다.
+    const bottom = zoomed ? 0 : Math.max(0, dialog.getBoundingClientRect().bottom - top - viewport.height)
     dialog.style.setProperty('--covered-top', `${top}px`)
     dialog.style.setProperty('--covered-bottom', `${bottom}px`)
   }
@@ -66,7 +67,7 @@ export function ConditionModal({ labelledBy, describedBy, variant, role, onCance
     // Android Chrome은 뒤로 가기를 창의 cancel로 바꿔 단계를 건너뛴다. 휴대폰에서는 방문 기록으로만 받는다.
     if (stepped && window.matchMedia?.('(pointer: coarse)').matches) dialogRef.current?.setAttribute('closedby', 'none')
   }, [stepped])
-  useEffect(() => (variant === 'full' && dialogRef.current ? keepAboveKeyboard(dialogRef.current) : undefined), [variant])
+  useEffect(() => (variant !== 'confirm' && dialogRef.current ? keepAboveKeyboard(dialogRef.current) : undefined), [variant])
   useEffect(() => { if (dialogRef.current) holdBack(dialogRef.current, () => backRef.current(), 1 + stepsTaken) }, [stepsTaken])
   return createPortal(
     <dialog ref={dialogRef} role={role} aria-labelledby={labelledBy} aria-describedby={describedBy} className={`${styles.dialog} ${styles[variant]} ph-no-capture`}
