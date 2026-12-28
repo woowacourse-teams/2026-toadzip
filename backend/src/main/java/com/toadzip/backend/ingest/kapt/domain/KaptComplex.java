@@ -23,6 +23,8 @@ public class KaptComplex {
 
     /** 세대수나 면적이 비어 있던 단지는 이만큼 지난 뒤 다시 묻는다. */
     private static final Duration INCOMPLETE_INFO_AGE = Duration.ofDays(30);
+    /** K-apt가 세대수나 면적을 고칠 수 있어, 모두 받은 단지도 이만큼 지나면 다시 묻는다. */
+    private static final Duration INFO_AGE = Duration.ofDays(90);
     /** 받지 못한 단지는 하루를 쉬어, 늘 실패하는 단지가 하루 호출 한도를 쓰지 않게 한다. */
     private static final Duration REST_AFTER_FAILURE = Duration.ofDays(1);
 
@@ -90,7 +92,14 @@ public class KaptComplex {
         if (isResting(now)) {
             return false;
         }
-        return infoCollectedAt == null || !isDescribed() && !now.isBefore(infoCollectedAt.plus(INCOMPLETE_INFO_AGE));
+        return infoCollectedAt == null || !now.isBefore(infoCollectedAt.plus(infoAge()));
+    }
+
+    private Duration infoAge() {
+        if (isDescribed()) {
+            return INFO_AGE;
+        }
+        return INCOMPLETE_INFO_AGE;
     }
 
     public boolean isResting(Instant now) {
