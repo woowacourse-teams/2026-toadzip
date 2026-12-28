@@ -24,9 +24,9 @@ function setup(status: 'on' | 'off' = 'off', path = '/mypage/notifications') {
   const devices = vi.spyOn(pushDeviceRepository, 'devices').mockResolvedValue([])
   render(<MemoryRouter initialEntries={[path]}>
     <BookmarkProvider repository={{ list: async () => [], save: vi.fn(), remove: vi.fn() }} loadUser={async () => ({ id: 7, email: null })}>
-      <InterestContext value={{ userId: '7', mode: 'member', blocked: false, clearingAll: false, batchError: '', clearAll, retrying: false,
+      <InterestContext value={{ userId: '7', mode: 'member', blocked: false, scopeBlocked: false, clearingAll: false, batchError: '', clearAll, retrying: false,
         targets: [{ type: 'COMPLEX', id: '1', name: '첫 단지' }, { type: 'COMPLEX', id: '2', name: '둘째 단지' }, { type: 'ANNOUNCEMENT', id: '1', name: '공고', status: 'APPLYING', applicationStartDate: '2026-10-20', applicationEndDate: '2026-10-30' }, { type: 'REGION', id: '11', name: '서울' }],
-        requested: new Map(), resetSession: vi.fn(), refreshStatus, request: vi.fn(), expose: vi.fn() }}>
+        requested: new Map(), resetSession: vi.fn(), refreshStatus, request: vi.fn(), changeEligibleOnly: vi.fn(), expose: vi.fn() }}>
         <NotificationInboxContext value={{ userId: '7', repository: notificationRepository, unreadCount: 0, error: null, revision: 0, invalidate: vi.fn(), sessionExpired: vi.fn() }}>
           <NotificationPushContext value={{ client, error: '', retry: vi.fn() }}>
             <MyPageView onOpenComplex={vi.fn()} onOpenAnnouncement={vi.fn()} onBrowseAnnouncements={vi.fn()} onClose={vi.fn()} /><Location />

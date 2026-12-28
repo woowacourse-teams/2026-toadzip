@@ -1,0 +1,10 @@
+/* 문구 색과 크기는 두 관리 화면이 같다. */
+.setting { color: var(--ds-color-label); font-size: var(--ds-text-body); line-height: 1.5; }
+.setting p { margin: 0; word-break: keep-all; }
+.setting .paused { color: var(--ds-color-text); }
+.control { display: inline-flex; align-items: center; gap: var(--ds-space-3); min-height: 44px; cursor: pointer; }
+.control:has(button:disabled) { cursor: default; }
+/* 탭 아래 선과 겹쳐 두 줄로 보이지 않게 한다. */
+.entry { margin-top: -1px; }
+.guide { display: grid; gap: var(--ds-space-2); padding: var(--ds-space-4) 0; }
+.next { margin: 0; font-weight: 600; word-break: keep-all; }

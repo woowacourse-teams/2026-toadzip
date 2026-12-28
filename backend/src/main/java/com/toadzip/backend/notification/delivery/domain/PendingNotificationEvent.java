@@ -7,10 +7,15 @@ import java.util.List;
 import java.util.Optional;
 
 public record PendingNotificationEvent(long id, long announcementId, Instant occurredAt,
-        NotificationAudienceSnapshot snapshot, long recipientCursor, Long recipientUpperBound) {
+        NotificationAudienceSnapshot snapshot, long recipientCursor, Long recipientUpperBound, Long recipientUserId) {
 
     public boolean isScheduleReminder() {
         return snapshot != null && snapshot.schedule() != null;
+    }
+
+    /** 회원 한 명이 새로 지원할 수 있게 된 공고의 알림. */
+    public boolean isEligibleNotice() {
+        return snapshot != null && snapshot.eligibleNoticeId() != null;
     }
 
     public ScheduleReminder scheduleReminder() {
@@ -27,11 +32,12 @@ public record PendingNotificationEvent(long id, long announcementId, Instant occ
         if (!isScheduleReminder()) {
             return Optional.empty();
         }
-        return Optional.of(new NotificationAudienceSnapshot(title, List.of(), List.of(), snapshot.schedule()));
+        return Optional.of(NotificationAudienceSnapshot.schedule(title, snapshot.schedule()));
     }
 
     public PendingNotificationEvent withSnapshot(NotificationAudienceSnapshot targets, long upperBound) {
-        return new PendingNotificationEvent(id, announcementId, occurredAt, targets, recipientCursor, upperBound);
+        return new PendingNotificationEvent(id, announcementId, occurredAt, targets, recipientCursor, upperBound,
+                recipientUserId);
     }
 
     public String title() {
@@ -45,8 +51,8 @@ public record PendingNotificationEvent(long id, long announcementId, Instant occ
         return recipients.getLast().userId();
     }
 
-    /** 단지 연결을 기다리는 동안 발송 창이 닫히면 실패로 끝낸다. */
-    public NotificationOutboxStatus awaitingLinksStatus(Instant now) {
+    /** 단지 연결이나 재판정을 기다리는 동안 발송 창이 닫히면 실패로 끝낸다. */
+    public NotificationOutboxStatus postponedStatus(Instant now) {
         if (new NotificationDeliveryWindow(occurredAt).isOpenAt(now)) {
             return NotificationOutboxStatus.PENDING;
         }

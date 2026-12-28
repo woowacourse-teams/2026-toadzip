@@ -30,7 +30,7 @@ PostHog의 브라우저 분석 식별자는 회원과 연결하지 않으며, �
 새 허용 선택으로 기존 식별자의 기간을 연장하지 않는다. 동의 철회·만료·재동의 필요 또는 현재
 범위의 유효한 허용이 없음을 확인하면 폐기한다. 닫힌 브라우저의 만료 식별자는 다음 실행 때
 삭제하며 재사용하지 않는다. 공개 전체 안내는
-[privacy-2026-11-10-v1](../../../backend/src/main/resources/privacy/privacy-2026-11-10-v1.md)을 따른다.
+[privacy-2026-12-28-v1](../../../backend/src/main/resources/privacy/privacy-2026-12-28-v1.md)을 따른다.
 
 `AnalyticsCollectionPolicy`는 현재 범위와 일치하고 만료되지 않은 `GRANTED`만 허용한다.
 전면 수집 차단이나 이를 해제하는 별도 환경 플래그는 없다. 현재 유효한 동의가 있으면

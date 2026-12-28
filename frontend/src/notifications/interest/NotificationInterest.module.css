@@ -50,6 +50,10 @@
 .input { box-sizing: border-box; width: 100%; min-height: 46px; padding: 10px 12px; border: 1px solid #cbd9d0; border-radius: 10px; background: #fff; color: #263b33; font: inherit; }
 .input::placeholder { color: #8b9b90; }
 .hint { margin: 8px 0 0; color: var(--muted); font-size: 12px; line-height: 1.6; word-break: keep-all; }
+.scope { display: flex; flex-direction: column; align-items: flex-start; gap: var(--ds-space-2); }
+.choice { display: inline-flex; align-items: center; gap: var(--ds-space-2); min-height: 44px; font-size: var(--ds-text-body); font-weight: 600; cursor: pointer; }
+.choice input { width: 20px; height: 20px; margin: 0; accent-color: var(--ds-color-brand); cursor: inherit; }
+.choice:has(input:disabled) { color: var(--ds-color-label); cursor: default; }
 .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 22px; }
 .error { color: #a12622; }
 .feedback {
@@ -64,7 +68,12 @@
   border-radius: 10px;
   background: var(--surface, #fff);
   box-shadow: 0 4px 20px rgb(0 0 0 / 15%);
+  /* 읽기만 하는 안내라 그 아래에 있는 스위치와 버튼을 막지 않는다. */
+  pointer-events: none;
+  animation: feedback-appear .16s ease-out;
 }
+@keyframes feedback-appear { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .feedback { animation: none; } }
 .feedback p { margin: 0; font-size: 0.875rem; }
 /* 모바일 하단 내비게이션, 지도 출처 표기와 오른쪽 지도 컨트롤 열을 가리지 않는다. */
 @media (max-width: 767px), (hover: none) and (pointer: coarse) {

@@ -12,6 +12,8 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 @ConditionalOnProperty(name = "app.notification.materializer-enabled", havingValue = "true")
 class NotificationMaterializerJob {
+    /** 회원 한 명짜리 이벤트가 몰려도 한 번에 비울 수 있게 넉넉히 둔다. 일정 알림 발행이 같은 스레드를 쓰므로 끝은 있어야 한다. */
+    private static final int MAX_PAGES = 200;
     private final NotificationMaterializationService service;
     private final Clock clock;
     private final NotificationScheduleService schedules;
@@ -27,8 +29,8 @@ class NotificationMaterializerJob {
     @Scheduled(fixedDelayString = "${app.notification.materializer-delay:10000}",
             scheduler = "notificationMaterializerScheduler")
     public void materialize() {
-        for (int page = 0; page < 20; page++) {
-            if (service.materializeNextPage(clock.instant(), 200) == 0) {
+        for (int page = 0; page < MAX_PAGES; page++) {
+            if (service.materializeNextPage(clock.instant(), 200).isEmpty()) {
                 return;
             }
         }

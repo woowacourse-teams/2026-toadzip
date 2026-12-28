@@ -75,9 +75,10 @@ public class NotificationDeliveryRepository {
             rows = jdbc.query(SELECT + """
                     WHERE d.group_id IS NULL AND d.status='PENDING' AND d.device_id=? AND d.device_binding_version=?
                         AND n.user_id=? AND n.created_at<=? AND n.content::jsonb->>'targetType'='REGION'
-                        AND n.content::jsonb->>'targetId'=? ORDER BY d.id FOR UPDATE OF d
+                        AND n.content::jsonb->>'targetId'=? AND n.content::jsonb->>'type'=?
+                        ORDER BY d.id FOR UPDATE OF d
                     """, this::candidate, first.deviceId(), first.bindingVersion(), first.userId(),
-                    Timestamp.from(candidate.readyAt()), first.content().targetId());
+                    Timestamp.from(candidate.readyAt()), first.content().targetId(), first.content().type());
         }
         UUID token = UUID.randomUUID();
         long groupId = group;

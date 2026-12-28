@@ -16,6 +16,11 @@ public record EligibilityBasis(
         return availability.isAvailable();
     }
 
+    /** 회원 조건과 판정 방식은 그대로이고 공고 쪽만 바뀌었다. */
+    public boolean differsOnlyByNotice(EligibilityBasis previous) {
+        return profileVersion == previous.profileVersion && evaluatorVersion.equals(previous.evaluatorVersion);
+    }
+
     public String noticeKey() {
         return announcementId + ":" + ruleSetId + ":" + availability.name() + ":" + applicationStatus + ":"
                 + evaluatorVersion;

@@ -74,25 +74,25 @@ class NotificationMaterializationConcurrencyIntegrationTest {
             try {
                 assertThat(claimed.await(5, TimeUnit.SECONDS)).isTrue();
                 var second = executor.submit(() -> service.materializeNextPage(NOW, 200));
-                assertThat(second.get(5, TimeUnit.SECONDS)).isZero();
+                assertThat(second.get(5, TimeUnit.SECONDS)).isEmpty();
             } finally {
                 release.countDown();
             }
-            assertThat(first.get(5, TimeUnit.SECONDS)).isEqualTo(200);
+            assertThat(first.get(5, TimeUnit.SECONDS)).hasValue(200);
         }
         assertThat(count()).isEqualTo(200);
     }
 
     @Test
     void 두번째_페이지_롤백후_재처리해도_누락과_중복이_없다() {
-        assertThat(service.materializeNextPage(NOW, 200)).isEqualTo(200);
+        assertThat(service.materializeNextPage(NOW, 200)).hasValue(200);
         new TransactionTemplate(manager).executeWithoutResult(status -> {
-            assertThat(service.materializeNextPage(NOW, 200)).isEqualTo(200);
+            assertThat(service.materializeNextPage(NOW, 200)).hasValue(200);
             status.setRollbackOnly();
         });
         assertThat(count()).isEqualTo(200);
-        assertThat(service.materializeNextPage(NOW, 200)).isEqualTo(200);
-        assertThat(service.materializeNextPage(NOW, 200)).isEqualTo(50);
+        assertThat(service.materializeNextPage(NOW, 200)).hasValue(200);
+        assertThat(service.materializeNextPage(NOW, 200)).hasValue(50);
         assertThat(count()).isEqualTo(450);
     }
 

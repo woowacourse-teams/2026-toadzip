@@ -1,15 +1,21 @@
 package com.toadzip.backend.eligibility.service;
 
+import com.toadzip.backend.eligibility.domain.EligibilityAvailability;
+import com.toadzip.backend.eligibility.domain.EligibilityBasis;
 import com.toadzip.backend.eligibility.domain.EligibilityDecision;
 import com.toadzip.backend.eligibility.domain.EligibilityWork.Kind;
 import com.toadzip.backend.eligibility.domain.EligibilityWork;
+import com.toadzip.backend.eligibility.domain.EligibleNoticeDiscovered;
 import com.toadzip.backend.eligibility.domain.StoredEligibilityResult;
 import com.toadzip.backend.eligibility.repository.EligibilityResultRepository;
 import com.toadzip.backend.eligibility.repository.EligibilityWorkRepository;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -20,15 +26,17 @@ public class EligibilityRecheckTransactions {
     private final EligibilityResultRepository results;
     private final EligibilitySnapshotService snapshots;
     private final Clock clock;
+    private final ApplicationEventPublisher events;
     private final int leaseSeconds;
 
     public EligibilityRecheckTransactions(EligibilityWorkRepository work, EligibilityResultRepository results,
-            EligibilitySnapshotService snapshots, Clock clock,
+            EligibilitySnapshotService snapshots, Clock clock, ApplicationEventPublisher events,
             @Value("${comparison.recheck.lease-seconds:120}") int leaseSeconds) {
         this.work = work;
         this.results = results;
         this.snapshots = snapshots;
         this.clock = clock;
+        this.events = events;
         this.leaseSeconds = Math.max(1, leaseSeconds);
     }
 
@@ -71,23 +79,42 @@ public class EligibilityRecheckTransactions {
             return true;
         }
         results.save(new StoredEligibilityResult(basis, evaluated.result(), clock.instant()));
-        updateDiscovery(evaluated, previous);
+        updateDiscovery(claimed.kind(), evaluated, previous);
         return true;
     }
 
-    private void updateDiscovery(StoredEligibilityResult current, Optional<StoredEligibilityResult> previous) {
+    /**
+     * 정정본의 신청자격이 아직 공개되지 않아 판정하지 못했으면 앞서 찾은 발견을 그대로 둔다.
+     * 정정공고는 신청 단위 ID가 모두 바뀌므로, 남아 있는 발견으로 이미 지원할 수 있던 공고인지 가린다.
+     */
+    private void updateDiscovery(Kind kind, StoredEligibilityResult current,
+            Optional<StoredEligibilityResult> previous) {
+        if (current.basis().availability() == EligibilityAvailability.NOT_STRUCTURED) {
+            return;
+        }
+        var known = results.discovery(current.basis().userId(), current.basis().rootAnnouncementId());
         List<String> eligible = eligible(current.result());
         List<String> earlier = previous.map(stored -> eligible(stored.result())).orElse(List.of());
         List<String> newlyEligible = eligible.stream().filter(option -> !earlier.contains(option)).toList();
         if (!newlyEligible.isEmpty()) {
-            results.newDiscovery(current.basis(), newlyEligible, clock.instant());
+            Instant now = clock.instant();
+            UUID discoveryId = results.newDiscovery(current.basis(), newlyEligible, now);
+            if (known.isEmpty() && causedByNotice(kind, current.basis(), previous)) {
+                events.publishEvent(new EligibleNoticeDiscovered(current.basis().userId(),
+                        current.basis().rootAnnouncementId(), current.basis().announcementId(), discoveryId, now));
+            }
             return;
         }
-        var discovery = results.discovery(current.basis().userId(), current.basis().rootAnnouncementId());
-        if (discovery.isPresent()) {
-            results.refreshDiscovery(current.basis(), discovery.get().optionIds().stream()
+        if (known.isPresent()) {
+            results.refreshDiscovery(current.basis(), known.get().optionIds().stream()
                     .filter(eligible::contains).toList());
         }
+    }
+
+    /** 저장한 조건으로 한 바퀴를 다 판정한 뒤에 공고 쪽이 바뀌어 생긴 발견만 공고 때문으로 본다. */
+    private boolean causedByNotice(Kind kind, EligibilityBasis current, Optional<StoredEligibilityResult> previous) {
+        return kind == Kind.NOTICE && work.profileProgress(current.userId()).completed(current.profileVersion())
+                && previous.map(stored -> current.differsOnlyByNotice(stored.basis())).orElse(true);
     }
 
     private List<String> eligible(EligibilityDecision result) {

@@ -12,6 +12,7 @@ import com.toadzip.backend.notification.delivery.service.NotificationScheduleSer
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.OptionalInt;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
@@ -31,15 +32,29 @@ class NotificationJobConfigurationTest {
     }
 
     @Test
-    void 한번_실행에서_최대_20페이지만_처리한다() {
+    void 한번_실행에서_최대_200페이지만_처리한다() {
         var service = mock(NotificationMaterializationService.class);
         Instant now = Instant.parse("2026-10-13T00:00:00Z");
-        when(service.materializeNextPage(now, 200)).thenReturn(200);
-        new NotificationMaterializerJob(service, Clock.fixed(now, ZoneOffset.UTC),
-                mock(NotificationScheduleService.class), new NotificationProperties(false, true, false, null, null))
-                .materialize();
-        verify(service, times(20)).materializeNextPage(now, 200);
+        when(service.materializeNextPage(now, 200)).thenReturn(OptionalInt.of(200));
+        materializerJob(service, now).materialize();
+        verify(service, times(200)).materializeNextPage(now, 200);
     }
+
+    @Test
+    void 알릴_회원이_없는_이벤트가_이어져도_이벤트가_없을_때까지_처리한다() {
+        var service = mock(NotificationMaterializationService.class);
+        Instant now = Instant.parse("2026-10-13T00:00:00Z");
+        when(service.materializeNextPage(now, 200))
+                .thenReturn(OptionalInt.of(0), OptionalInt.of(0), OptionalInt.of(3), OptionalInt.empty());
+        materializerJob(service, now).materialize();
+        verify(service, times(4)).materializeNextPage(now, 200);
+    }
+
+    private NotificationMaterializerJob materializerJob(NotificationMaterializationService service, Instant now) {
+        return new NotificationMaterializerJob(service, Clock.fixed(now, ZoneOffset.UTC),
+                mock(NotificationScheduleService.class), new NotificationProperties(false, true, false, null, null));
+    }
+
     @Test
     void 일정도_발행_활성화_설정에만_현재_시각으로_발행한다() {
         var schedules = mock(NotificationScheduleService.class);

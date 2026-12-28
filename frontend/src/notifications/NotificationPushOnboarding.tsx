@@ -66,7 +66,7 @@ function Invitation({ userId }: { readonly userId: string }) {
     void context?.client?.enable()
   }
   return <NotificationDialog title="이 기기에서도 알림을 받을까요?" onClose={close}>
-    <p>등록한 관심 단지·지역에 새 공고가 올라오면 알려드려요.</p>
+    <p>등록한 관심 단지·지역에 새 공고가 올라오면 알려 드려요.</p>
     <div className={styles.note}>관심 알림은 다시 신청하지 않아도 돼요.<br />알림 설정에서 언제든 끌 수 있어요.</div>
     {(state.message || context?.error) && <p role={state.status === 'error' || context?.error ? 'alert' : 'status'}>{context?.error || state.message}</p>}
     <div className={styles.actions}>

@@ -14,6 +14,7 @@ public record NotificationSettingsResponse(
         long settingsRevision,
         CurrentTarget currentTarget
 ) {
-    public record CurrentTarget(boolean active, Instant expiresAt, String noticeVersion, Instant requestedAt) {
+    public record CurrentTarget(boolean active, Instant expiresAt, String noticeVersion, Instant requestedAt,
+                                boolean eligibleOnly) {
     }
 }

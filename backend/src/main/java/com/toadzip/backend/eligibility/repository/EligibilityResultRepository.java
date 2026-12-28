@@ -85,6 +85,11 @@ public class EligibilityResultRepository {
                 .params(userId, rootId).query(this::discovery).optional();
     }
 
+    public Optional<Discovery> discovery(long userId, UUID eventId) {
+        return jdbc.sql("SELECT * FROM comparison_discoveries WHERE user_id = ? AND event_id = ?")
+                .params(userId, eventId).query(this::discovery).optional();
+    }
+
     public List<Discovery> discoveriesAfter(long userId, long cursor, int limit) {
         return jdbc.sql("SELECT d.* FROM comparison_discoveries d JOIN comparison_notice_rechecks n"
                         + " ON n.announcement_id = d.announcement_id WHERE d.user_id = ? AND d.announcement_id > ?"
@@ -92,8 +97,8 @@ public class EligibilityResultRepository {
                 .params(userId, cursor, limit).query(this::discovery).list();
     }
 
-    public void newDiscovery(EligibilityBasis basis, List<String> options, Instant now) {
-        jdbc.sql("""
+    public UUID newDiscovery(EligibilityBasis basis, List<String> options, Instant now) {
+        return jdbc.sql("""
                         INSERT INTO comparison_discoveries(user_id, announcement_id, profile_version,
                             notice_generation, option_ids, discovered_at)
                         VALUES (?, ?, ?, ?, ?::jsonb, ?)
@@ -101,8 +106,10 @@ public class EligibilityResultRepository {
                             profile_version = EXCLUDED.profile_version, notice_generation = EXCLUDED.notice_generation,
                             option_ids = EXCLUDED.option_ids, discovered_at = EXCLUDED.discovered_at,
                             acknowledged_at = NULL
+                        RETURNING event_id
                         """).params(basis.userId(), basis.rootAnnouncementId(), basis.profileVersion(),
-                        basis.noticeGeneration(), codec.write(options), now.atOffset(ZoneOffset.UTC)).update();
+                        basis.noticeGeneration(), codec.write(options), now.atOffset(ZoneOffset.UTC))
+                .query(UUID.class).single();
     }
 
     public void refreshDiscovery(EligibilityBasis basis, List<String> options) {

@@ -76,6 +76,17 @@ public class NotificationSubscriptionRepository {
         return previous.activationOutcome(now);
     }
 
+    /** 받고 있는 관심 지역 알림의 받는 범위만 바꾼다. 유효기간은 늘리지 않는다. */
+    public void changeEligibleOnly(long userId, String regionCode, boolean eligibleOnly, Instant now) {
+        int updated = jdbcTemplate.update("""
+                UPDATE notification_subscriptions SET eligible_only = ?, updated_at = ?
+                WHERE user_id = ? AND target_type = 'REGION' AND target_id = ? AND active
+                """, eligibleOnly, Timestamp.from(now), userId, regionCode);
+        if (updated != 1) {
+            throw new ConcurrencyFailureException("알림 신청을 갱신할 수 없습니다.");
+        }
+    }
+
     public NotificationInterestOutcome cancel(
             long userId, NotificationTargetType type, String id, Instant now) {
         lockEmailPreference(userId);

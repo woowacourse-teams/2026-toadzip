@@ -6,7 +6,9 @@ import { NotificationDeviceList } from '../NotificationDeviceList'
 import { MobileInstallAction } from '../../install/MobileInstall'
 import { NotificationPushControl } from '../NotificationPushControl'
 import { Button } from '../../design-system/components/Button'
+import { EligibleOnlyGuide, EligibleOnlySetting } from './EligibleOnlySetting'
 import { useNotificationInterests } from './NotificationInterestContext'
+import { useConditions } from '../../user/conditions/ConditionsContext'
 import type { NotificationTargetType } from './notificationInterestRepository'
 import styles from './NotificationSettings.module.css'
 import { announcementPath, complexPath } from '../../explorer-location/detailLocation'
@@ -17,6 +19,7 @@ const groups = [
 
 export function NotificationSettings() {
   const context = useNotificationInterests()
+  const conditionsLoading = useConditions().mode === 'loading'
   const returnState = useMyPageReturnState()
   const tabs = useRef<Array<HTMLButtonElement | null>>([])
   const id = useId()
@@ -64,14 +67,17 @@ export function NotificationSettings() {
     <section id={`${id}-panel`} role="tabpanel" aria-labelledby={`${id}-${selected.type}`} tabIndex={0} className={styles.panel}>
       {targets.length === 0
         ? <p className={styles.empty}>{context.targets.length === 0 ? '등록한 알림이 없어요.' : `등록한 ${selected.title} 알림이 없어요.`}</p>
-        : <ManagementTable label={`${selected.title} 알림 신청 내역`}>
+        : selected.type === 'REGION' && conditionsLoading ? <p role="status">불러오는 중…</p>
+        : <>{selected.type === 'REGION' && <EligibleOnlyGuide />}<ManagementTable label={`${selected.title} 알림 신청 내역`}>
           {targets.map((target) => <ManagementRow key={target.id} actions={
             <Button variant="secondary" disabled={context.blocked} aria-label={`${target.name} 알림 해제`}
               onClick={(event) => { tabs.current[groups.findIndex(group => group.type === selected.type)]?.focus(); context.request({ target, source: 'SETTING' }, event.currentTarget) }}>알림 해제</Button>
           }><strong>{target.type === 'REGION' ? target.name : <Link
             to={target.type === 'COMPLEX' ? complexPath(encodeURIComponent(target.id)) : announcementPath(encodeURIComponent(target.id))}
-            state={returnState}>{target.name}</Link>}</strong></ManagementRow>)}
-        </ManagementTable>}
+            state={returnState}>{target.name}</Link>}</strong>
+            {target.type === 'REGION' && <EligibleOnlySetting target={target} />}
+          </ManagementRow>)}
+        </ManagementTable></>}
     </section>
     <div className={styles.deviceSettings}><NotificationPushControl /><MobileInstallAction /><NotificationDeviceList /></div>
   </div>
