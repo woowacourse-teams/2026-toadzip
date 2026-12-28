@@ -38,7 +38,10 @@ public enum DataPipelineType {
             DataPipelineStep.COLLECT_REFINE_GH_ANNOUNCEMENTS),
     /** 공고 수집과 따로 돌아, 기관 웹페이지를 읽지 못해도 공고 수집의 성공 기록이 멈추지 않는다. */
     FLOOR_PLAN_COLLECTION("floor-plan-collection", Domain.ANNOUNCEMENT, false, false, null, null, true, List.of(
-            DataPipelineStep.COLLECT_REFINE_FLOOR_PLANS));
+            DataPipelineStep.COLLECT_REFINE_FLOOR_PLANS)),
+    /** 기관이 매달 새로 올리는 지난 모집 결과. 새 자료가 없으면 확인만 하고 끝난다. */
+    RECRUITMENT_RESULT_COLLECTION("recruitment-result-collection", Domain.ANNOUNCEMENT, false, false, null, null, true,
+            List.of(DataPipelineStep.COLLECT_RECRUITMENT_RESULTS));
 
     private final String pathValue;
     private final Domain domain;

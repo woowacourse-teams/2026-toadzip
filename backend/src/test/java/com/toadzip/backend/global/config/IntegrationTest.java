@@ -18,6 +18,7 @@ import com.toadzip.backend.ingest.lh.refinement.service.LhScheduleAttachmentWrit
 import com.toadzip.backend.ingest.pipeline.service.DataPipelineRunner;
 import com.toadzip.backend.ingest.sh.collection.repository.ShAnnouncementExternalRepository;
 import com.toadzip.backend.ingest.lh.floorplan.repository.LhAnnouncementPageClient;
+import com.toadzip.backend.ingest.lh.result.repository.LhRecruitmentResultClient;
 import com.toadzip.backend.location.repository.external.JusoAddressClient;
 import com.toadzip.backend.location.repository.external.NaverGeocodingClient;
 import com.toadzip.backend.notification.delivery.repository.NotificationOutboxRepository;
@@ -65,6 +66,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
         GhAnnouncementExternalRepository.class,
         ShAnnouncementExternalRepository.class,
         LhAnnouncementPageClient.class,
+        LhRecruitmentResultClient.class,
         AnnouncementAttachmentClient.class,
         NaverLocationSearchRepository.class,
         NaverGeocodingClient.class

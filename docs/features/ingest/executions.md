@@ -36,7 +36,7 @@
 
 ## 실행 방법
 
-- 수집·정제는 관리자 요청으로 시작한다. 공고 수집(LH `announcement-sync`, SH·GH 게시판 수집)과 평면도 수집은 운영 홈과 공고 수집 화면에서 공유하는 `자동 수집·추출` 스위치를 켜 두면 서버가 스스로도 시작한다([자동 실행](../../operations/ingest/execution-controls.md#자동-실행)). 서버 부팅과 장애 복구는 새 ingest 실행을 만들지 않는다.
+- 수집·정제는 관리자 요청으로 시작한다. 공고 수집(LH `announcement-sync`, SH·GH 게시판 수집), 평면도 수집과 지난 모집 결과 수집은 운영 홈과 공고 수집 화면에서 공유하는 `자동 수집·추출` 스위치를 켜 두면 서버가 스스로도 시작한다([자동 실행](../../operations/ingest/execution-controls.md#자동-실행)). 서버 부팅과 장애 복구는 새 ingest 실행을 만들지 않는다.
 - 알림 보관 기간 정리는 공통 스케줄링으로 실행하는 별도 작업이다.
 - 관리자가 `POST /api/admin/ingest/pipelines/{type}`으로 본문 없이 직접 시작한다. 공공데이터포털 수집 키는 서버 설정만 쓴다([수집 키](../../operations/ingest/execution-controls.md#수집-키)). `announcement-sync`(화면 이름 LH 공고 갱신)는 하나의 실행 ID·잠금으로 LH 공고 수집 후 정제를 수행한다.
 - 마이홈 단지 수집·정제·신규 등록은 지원을 종료했다. 단지·주택형은 공고와 PDF 보정으로만 바뀐다. `complex-collection`·`complex-registration`·`complex-refinement`·`complex-sync` 시작, LH 세대수 보강(`/api/admin/ingest/lh/housing-type-households`)의 실행·단지 연결·대상 결정 `POST`는 `410 INGEST_OPERATION_RETIRED`로 거절하고 실행을 만들지 않는다. 지난 실행 이력과 비교 조회(`GET`)는 그대로 쓴다. 마이홈 단지·공고 정제 실패 기록 테이블과 그 조회 API(`/api/admin/ingest/myhome/complex-mappings`·`announcement-mappings`)·단지 정제 실행 경로는 없앴다(`V20261219_04`).
@@ -164,3 +164,10 @@ LH 공고 상세 API는 평면도 파일명만 주고 단지·주택형과 이�
 - LH 공공데이터: 목록에 적힌 도로명주소의 분양전환 공공임대 단지가 하나일 때 잇는다. 목록을 만드는 방법은 [단지 평면도](../search/floor-plans.md#lh-공공데이터-그림-다시-만들기)를 따른다.
 - GH: 공고 수집이 저장한 `gh_announcement_source.districts`의 그림 주소를 쓴다. 지구 이름이 같은 준비 단지가 이어진 단지에 붙인다. 주택형 상세의 그림 중 평면도(`atchFlag=gp`)만 쓰고 단지 조감도(`tdp`)는 쓰지 않는다. 주택형 상세에 평면도가 없는 형은 지구 그림에서 이름에 그 형과 `평면도`가 함께 적힌 것으로 채운다.
 - 이을 단지를 정하지 못한 원천 단지는 붙이지 않고 보고서의 `unlinkedSourceCount`로 센다.
+
+## 지난 모집 결과 수집
+
+`POST /api/admin/ingest/pipelines/recruitment-result-collection`은 `지난 모집 결과 수집` 한 단계다. 공공데이터포털에 LH가 올린 [매입임대주택 모집 결과](https://www.data.go.kr/data/15179716/fileData.do) CSV를 받아 `recruitment_results`를 통째로 바꾼다. 기관 자료가 지난 결과를 모두 담고 있어 이전 행을 남기지 않는다. 쓰임새와 견주는 규칙은 [지난 모집 결과](../announcements/past-results.md)를 따른다.
+
+- 자료 페이지에서 지금 올라온 파일과 기준일을 먼저 확인한다. 자동 실행은 저장한 기준일보다 새 자료가 아니면 파일을 받지 않고 끝낸다. 관리자가 직접 시작하면 기준일이 같아도 다시 받는다. 기관이 같은 기준일로 파일을 고쳐 올렸거나 읽는 규칙을 고쳐 배포한 뒤 값을 바로잡을 때 쓴다. 요청은 파일을 받을 때 세 번, 받지 않을 때 두 번이다. 수집 키는 쓰지 않는다.
+- 열 이름이 다르거나 값을 읽지 못한 행이 있으면 저장하지 않고 앞서 받은 자료를 남긴다. 실패는 `LH_RECRUITMENT_RESULT`로 한 건 남긴다.
