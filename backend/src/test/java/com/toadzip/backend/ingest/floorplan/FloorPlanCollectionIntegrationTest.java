@@ -291,6 +291,47 @@ class FloorPlanCollectionIntegrationTest {
     }
 
     @Test
+    void 관리자가_정한_평면도는_새_공고를_수집해도_그대로다() throws Exception {
+        long complexId = complex("화성 행복주택", HWASEONG);
+        long typeId = housingType(complexId, "26", "26.80");
+        long noPlan = housingType(complexId, "36A", "36.70");
+        catalog("P1", "2025.12.09", NOW);
+        page("P1", tab(HWASEONG), plan("청년", "1.jpg", null), plan("36A", "2.jpg", null));
+        run();
+        decide(complexId, typeId, "https://apply.lh.or.kr/upload/Files/upload_dec/2026/1.jpg");
+        decide(complexId, noPlan);
+
+        catalog("P2", "2026.12.09", NOW);
+        page("P2", tab(HWASEONG), plan("청년", "9.jpg", null), plan("36A", "8.jpg", null));
+        run();
+
+        floorPlans(complexId)
+                .andExpect(jsonPath("$.data.floorPlans.length()").value(2))
+                .andExpect(jsonPath("$.data.floorPlans[0].imageUrl").value(Matchers.endsWith("/8.jpg")))
+                .andExpect(jsonPath("$.data.floorPlans[0].housingTypeIds").isEmpty())
+                .andExpect(jsonPath("$.data.floorPlans[1].imageUrl").value(Matchers.endsWith("/1.jpg")))
+                .andExpect(jsonPath("$.data.floorPlans[1].housingTypeIds").value(Matchers.contains((int) typeId)));
+    }
+
+    @Test
+    void 휴지통_주택형에_정한_평면도는_새_공고의_그림을_막지_않는다() throws Exception {
+        long complexId = complex("화성 행복주택", HWASEONG);
+        long typeId = housingType(complexId, "26", "26.80");
+        catalog("P1", "2025.12.09", NOW);
+        page("P1", tab(HWASEONG), plan("청년", "1.jpg", null));
+        run();
+        decide(complexId, typeId, "https://apply.lh.or.kr/upload/Files/upload_dec/2026/1.jpg");
+        jdbc.sql("UPDATE housing_types SET admin_deleted = true").update();
+
+        catalog("P2", "2026.12.09", NOW);
+        page("P2", tab(HWASEONG), plan("청년", "9.jpg", null));
+        run();
+
+        floorPlans(complexId).andExpect(jsonPath("$.data.floorPlans.length()").value(1))
+                .andExpect(jsonPath("$.data.floorPlans[0].imageUrl").value(Matchers.endsWith("/9.jpg")));
+    }
+
+    @Test
     void GH는_저장된_공고_원천의_평면도만_붙이고_모집하지_않는_형은_지구_그림으로_채운다() throws Exception {
         long complexId = complex("다산 단지", PAJU);
         long labeled = complex("그림 이름에 형을 적은 단지", HWASEONG);
@@ -357,6 +398,16 @@ class FloorPlanCollectionIntegrationTest {
         for (long id : new long[]{complexId, Long.MAX_VALUE}) {
             mockMvc.perform(get("/api/v1/complexes/{id}/floor-plans", id)).andExpect(status().isNotFound());
         }
+    }
+
+    private void decide(long complexId, long typeId, String... imageUrls) throws Exception {
+        long version = jdbc.sql("SELECT version FROM housing_complexes WHERE id = :id").param("id", complexId)
+                .query(Long.class).single();
+        String images = Stream.of(imageUrls).map(url -> "\"" + url + "\"").collect(Collectors.joining(","));
+        mockMvc.perform(put("/api/admin/housing-complexes/{id}/housing-types/{typeId}/floor-plans", complexId, typeId)
+                        .with(user("admin").roles("ADMIN")).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"version\":" + version + ",\"imageUrls\":[" + images + "]}"))
+                .andExpect(status().isOk());
     }
 
     private DataPipelineExecutionStatus run() {

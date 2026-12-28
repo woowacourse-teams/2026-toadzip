@@ -10,6 +10,7 @@ import com.toadzip.backend.housing.dto.request.AdminHousingComplexUpdateRequest;
 import com.toadzip.backend.housing.dto.request.AdminHousingComplexCreateRequest;
 import com.toadzip.backend.housing.dto.response.AdminHousingComplexCreateResponse;
 import com.toadzip.backend.housing.dto.response.AdminHousingComplexDetail;
+import com.toadzip.backend.housing.floorplan.service.AdminFloorPlanService;
 import com.toadzip.backend.housing.service.AdminHousingComplexManagementService;
 import com.toadzip.backend.housing.service.AdminHousingComplexRegistrationService;
 import com.toadzip.backend.writeownership.controller.WriteLocked;
@@ -17,6 +18,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import java.security.Principal;
 import java.util.List;
+import java.util.Set;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -36,11 +38,13 @@ public class AdminHousingComplexController {
 
     private final AdminHousingComplexRegistrationService registrationService;
     private final AdminHousingComplexManagementService service;
+    private final AdminFloorPlanService floorPlans;
 
     public AdminHousingComplexController(AdminHousingComplexRegistrationService registrationService,
-            AdminHousingComplexManagementService service) {
+            AdminHousingComplexManagementService service, AdminFloorPlanService floorPlans) {
         this.registrationService = registrationService;
         this.service = service;
+        this.floorPlans = floorPlans;
     }
 
     @PostMapping
@@ -56,8 +60,13 @@ public class AdminHousingComplexController {
     public ApiResponse<AdminPage<AdminDataSummary>> search(@Valid @ModelAttribute AdminSearch search,
             @RequestParam(required = false) ComplexVerificationStatus verification,
             @RequestParam(defaultValue = "false") boolean recruiting,
-            @RequestParam(defaultValue = "false") boolean missingCoordinates) {
-        return new ApiResponse<>(service.search(search, verification, recruiting, missingCoordinates));
+            @RequestParam(defaultValue = "false") boolean missingCoordinates,
+            @RequestParam(defaultValue = "false") boolean floorPlanReview) {
+        Set<Long> within = null;
+        if (floorPlanReview) {
+            within = floorPlans.findComplexIdsToReview();
+        }
+        return new ApiResponse<>(service.search(search, verification, recruiting, missingCoordinates, within));
     }
 
     @GetMapping("/{id}")
