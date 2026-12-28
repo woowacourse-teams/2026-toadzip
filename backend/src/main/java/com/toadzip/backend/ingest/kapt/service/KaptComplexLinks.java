@@ -38,9 +38,10 @@ class KaptComplexLinks {
                 .collect(toMap(KaptLinkDecision::housingComplexId, KaptLinkDecision::kaptCode));
         List<HousingComplex> active = activeComplexes();
         List<KaptComplex> kaptComplexes = store.findAllComplexes();
-        Map<Long, String> links = new HashMap<>(KaptComplexLinker.link(active.stream()
-                .filter(complex -> !decided.containsKey(complex.getId())).map(KaptComplexLinks::toLinkable).toList(),
-                kaptComplexes));
+        // 자동 연결은 다른 단지와 견주어 정하므로, 결정한 단지를 빼고 계산하면 결정하지 않은 단지의 연결까지 달라진다.
+        Map<Long, String> links = new HashMap<>(KaptComplexLinker.link(
+                active.stream().map(KaptComplexLinks::toLinkable).toList(), kaptComplexes));
+        links.keySet().removeAll(decided.keySet());
         Set<String> linkable = kaptComplexes.stream().filter(KaptComplex::isDescribed).map(KaptComplex::getKaptCode)
                 .collect(Collectors.toSet());
         active.forEach(complex -> decided.getOrDefault(complex.getId(), Optional.empty()).filter(linkable::contains)

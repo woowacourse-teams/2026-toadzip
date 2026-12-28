@@ -136,6 +136,17 @@ class MaintenanceFeeCollectionIntegrationTest {
     }
 
     @Test
+    void K_apt가_기본정보를_비워_보내면_앞서_받은_값을_그대로_쓴다() throws Exception {
+        run();
+        when(kapt.fetchBasicInfo(CODE)).thenReturn(new KaptBasicInfo("", 0, BigDecimal.ZERO));
+
+        clock.advance(Duration.ofDays(90));
+        run();
+
+        assertThat(shownFee()).isEqualTo(89_100);
+    }
+
+    @Test
     void 아직_올리지_않은_달은_앞서_받은_달을_보이고_일주일_뒤에_다시_받는다() throws Exception {
         run();
         clock.advance(Duration.ofDays(5));
@@ -243,6 +254,21 @@ class MaintenanceFeeCollectionIntegrationTest {
     }
 
     @Test
+    void 한_단지를_정해도_어느_쪽인지_몰라_잇지_않던_다른_단지는_그대로다() throws Exception {
+        jdbc.sql("UPDATE housing_complexes SET road_address = '경상북도 경주시 건천읍 대곡용명길 29'").update();
+        long other = complex("건천 다른단지", "경상북도 경주시 건천읍 대곡용명길 31", 442);
+        run();
+        assertThat(shownFee()).isNull();
+        assertThat(shownFee(other)).isNull();
+
+        decideKapt(0, CODE);
+        run();
+
+        assertThat(shownFee()).isEqualTo(89_100);
+        assertThat(shownFee(other)).isNull();
+    }
+
+    @Test
     void 다른_작업이_먼저_바꾼_단지와_받지_않은_K_apt_단지는_거절한다() throws Exception {
         run();
 
@@ -290,6 +316,10 @@ class MaintenanceFeeCollectionIntegrationTest {
 
     /** 단지 상세가 39.72㎡ 주택형에 보이는 공용관리비. 모르면 null이다. */
     private Integer shownFee() throws Exception {
+        return shownFee(complexId);
+    }
+
+    private Integer shownFee(long complexId) throws Exception {
         return JsonPath.read(mockMvc.perform(get("/api/v1/complexes/" + complexId)).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString(), "$.data.housingTypes[0].maintenanceFee");
     }
