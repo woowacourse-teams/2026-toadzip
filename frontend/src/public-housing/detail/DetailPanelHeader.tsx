@@ -1,4 +1,5 @@
 import { Fragment, type ReactNode, type RefObject } from 'react'
+import { BookmarkError } from '../../user/bookmarks/BookmarkButton'
 import { AgencyLogo } from '../agency/AgencyLogo'
 import styles from './DetailPanel.module.css'
 
@@ -22,15 +23,18 @@ export function DetailPanelHeader({ agencyCode, context, badges, titleId, title,
   readonly actions: ReactNode
 }) {
   return (
-    <header className={styles.header}>
-      {backButton}
-      <div className={styles.headerMain}>
-        <p className={styles.headerBadges}>{badges}</p>
-        <h2 ref={headingRef} id={titleId} tabIndex={-1}>{breakableTitle(title)}{alias && <small>{alias}</small>}</h2>
-        <p className={styles.headerContext}><AgencyLogo code={agencyCode} />{context && <span>{context}</span>}</p>
-        {address && <p className={styles.headerAddress}>{address}</p>}
-      </div>
-      <div className={styles.headerActions}>{actions}</div>
-    </header>
+    <>
+      <header className={styles.header}>
+        {backButton}
+        <div className={styles.headerMain}>
+          <p className={styles.headerBadges}>{badges}</p>
+          <h2 ref={headingRef} id={titleId} tabIndex={-1}>{breakableTitle(title)}{alias && <small>{alias}</small>}</h2>
+          <p className={styles.headerContext}><AgencyLogo code={agencyCode} />{context && <span>{context}</span>}</p>
+          {address && <p className={styles.headerAddress}>{address}</p>}
+        </div>
+        <div className={styles.headerActions}>{actions}</div>
+      </header>
+      <BookmarkError className={styles.headerError} />
+    </>
   )
 }

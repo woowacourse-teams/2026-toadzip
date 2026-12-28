@@ -8,6 +8,7 @@ import { correctionReflected, documentReflected } from './applySummary'
 import { areaConflicts, reviewChecks } from './reviewChecks'
 import { DeliveryResult } from './DeliveryResult'
 import { SessionNotice } from './SessionNotice'
+import { adminFetch } from '../auth/adminSessionActivity'
 import { ReviewSchedules } from './ReviewSchedules'
 import { getMatchingHousingTypes } from '../ingest/supplyMatchingApi'
 import { getManagementDetail, ManagementError } from '../management/api'
@@ -206,7 +207,7 @@ export function PdfCorrectionWorkspace({ id }: { id: string }) {
     setPdf(null); setPdfError(''); setFocus(null)
     if (!attachmentId) return
     const attachment = workspace?.detail.attachments?.find(item => String(item.attachmentId) === attachmentId)
-    const pending = loadAnnouncementAttachment(id, attachmentId, false, controller.signal, true)
+    const pending = loadAnnouncementAttachment(id, attachmentId, false, controller.signal, adminFetch)
     void pending.then(blob => {
       if (controller.signal.aborted) return
       objectUrl = URL.createObjectURL(blob); setPdf({ url: objectUrl, name: attachment?.fileName ?? '공고문 PDF', file: blob, attachmentId })

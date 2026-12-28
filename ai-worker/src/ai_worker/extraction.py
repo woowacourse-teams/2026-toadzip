@@ -27,7 +27,7 @@ class TransientError(ExtractionError):
 
 
 class PermanentError(ExtractionError):
-    """잘못된 PDF, 401·402, 검산 실패처럼 다시 해도 같은 오류. 바로 실패로 끝낸다."""
+    """잘못된 PDF, 401·402, 사용 한도 소진, 검산 실패처럼 다시 해도 같은 오류. 바로 실패로 끝낸다."""
 
 
 class Extractor(Protocol):
