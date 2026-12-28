@@ -2,8 +2,12 @@ import { useId, useState } from 'react'
 import { AmountCell } from '../detail/AmountCell'
 import { HomeAmountTable, HomeLeaseDisclosure } from '../detail/HomeAmounts'
 import { AmountDisclosure, HousingAreaLabel, TargetAmounts } from '../detail/HousingAmountTable'
+import chipStyles from '../detail/ChoiceChips.module.css'
 import tableStyles from '../detail/HousingAmountTable.module.css'
 import { typeNameBesideArea } from '../detail/housingTypeName.ts'
+import { FloorPlanButton } from '../floor-plans/FloorPlanButton'
+import { useFloorPlans, type HousingTypeFloorPlans } from '../floor-plans/useFloorPlans'
+import { useNearScreen } from '../floor-plans/useNearScreen'
 import type { AnnouncementHome, AnnouncementSupplyTarget, SharedTargetCount } from '../../housing/publicHousing.ts'
 import type { HousingAnnouncementSupplyComplexGroup, HousingAnnouncementSupplyUnit } from './announcementDetailPresentation.ts'
 import { formatHousingArea as formatArea } from '../../housing/housingArea'
@@ -30,6 +34,8 @@ interface AnnouncementComplexHousingProps {
   readonly waitlistOnly?: boolean
   /** false면 공고문 확인 전이라 공급정보가 없다. 단지·주택형 대신 확인 중 안내를 보인다. */
   readonly supplyConfirmed?: boolean
+  /** 기관의 공고 쪽 주소. 이 공고에 실린 평면도를 가리는 데 쓴다. */
+  readonly sourceUrl: string | null
   /** 공고에 연결된 단지 수. 공고문 확인 전에는 주택형이 없어 이 수만 보인다. */
   readonly linkedComplexCount: number
   /** 고른 신청 대상. null이면 전체 */
@@ -53,7 +59,7 @@ interface AnnouncementComplexHousingProps {
 }
 
 /** 단지마다 주택형 금액을(매입임대는 건물마다 집별 금액을) 바로 보이고, 신청 대상을 고르면 모든 단지의 금액을 그 대상 기준으로 바꾼다. */
-export function AnnouncementComplexHousing({ groups, rentalTypeLabel, waitlistOnly = false, supplyConfirmed = true, linkedComplexCount,
+export function AnnouncementComplexHousing({ groups, rentalTypeLabel, waitlistOnly = false, supplyConfirmed = true, sourceUrl, linkedComplexCount,
   target, onTargetChange, district: districtChoice, onDistrictChange, showsAll, onShowAll, ranked = false, guide, guideFailed = false, onOpenDocument, onComplexHover, onOpenComplex }: AnnouncementComplexHousingProps) {
   // 단지 대부분의 신청 대상을 읽지 못했으면, 읽은 몇 곳의 대상이 공고 전체의 대상처럼 보이지 않게 고르기를 두지 않는다.
   const targetsUnread = hasUnreadTargets(groups)
@@ -130,7 +136,7 @@ export function AnnouncementComplexHousing({ groups, rentalTypeLabel, waitlistOn
       {name !== null && <h4 className={styles.district}>{name} <small>{unit ? unitSummary(unit) : `${total.filter(({ group }) => districtName(group) === name).length}곳`}</small></h4>}
       <ul className={styles.cards} aria-label={name === null ? `모집 ${place}` : `${name} 모집 ${place}`}>
         {inDistrict.map(({ group, rows, uncertain: unread }) => (
-          <ComplexCard key={group.key} group={group} rows={rows} uncertain={unread} chosen={chosen} waitlistOnly={waitlistOnly}
+          <ComplexCard key={group.key} sourceUrl={sourceUrl} group={group} rows={rows} uncertain={unread} chosen={chosen} waitlistOnly={waitlistOnly}
             count={spansComplexes(group) ? null : complexRecruitmentCount(rows, group.rows)}
             showsCount={showsCount} showsRent={showsRent} onOpenComplex={onOpenComplex} onHover={onComplexHover} />
         ))}
@@ -224,7 +230,7 @@ function TargetChips({ names, chosen, onChoose }: {
   const labelId = useId()
   return <>
     <h4 id={labelId}>신청 대상</h4>
-    <div className={styles.chips} role="group" aria-labelledby={labelId}>
+    <div className={chipStyles.chips} role="group" aria-labelledby={labelId}>
       {[null, ...names].map((name) => (
         <button key={name ?? '__all'} type="button" aria-pressed={name === chosen}
           onClick={() => onChoose(name)}>
@@ -235,7 +241,8 @@ function TargetChips({ names, chosen, onChoose }: {
   </>
 }
 
-function ComplexCard({ group, rows, uncertain, count, chosen, waitlistOnly, showsCount, showsRent, onOpenComplex, onHover }: {
+function ComplexCard({ sourceUrl, group, rows, uncertain, count, chosen, waitlistOnly, showsCount, showsRent, onOpenComplex, onHover }: {
+  readonly sourceUrl: string | null
   readonly onHover?: (complexId: string | null) => void
   readonly group: HousingAnnouncementSupplyComplexGroup
   readonly rows: readonly PickedRow[]
@@ -255,6 +262,19 @@ function ComplexCard({ group, rows, uncertain, count, chosen, waitlistOnly, show
   const moreLabel = group.rows.some((row) => visibleTargets(row).length > 1) ? '대상별 금액과 모집 수' : '주택형 정보'
   const waitlistRows = waitlistOnly ? rows.length : rows.filter(({ row }) => recruitsOnlyWaitlist([row])).length
   const countLabel = count?.shared ? (waitlistRows === rows.length ? '공통 예비' : '공통 모집') : waitlistRows === 0 ? '모집 세대' : waitlistRows === rows.length ? '예비입주자' : '예비 포함'
+  const showsTable = homes.length === 0 && rows.length > 0
+  const { ref, near } = useNearScreen<HTMLLIElement>()
+  const recruitedTypeIds = group.rows.flatMap(({ housingType }) => housingType?.housingTypeId ?? [])
+  const floorPlans = useFloorPlans({
+    // 단지가 많은 공고에서 한꺼번에 부르지 않게 화면에 가까워진 단지만 받는다.
+    complexId: near && showsTable ? group.complexId : null,
+    complexName: group.name,
+    housingTypes: rows.flatMap(({ row }) => row.housingType ? [{ housingTypeId: row.housingType.housingTypeId, exclusiveArea: exclusiveArea(row) }] : []),
+    // 지난 공고에만 실린 평면도는 이번에 모집하지 않는 집일 수 있다.
+    belongs: ({ source, housingTypeIds }) => source.url === sourceUrl || housingTypeIds.some((id) => recruitedTypeIds.includes(id)),
+    target: chosen,
+  })
+  const floorPlanButton = floorPlans.open && <FloorPlanButton placement="row" name={group.name} onOpen={floorPlans.open} />
   const facts = [group.totalHouseholdCount && `총 ${group.totalHouseholdCount.toLocaleString('ko-KR')}세대`, elevatorLabel(homes)].filter(Boolean)
   const heading = <>
     <span className={styles.countTile} data-unknown={(homes.length === 0 && count === null) || undefined}>
@@ -273,7 +293,8 @@ function ComplexCard({ group, rows, uncertain, count, chosen, waitlistOnly, show
     </span>
   </>
 
-  return <li className={styles.card} data-unavailable={unavailable || undefined}
+  // 창이 카드의 자식이면 창을 닫을 때 마우스가 카드를 떠난 것을 몰라 지도 강조가 남는다.
+  return <><li ref={ref} className={styles.card} data-unavailable={unavailable || undefined}
     onPointerEnter={(event) => { if (event.pointerType === 'mouse') onHover?.(group.complexId) }}
     onPointerLeave={(event) => { if (event.pointerType === 'mouse') onHover?.(null) }}>
     {group.complexId !== null && onOpenComplex
@@ -287,7 +308,7 @@ function ComplexCard({ group, rows, uncertain, count, chosen, waitlistOnly, show
     {homes.length > 0 && rows.length > 0 && <HomeAmountTable caption={`${group.name} 집별 금액${chosen ? ` (${chosen})` : ''}`}
       homes={rows.flatMap(({ row, targets }) => row.home ? [{ key: row.supplyRowId, home: row.home, amounts: targets }] : [])} />}
     {homes.length > 0 && <HomeLeaseDisclosure buildingName={group.name} homes={homes} chosen={chosen} />}
-    {homes.length === 0 && rows.length > 0 && <table className={tableStyles.table}>
+    {showsTable && <table className={tableStyles.table}>
       <caption className={tableStyles.visuallyHidden}>{group.name} 주택형별 금액{chosen ? ` (${chosen})` : ''}</caption>
       <thead>
         <tr>
@@ -308,10 +329,12 @@ function ComplexCard({ group, rows, uncertain, count, chosen, waitlistOnly, show
         ))}
       </tbody>
     </table>}
-    {canExplain && <AmountDisclosure label={moreLabel} accessibleLabel={`${group.name} ${moreLabel}`}>
-      {group.rows.map((row) => <HousingTypeDetail key={row.supplyRowId} complexName={group.name} row={row} chosen={chosen} waitlistOnly={waitlistOnly} showsRent={showsRent} />)}
+    {canExplain && <AmountDisclosure label={moreLabel} accessibleLabel={`${group.name} ${moreLabel}`} beside={floorPlanButton}>
+      {group.rows.map((row) => <HousingTypeDetail key={row.supplyRowId} complexName={group.name} row={row} chosen={chosen} waitlistOnly={waitlistOnly} showsRent={showsRent}
+        floorPlans={floorPlans.ofType(row.housingType?.housingTypeId)} />)}
     </AmountDisclosure>}
-  </li>
+    {!canExplain && floorPlanButton}
+  </li>{floorPlans.viewer}</>
 }
 
 /** 건물의 모든 집이 같을 때만 건물의 값으로 적는다. */
@@ -334,7 +357,8 @@ function CountCell({ row, targets, waitlistOnly }: { row: HousingAnnouncementDet
   </td>
 }
 
-function HousingTypeDetail({ complexName, row, chosen, waitlistOnly, showsRent }: {
+function HousingTypeDetail({ complexName, row, chosen, waitlistOnly, showsRent, floorPlans }: {
+  floorPlans?: HousingTypeFloorPlans
   showsRent: boolean
   complexName: string
   waitlistOnly: boolean
@@ -354,7 +378,10 @@ function HousingTypeDetail({ complexName, row, chosen, waitlistOnly, showsRent }
 
   return (
     <article className={tableStyles.housingType} aria-label={`${complexName} ${name} 주택형`}>
-      <h4>{[area !== null && formatArea(area), typeNameBesideArea(name, area)].filter(Boolean).join(' ')}</h4>
+      <div className={tableStyles.typeHeading}>
+        <h4>{[area !== null && formatArea(area), typeNameBesideArea(name, area)].filter(Boolean).join(' ')}</h4>
+        {floorPlans && <FloorPlanButton placement="type" name={`${complexName} ${name}`} count={floorPlans.count} onOpen={floorPlans.open} />}
+      </div>
       {facts.length > 0 && <p>{facts.join(' · ')}</p>}
       {targets.length > 0 && <TargetAmounts showsRent={showsRent} targets={targets.map((target) => ({
         key: target.supplyTargetId, name: [targetName(target), target.priority].filter(hasText).join(' · '),

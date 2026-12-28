@@ -5,7 +5,14 @@
   line-height: 1.55;
 }
 
-.section > h3 {
+.heading {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-3);
+}
+
+.section > h3,
+.heading > h3 {
   margin: 0;
   font-size: var(--ds-text-title);
   font-weight: 700;
@@ -112,6 +119,53 @@
   word-break: keep-all;
 }
 
+.row > th:has(> .areaButton) {
+  position: relative;
+}
+
+/* 칸 안의 첫 줄을 기준으로 옆 금액과 줄이 맞게 블록으로 둔다. */
+.areaButton {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: var(--ds-text-control-lg);
+  text-align: left;
+  cursor: pointer;
+}
+
+/* 글자만이 아니라 전용면적 칸 전체를 누를 수 있다. */
+.areaButton::after {
+  position: absolute;
+  inset: 0;
+  border-radius: 4px;
+  content: '';
+}
+
+.areaButton:focus-visible {
+  outline: 0;
+}
+
+.areaButton:focus-visible::after {
+  outline: 2px solid var(--ds-color-action);
+  outline-offset: -2px;
+}
+
+.floorPlan {
+  display: inline-flex;
+  align-items: center;
+  color: var(--ds-color-text);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.areaButton:hover .floorPlan {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
 .count {
   color: var(--ds-color-text);
   font-variant-numeric: tabular-nums;
@@ -124,6 +178,13 @@
 
 .moreCell {
   padding: 0;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--ds-space-3);
 }
 
 .more {
@@ -185,6 +246,12 @@
 
 .housingType {
   padding: 0 0 var(--ds-space-4);
+}
+
+.typeHeading {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-3);
 }
 
 .housingType h4 {

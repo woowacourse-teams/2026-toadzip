@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Icon } from '../../design-system/components/Icon'
-import { formatHousingArea } from '../../housing/housingArea'
+import { formatAreaWithPyeong } from '../../housing/housingArea'
 import type { AnnouncementHome } from '../../housing/publicHousing.ts'
 import { conversionNote, homeName, homeNote } from '../../housing/recruitedHome'
 import { AmountCell } from './AmountCell'
@@ -71,5 +71,5 @@ export function HomeLeaseDisclosure({ buildingName, homes, chosen = null }: {
 }
 
 function areaLabel(area: number | null) {
-  return area === null ? '면적은 공고문에서 확인' : `${formatHousingArea(area)} · ${(area * 0.3025).toFixed(1)}평`
+  return area === null ? '면적은 공고문에서 확인' : formatAreaWithPyeong(area)
 }
