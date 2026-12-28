@@ -120,7 +120,7 @@ it('숨긴 뒤 수집이 돌아 빠진 평면도는 언제 다시 보이는지 �
   show()
   mocks.requestManagementApi.mockResolvedValueOnce({ ...links(3, {}, [], ['36A']), hiddenFloorPlans: [] })
   fireEvent.click(await screen.findByRole('button', { name: '36A 평면도 다시 보이기' }))
-  expect(await screen.findByText('다음 평면도 수집 뒤에 다시 보입니다.')).toBeVisible()
+  expect(await screen.findByText('다음 평면도 수집 때 보일 그림을 다시 고릅니다.')).toBeVisible()
 })
 
 it('휴지통 단지는 보기만 한다', async () => {

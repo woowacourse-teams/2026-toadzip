@@ -41,10 +41,10 @@ export function FloorPlanLinksEditor({ complexId, readOnly, onSaved, onBusyChang
   if (!links) return alert ?? <p role="status">평면도를 불러오는 중…</p>
   const hiddenUrls = links.hiddenFloorPlans.map(({ imageUrl }) => imageUrl)
   const hide = (imageUrls: readonly string[]) => save(() => hideFloorPlans(complexId, links.version, [...new Set(imageUrls)]))
-  // 숨긴 뒤 수집이 돌았으면 저장된 평면도에서도 빠져 있어, 다음 수집이 다시 골라야 보인다.
+  // 숨긴 뒤 수집이 돌았으면 저장된 평면도에서도 빠져 있어, 다음 수집이 다시 골라야 보인다. 늦은 공고에 같은 형이 있으면 그 그림이 뽑힌다.
   async function showAgain(imageUrl: string) {
     const next = await hide(hiddenUrls.filter(url => url !== imageUrl))
-    if (next && !next.floorPlans.some(plan => plan.imageUrl === imageUrl)) setNotice('다음 평면도 수집 뒤에 다시 보입니다.')
+    if (next && !next.floorPlans.some(plan => plan.imageUrl === imageUrl)) setNotice('다음 평면도 수집 때 보일 그림을 다시 고릅니다.')
   }
   const hidden = links.hiddenFloorPlans.length > 0 ? <section className={styles.hidden} aria-label="숨긴 평면도">
     <h3>숨긴 평면도</h3>
