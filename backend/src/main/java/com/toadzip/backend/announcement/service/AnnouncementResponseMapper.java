@@ -36,6 +36,8 @@ import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.HousingType;
 import com.toadzip.backend.housing.domain.HousingTypeNames;
 import com.toadzip.backend.housing.domain.RentalType;
+import com.toadzip.backend.housing.maintenance.domain.MaintenanceFee;
+import com.toadzip.backend.housing.maintenance.dto.response.ComplexMaintenanceResponse;
 import com.toadzip.backend.region.repository.RegionCodeResolver;
 import com.toadzip.backend.region.repository.RegionSearchResult;
 import java.math.BigDecimal;
@@ -45,6 +47,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import org.springframework.stereotype.Component;
 
@@ -93,12 +96,14 @@ final class AnnouncementResponseMapper {
             AnnouncementSupply supply,
             Map<Long, List<HomeResponse>> homesByRow,
             List<HousingComplex> linkedComplexes,
+            Map<Long, MaintenanceFee> maintenanceFees,
             List<RegionSearchResult> unlinkedRegions,
             List<AnnouncementApplicationSchedule> applicationSchedules,
             ApplicationProgress progress
     ) {
         ListAggregate aggregate = aggregate(linkedComplexes, unlinkedRegions, recruitmentCount(announcement, supply.sheet()));
-        SupplyComposition supplyComposition = composeSupplyRows(supply.sheet(), homesByRow, announcement.getSupplyType());
+        SupplyComposition supplyComposition = composeSupplyRows(supply.sheet(), homesByRow, maintenanceFees,
+                announcement.getSupplyType());
         return new AnnouncementDetailResponse(
                 announcement.getId(),
                 announcement.getStatus(),
@@ -244,7 +249,7 @@ final class AnnouncementResponseMapper {
     }
 
     private SupplyComposition composeSupplyRows(SupplySheet sheet, Map<Long, List<HomeResponse>> homesByRow,
-            RentalType supplyType) {
+            Map<Long, MaintenanceFee> maintenanceFees, RentalType supplyType) {
         List<SupplyRowResponse> responses = new ArrayList<>();
         Set<String> targets = new LinkedHashSet<>();
         for (SupplySheet.Row row : sheet.rows()) {
@@ -256,7 +261,7 @@ final class AnnouncementResponseMapper {
             List<SupplyTargetResponse> targetResponses = cells.stream()
                     .map(cell -> supplyTargetResponse(cell, sheet))
                     .toList();
-            responses.add(supplyRowResponse(row, sheet, targetResponses, homes));
+            responses.add(supplyRowResponse(row, sheet, targetResponses, homes, maintenanceFees));
             cells.stream().filter(cell -> !cell.everyone()).map(SupplySheet.Cell::label).forEach(targets::add);
         }
         if (targets.isEmpty()) {
@@ -307,13 +312,14 @@ final class AnnouncementResponseMapper {
             SupplySheet.Row row,
             SupplySheet sheet,
             List<SupplyTargetResponse> targetResponses,
-            List<HomeResponse> homes
+            List<HomeResponse> homes,
+            Map<Long, MaintenanceFee> maintenanceFees
     ) {
         return new SupplyRowResponse(
                 row.id(),
                 row.sourceComplexName(),
                 row.sourceHousingTypeName(),
-                supplyComplexResponse(row.complex()),
+                supplyComplexResponse(row.complex(), maintenanceFees),
                 housingTypeResponse(row.housingType()),
                 row.expectedMoveInMonth(),
                 row.supplyCategory().toSupplyType(),
@@ -323,13 +329,24 @@ final class AnnouncementResponseMapper {
                         .map(quota -> new SupplyRowResponse.SharedRecruitment(quota.id(), quota.count()))
                         .orElse(null),
                 row.exclusiveArea(), row.supplyArea(), row.adminModified(), row.displayTypeName(),
-                row.complexes().stream().map(this::supplyComplexResponse).toList(),
+                row.complexes().stream().map(complex -> supplyComplexResponse(complex, maintenanceFees)).toList(),
                 homes,
-                homes.isEmpty() ? null : RecruitedHomes.grouped(homes)
+                homes.isEmpty() ? null : RecruitedHomes.grouped(homes),
+                maintenanceFeeOf(row, maintenanceFees)
         );
     }
 
-    private SupplyComplexResponse supplyComplexResponse(HousingComplex housingComplex) {
+    /** 단지 한 곳에서 한 가지 면적으로 모집하는 행에만 있다. */
+    private static Long maintenanceFeeOf(SupplySheet.Row row, Map<Long, MaintenanceFee> maintenanceFees) {
+        if (row.complex() == null || row.exclusiveArea() == null) {
+            return null;
+        }
+        return Optional.ofNullable(maintenanceFees.get(row.complex().getId()))
+                .map(fee -> fee.commonFeeOf(row.exclusiveArea())).orElse(null);
+    }
+
+    private SupplyComplexResponse supplyComplexResponse(HousingComplex housingComplex,
+            Map<Long, MaintenanceFee> maintenanceFees) {
         if (housingComplex == null) {
             return null;
         }
@@ -340,7 +357,9 @@ final class AnnouncementResponseMapper {
                 housingComplex.getAddress().getLatitude(),
                 housingComplex.getAddress().getLongitude(),
                 housingComplex.getTotalHouseholdCount(),
-                housingComplex.getImageUrl()
+                housingComplex.getImageUrl(),
+                Optional.ofNullable(maintenanceFees.get(housingComplex.getId()))
+                        .map(ComplexMaintenanceResponse::of).orElse(null)
         );
     }
 
