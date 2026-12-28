@@ -303,6 +303,18 @@ describe('HousingAnnouncementDetailPanel', () => {
     expect(within(later).getAllByRole('term').map((term) => term.querySelector('em')?.textContent ?? null)).toEqual([null, null, '다음', null])
   })
 
+  it('남은 일정이 있을 때만 캘린더에 저장할 수 있다', () => {
+    const save = () => within(reception()).queryByRole('link', { name: '캘린더에 저장' })
+    const { rerender } = renderDetail({ announcementId: '231' })
+    expect(save()).toHaveAttribute('href', expect.stringMatching(/\/api\/v1\/announcements\/231\/calendar\.ics$/))
+    // 공고일만 남거나 취소된 공고, 모든 일정이 끝난 공고에는 넣을 것이 없다.
+    rerender(<HousingAnnouncementDetailPanel onClose={vi.fn()} detail={detail({ applicationStatus: 'CANCELLED' })} />)
+    expect(save()).not.toBeInTheDocument()
+    vi.setSystemTime(new Date('2027-12-01T03:00:00Z'))
+    rerender(<HousingAnnouncementDetailPanel onClose={vi.fn()} detail={detail({ publishedAt: '2027-12-02' })} />)
+    expect(save()).not.toBeInTheDocument()
+  })
+
   it('접수 일정이 없으면 공고의 접수 기간과 발표일로 채우고, 있으면 겹쳐 적지 않는다', () => {
     const { rerender } = renderDetail({ schedules: [] })
     expect(scheduleRows()).toEqual([['공고일', '8월 20일'], ['접수', '8월 28일 ~ 30일시각은 공고문에서 확인'], ['당첨 발표', '9월 10일']])
@@ -354,7 +366,7 @@ describe('HousingAnnouncementDetailPanel', () => {
     renderDetail({ schedules: [legacySchedule({ name: '기존 접수' })],
       applicationSchedules: [applicationSchedule({ housingComplexId: null, complexName: null, sourceUrl: 'javascript:alert(1)' })] })
     expect(reception()).not.toHaveTextContent('기존 접수')
-    expect(within(reception()).queryByRole('link')).not.toBeInTheDocument()
+    expect(within(reception()).queryByRole('link', { name: /공고문/ })).not.toBeInTheDocument()
   })
 
   it('단지가 적히지 않은 일정은 확인된 단지의 일정과 섞지 않고 대상을 모른다고 밝힌다', () => {

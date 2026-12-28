@@ -1,3 +1,5 @@
+import { getApiBaseUrl } from '../../api/apiBaseUrl.ts'
+import { Icon } from '../../design-system/components/Icon'
 import { toHttpUrl } from '../../housing/httpUrl.ts'
 import type { AnnouncementApplicationSchedule } from '../../housing/publicHousing'
 import type { HousingAnnouncementSupplyComplexGroup } from './announcementDetailPresentation'
@@ -17,6 +19,8 @@ interface ScheduleRow {
   readonly sourceUrl?: string | null
   readonly sourcePage?: number | null
   readonly application?: boolean
+  /** 캘린더에 넣지 않는 줄. 이미 지난 공고일과, 누구의 날짜인지 모르는 합친 기간이다. */
+  readonly reference?: boolean
 }
 
 interface RowGroup {
@@ -36,7 +40,13 @@ export function AnnouncementScheduleSection({ detail: source, complexes }: {
   const groups = scheduleGroups(detail, complexes)
   return (
     <section className={styles.section} aria-label="접수 일정">
-      <h3 className={styles.title}>접수 일정</h3>
+      <div className={styles.heading}>
+        <h3 className={styles.title}>접수 일정</h3>
+        {source.applicationStatus !== 'CANCELLED' && groups.some(({ rows }) => rows.some(isRemaining))
+          && <a className={styles.calendar} href={`${getApiBaseUrl()}/api/v1/announcements/${encodeURIComponent(source.announcementId)}/calendar.ics`}>
+            <Icon name="calendar" size={18} />캘린더에 저장
+          </a>}
+      </div>
       {open && detail.supplyConfirmed === false && <p className={styles.explain}>아직 공고문과 맞춰 보지 않은 일정이에요. 접수 시각은 공고문에서 확인해 주세요.</p>}
       {open && hasUnsplitRanks(detail) && <p className={styles.explain}>순위마다 접수일이 달라요. 내 순위의 날짜는 공고문에서 확인해 주세요.</p>}
       <div className={styles.groups}>
@@ -49,6 +59,12 @@ export function AnnouncementScheduleSection({ detail: source, complexes }: {
       </div>
     </section>
   )
+}
+
+/** 서버가 캘린더 파일에 넣는 일정과 같은 기준이다. 남은 일정이 없으면 파일도 없다. */
+function isRemaining({ startAt, endAt, reference }: ScheduleRow) {
+  const phase = schedulePhase(startAt, endAt)
+  return !reference && (phase === 'now' || phase === 'upcoming')
 }
 
 /** '2순위 접수'처럼 순위가 적힌 접수와 순위 없는 접수가 섞여, 순위 없는 줄이 어느 순위의 날짜인지 모르는 공고 */
@@ -111,7 +127,7 @@ function scheduleGroups(detail: HousingAnnouncementDetailData, complexes: readon
   ]
   const common = groups.filter((group) => group.title === null).flatMap((group) => group.rows)
   const published: ScheduleRow[] = detail.publishedAt
-    ? [{ key: 'published', term: '공고일', startAt: detail.publishedAt, endAt: null }] : []
+    ? [{ key: 'published', term: '공고일', startAt: detail.publishedAt, endAt: null, reference: true }] : []
   const first = [...published, ...common]
   return [
     ...(first.length > 0 ? [{ key: 'common', title: null, rows: first }] : []),
@@ -160,7 +176,7 @@ function scheduleRows(all: readonly HousingAnnouncementDetailSchedule[]): Schedu
     const siblings = schedules.filter((other) => other.type === schedule.type).length
     // 누구나 그 기간에 넣을 수 있다고 읽히지 않게 한다.
     if (mergesRanks(schedule, schedules)) {
-      return { key: schedule.scheduleId, term: '모든 순위를 합친 접수 기간', startAt: schedule.startAt, endAt: schedule.endAt, application }
+      return { key: schedule.scheduleId, term: '모든 순위를 합친 접수 기간', startAt: schedule.startAt, endAt: schedule.endAt, application, reference: true }
     }
     return {
       key: schedule.scheduleId,
