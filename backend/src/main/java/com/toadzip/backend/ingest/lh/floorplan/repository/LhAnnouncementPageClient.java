@@ -27,7 +27,7 @@ public class LhAnnouncementPageClient {
             throw new ExternalDataRequestException("LH 공고 페이지 주소가 아닙니다.");
         }
         try {
-            return client.get().uri(URI.create(detailUrl))
+            return client.get().uri(uri(detailUrl))
                     .header("Accept", "text/html")
                     .header("User-Agent", "Mozilla/5.0 (compatible; Toadzip/1.0)")
                     .exchange((request, response) -> {
@@ -50,6 +50,16 @@ public class LhAnnouncementPageClient {
         }
         catch (ResourceAccessException exception) {
             throw ExternalDataRequestException.retryable("LH 공고 페이지에 연결하거나 응답을 읽지 못했습니다.", exception);
+        }
+    }
+
+    /** 주소 하나가 잘못 적혀도 수집 전체를 멈추지 않고 그 공고의 실패로 남긴다. */
+    private static URI uri(String detailUrl) {
+        try {
+            return URI.create(detailUrl);
+        }
+        catch (IllegalArgumentException exception) {
+            throw new ExternalDataRequestException("LH 공고 페이지 주소를 읽지 못했습니다.");
         }
     }
 }

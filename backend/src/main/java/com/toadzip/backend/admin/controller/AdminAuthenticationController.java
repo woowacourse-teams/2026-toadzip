@@ -31,8 +31,11 @@ public class AdminAuthenticationController {
     }
 
     @GetMapping("/me")
-    public AdminSessionResponse currentAdmin(@LoginUser long userId) {
-        return AdminSessionResponse.from(socialUserService.loginIdentifierOf(userId));
+    public AdminSessionResponse currentAdmin(@LoginUser long userId, HttpServletRequest servletRequest) {
+        return AdminSessionResponse.from(
+                socialUserService.loginIdentifierOf(userId),
+                servletRequest.getSession().getMaxInactiveInterval()
+        );
     }
 
     @PostMapping("/logout")

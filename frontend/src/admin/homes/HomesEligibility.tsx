@@ -1,3 +1,4 @@
+import { adminFetch } from '../auth/adminSessionActivity'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { loadAnnouncementAttachment } from '../../housing/announcementAttachments'
 import { EligibilityDraftPanel } from '../announcement-pdf/EligibilityDraftPanel'
@@ -29,7 +30,7 @@ export function HomesEligibility({ id, detail, onOpenHomes }: { id: string; deta
     if (!attachmentId) return
     setReading(true); setJob(null); setProgress(null); setError('')
     start(async (signal, options) => {
-      await begin(await loadAnnouncementAttachment(id, attachmentId, false, signal, true), signal, { ...options, attachmentId })
+      await begin(await loadAnnouncementAttachment(id, attachmentId, false, signal, adminFetch), signal, { ...options, attachmentId })
       return loadLatestExtraction(id, signal)
     }, { notice: setProgress, job: setJob,
       done: latest => { setSaved(latest); setReading(false) },
