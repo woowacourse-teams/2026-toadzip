@@ -17,12 +17,23 @@ export function homeNote({ floorLabel, roomCount, genderLimit }: AnnouncementHom
   return [floorLabel, roomCount && `방 ${roomCount}개`, genderLimit].filter(Boolean).join(' · ')
 }
 
-/** 보증금을 올리거나 없앴을 때의 금액. 목록에 없으면 null */
-export function conversionNote({ maxConvertedDeposit, minConvertedMonthlyRent, noDepositMonthlyRent }: AnnouncementHomeLease) {
-  const raised = maxConvertedDeposit !== null && minConvertedMonthlyRent !== null
-    && `최대 보증금 ${formatHousingMoneyReadable(maxConvertedDeposit)} · 월세 ${formatHousingMoneyWon(minConvertedMonthlyRent)}`
-  const none = noDepositMonthlyRent !== null && `보증금 0원 · 월세 ${formatHousingMoneyWon(noDepositMonthlyRent)}`
-  return [raised, none].filter(Boolean).join(' · ') || null
+/** 보증금을 올리거나 없앴을 때의 임대 조건 */
+export interface LeaseConversion {
+  readonly kind: 'most' | 'none'
+  readonly deposit: number
+  readonly monthlyRent: number
+}
+
+/** 공고에 적힌 전환 조건만 돌려준다. 그 사이의 금액은 공고에 없으므로 셈하지 않는다. */
+export function leaseConversions({ maxConvertedDeposit, minConvertedMonthlyRent, noDepositMonthlyRent }: AnnouncementHomeLease): readonly LeaseConversion[] {
+  return [
+    ...(maxConvertedDeposit !== null && minConvertedMonthlyRent !== null ? [{ kind: 'most', deposit: maxConvertedDeposit, monthlyRent: minConvertedMonthlyRent } as const] : []),
+    ...(noDepositMonthlyRent !== null ? [{ kind: 'none', deposit: 0, monthlyRent: noDepositMonthlyRent } as const] : []),
+  ]
+}
+
+export function conversionLabel({ kind, deposit, monthlyRent }: LeaseConversion) {
+  return `${kind === 'most' ? `최대 보증금 ${formatHousingMoneyReadable(deposit)}` : '보증금 0원'} · 월세 ${formatHousingMoneyWon(monthlyRent)}`
 }
 
 interface RowWithHomes {

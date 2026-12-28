@@ -1,5 +1,6 @@
-import { useId, useRef, useState } from 'react'
+import { Fragment, useId, useRef, useState } from 'react'
 import { AmountCell } from '../detail/AmountCell'
+import { MonthlyCostBar, MonthlyCostRow } from '../budget/MonthlyCost'
 import { HomeAmountTable, HomeLeaseDisclosure } from '../detail/HomeAmounts'
 import { AmountDisclosure, HousingAreaLabel, TargetAmounts } from '../detail/HousingAmountTable'
 import chipStyles from '../detail/ChoiceChips.module.css'
@@ -13,6 +14,7 @@ import type { HousingAnnouncementSupplyComplexGroup, HousingAnnouncementSupplyUn
 import { formatHousingArea as formatArea } from '../../housing/housingArea'
 import { withJosa } from '../../user/conditions/conditionFormat'
 import { MISSING_DATA_LABEL } from '../../housing/missingData'
+import { isCalculable, leaseAmounts } from '../../housing/monthlyCost'
 import { districtOfAddress, shortRegionName } from '../../housing/regionLabel'
 import { hasMonthlyRent } from '../../housing/rentalTypeLabel'
 import { recruitmentUnitNote } from '../../housing/recruitedHome'
@@ -155,7 +157,7 @@ export function AnnouncementComplexHousing({ groups, rentalTypeLabel, waitlistOn
       {unit && pastResults === undefined && (district !== null || units.length === 1) && <PastRecruitmentPlaceholder unitCount={1} />}
       <ul className={styles.cards} aria-label={name === null ? `공급 ${place}` : `${name} 공급 ${place}`}>
         {inDistrict.map(({ group, rows, uncertain: unread }) => (
-          <ComplexCard key={group.key} sourceUrl={sourceUrl} group={group} rows={rows} uncertain={unread} chosen={chosen} waitlistOnly={waitlistOnly}
+          <ComplexCard key={group.key} sourceUrl={sourceUrl} group={group} rows={rows} uncertain={unread} chosen={chosen} targetSettled={chosen !== null || onlyTarget !== null} waitlistOnly={waitlistOnly}
             count={spansComplexes(group) ? null : complexRecruitmentCount(rows, group.rows)}
             showsCount={showsCount} showsRent={showsRent} onOpenComplex={onOpenComplex} onHover={onComplexHover} />
         ))}
@@ -189,6 +191,7 @@ export function AnnouncementComplexHousing({ groups, rentalTypeLabel, waitlistOn
         {pastResults === undefined && units.length > 1 && district === null && <PastRecruitmentPlaceholder unitCount={units.length} />}
         {comparing && <PastRecruitmentComparison units={units} results={pastResults} onChoose={chooseCompared} />}
         {comparable && !comparing && <button type="button" className={tableStyles.more} onClick={() => chooseCompared(null)}><Icon name="left" size={16} />모집단위 비교</button>}
+        {cards.some(({ rows }) => rows.some(({ targets }) => leaseAmounts(targets, showsRent).some(isCalculable))) && <MonthlyCostBar paysRent={showsRent} />}
         {complexCards(previews ? ordered.slice(0, PREVIEW_COUNT) : certain, certain)}
         {previews && <Button size="lg" variant="secondary" className={styles.showAll} onClick={onShowAll}>{place} {ordered.length.toLocaleString('ko-KR')}곳 모두 보기</Button>}
         {nearby.length > 0 && cards.length === 0 && <p className={tableStyles.note}>{district}에서 {chosen} 모집이 확인된 {place}{recruitsHomes ? '이' : '가'} 없어요.</p>}
@@ -263,7 +266,7 @@ function TargetChips({ names, chosen, onChoose }: {
   </>
 }
 
-function ComplexCard({ sourceUrl, group, rows, uncertain, count, chosen, waitlistOnly, showsCount, showsRent, onOpenComplex, onHover }: {
+function ComplexCard({ sourceUrl, group, rows, uncertain, count, chosen, targetSettled, waitlistOnly, showsCount, showsRent, onOpenComplex, onHover }: {
   readonly sourceUrl: string | null
   readonly onHover?: (complexId: string | null) => void
   readonly group: HousingAnnouncementSupplyComplexGroup
@@ -273,6 +276,8 @@ function ComplexCard({ sourceUrl, group, rows, uncertain, count, chosen, waitlis
   /** 이 단지에서 모집하는 수. 모르면 null */
   readonly count: RecruitmentCount | null
   readonly chosen: string | null
+  /** 신청 대상을 골랐거나 공고의 대상이 하나뿐인지 */
+  readonly targetSettled: boolean
   readonly waitlistOnly: boolean
   readonly showsCount: boolean
   readonly showsRent: boolean
@@ -327,8 +332,8 @@ function ComplexCard({ sourceUrl, group, rows, uncertain, count, chosen, waitlis
       : <div className={styles.complexName}>{heading}</div>}
     {unavailable && <p className={styles.unavailable}>{chosen} 모집 없음</p>}
     {uncertain && <p className={styles.unavailable}>{chosen} 모집 여부는 공고문에서 확인</p>}
-    {homes.length > 0 && rows.length > 0 && <HomeAmountTable caption={`${group.name} 호수별 임대 조건${chosen ? ` (${chosen})` : ''}`}
-      homes={rows.flatMap(({ row, targets }) => row.home ? [{ key: row.supplyRowId, home: row.home, amounts: targets }] : [])} />}
+    {homes.length > 0 && rows.length > 0 && <HomeAmountTable caption={`${group.name} 호수별 임대 조건${chosen ? ` (${chosen})` : ''}`} targetSettled={targetSettled}
+      homes={rows.flatMap(({ row, targets }) => row.home ? [{ key: row.supplyRowId, home: row.home, leases: leasesFor(row.home, targets) }] : [])} />}
     {homes.length > 0 && <HomeLeaseDisclosure buildingName={group.name} homes={homes} chosen={chosen} />}
     {showsTable && <table className={tableStyles.table}>
       <caption className={tableStyles.visuallyHidden}>{group.name} 주택형별 임대 조건{chosen ? ` (${chosen})` : ''}</caption>
@@ -342,12 +347,16 @@ function ComplexCard({ sourceUrl, group, rows, uncertain, count, chosen, waitlis
       </thead>
       <tbody>
         {rows.map(({ row, targets }) => (
-          <tr key={row.supplyRowId} className={tableStyles.row}>
-            <th scope="row"><HousingAreaLabel area={exclusiveArea(row)} type={housingTypeLabel(row)} /></th>
-            {showsCount && <CountCell row={row} targets={chosen === null ? row.targets : targets} waitlistOnly={waitlistOnly} />}
-            <td><AmountCell kind="deposit" values={targets.map((target) => target.deposit)} /></td>
-            {showsRent && <td><AmountCell kind="rent" values={targets.map((target) => target.monthlyRent)} /></td>}
-          </tr>
+          <Fragment key={row.supplyRowId}>
+            <tr className={tableStyles.row}>
+              <th scope="row"><HousingAreaLabel area={exclusiveArea(row)} type={housingTypeLabel(row)} /></th>
+              {showsCount && <CountCell row={row} targets={chosen === null ? row.targets : targets} waitlistOnly={waitlistOnly} />}
+              <td><AmountCell kind="deposit" values={targets.map((target) => target.deposit)} /></td>
+              {showsRent && <td><AmountCell kind="rent" values={targets.map((target) => target.monthlyRent)} /></td>}
+            </tr>
+            <MonthlyCostRow name={housingTypeLabel(row)} columns={2 + Number(showsCount) + Number(showsRent)} targetSettled={targetSettled}
+              leases={leaseAmounts(targets.map((target) => ({ ...target, target: isNamed(target) ? targetLabel(target) : null })), showsRent)} />
+          </Fragment>
         ))}
       </tbody>
     </table>}
@@ -357,6 +366,10 @@ function ComplexCard({ sourceUrl, group, rows, uncertain, count, chosen, waitlis
     </AmountDisclosure>}
     {!canExplain && floorPlanButton}
   </li>{floorPlans.viewer}</>
+}
+
+function leasesFor(home: AnnouncementHome, targets: readonly AnnouncementSupplyTarget[]) {
+  return home.leases.filter((lease) => targets.some(({ supplyTargetId }) => supplyTargetId === lease.supplyTargetId))
 }
 
 /** 건물의 모든 집이 같을 때만 건물의 값으로 적는다. */
@@ -406,12 +419,22 @@ function HousingTypeDetail({ complexName, row, chosen, waitlistOnly, showsRent, 
       </div>
       {facts.length > 0 && <p>{facts.join(' · ')}</p>}
       {targets.length > 0 && <TargetAmounts showsRent={showsRent} targets={targets.map((target) => ({
-        key: target.supplyTargetId, name: [targetName(target), target.priority].filter(hasText).join(' · '),
+        key: target.supplyTargetId, name: targetLabel(target),
         deposit: target.deposit, monthlyRent: target.monthlyRent, chosen: chosen !== null && includesTarget(target, chosen),
         note: <TargetMeta target={target} waitlistOnly={waitlistOnly} />,
       }))} />}
     </article>
   )
+}
+
+function targetLabel(target: AnnouncementSupplyTarget) {
+  return [targetName(target), target.priority].filter(hasText).join(' · ')
+}
+
+/** '전체'나 빈 이름은 누구의 금액인지 말해 주지 않는다. */
+function isNamed({ target }: AnnouncementSupplyTarget) {
+  const name = target?.trim()
+  return Boolean(name) && name !== EVERY_TARGET
 }
 
 /**

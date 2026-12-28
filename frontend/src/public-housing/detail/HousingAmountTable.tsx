@@ -3,6 +3,7 @@ import { ExpandPanel } from '../../design-system/components/ExpandPanel'
 import { Icon } from '../../design-system/components/Icon'
 import { formatHousingArea } from '../../housing/housingArea'
 import { formatHousingMoneyReadable, formatHousingMoneyWon } from '../../housing/housingMoney'
+import { LeaseMonthlyCost } from '../budget/MonthlyCost.tsx'
 import { floorPlanCountLabel } from '../floor-plans/floorPlanLabel.ts'
 import type { HousingTypeFloorPlans } from '../floor-plans/useFloorPlans.tsx'
 import { typeNameBesideArea } from './housingTypeName.ts'
@@ -47,13 +48,14 @@ const LONG_NAME = 12
 /** 신청 대상마다 다른 보증금과 월세를 위아래로 견주는 목록 */
 export function TargetAmounts({ targets, showsRent }: { readonly targets: readonly TargetAmount[], readonly showsRent: boolean }) {
   const longNames = targets.some(({ name }) => name.length > LONG_NAME)
-  return <div className={styles.targets} data-long-names={longNames || undefined}>
+  return <div className={styles.targets} data-long-names={longNames || undefined} data-rentless={!showsRent || undefined}>
     <div className={styles.targetsHead} aria-hidden="true"><span>신청 대상</span><span>보증금</span>{showsRent && <span>월세</span>}</div>
     <ul aria-label="대상별 임대 조건">
       {targets.map(({ key, name, deposit, monthlyRent, chosen, note }) => <li key={key} data-chosen={chosen || undefined}>
         <strong>{name}</strong>
         <span className={styles.targetAmount}><span className={styles.visuallyHidden}>보증금 </span>{formatHousingMoneyReadable(deposit)}</span>
         {showsRent && <span className={styles.targetAmount}><span className={styles.visuallyHidden}>월세 </span>{formatHousingMoneyWon(monthlyRent)}</span>}
+        <LeaseMonthlyCost lease={{ deposit, monthlyRent: showsRent ? monthlyRent : 0 }} />
         {note && <div className={styles.targetNote}>{note}</div>}
       </li>)}
     </ul>

@@ -99,8 +99,13 @@
   padding-right: 10px;
 }
 
-.row + .row > * {
+.row + .row > *,
+.costRow + .row > * {
   border-top: 1px solid var(--ds-color-divider);
+}
+
+.costRow > td {
+  padding: 0 10px var(--ds-space-3);
 }
 
 .area {
@@ -242,6 +247,10 @@
   .row > :last-child {
     padding-right: 8px;
   }
+
+  .costRow > td {
+    padding-inline: 8px;
+  }
 }
 
 .housingType {
@@ -278,6 +287,11 @@
   grid-template-columns: minmax(0, 1fr) minmax(108px, auto) minmax(72px, auto);
   column-gap: 14px;
   margin-top: var(--ds-space-2);
+}
+
+/* 월세가 없는 유형은 보증금을 오른쪽 끝에 둔다. */
+.targets[data-rentless] {
+  grid-template-columns: minmax(0, 1fr) auto;
 }
 
 .targets > *,
@@ -323,6 +337,11 @@
 
 .targetNote {
   grid-column: 1 / -1;
+}
+
+/* 보증금을 바꾼 조건은 기본 조건과 한 덩어리로 읽히지 않게 띄운다. */
+.conversion {
+  margin-top: var(--ds-space-2);
 }
 
 .targets li[data-chosen] > strong {
