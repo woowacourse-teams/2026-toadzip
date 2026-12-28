@@ -8,6 +8,7 @@ import static java.util.stream.Collectors.toSet;
 import com.toadzip.backend.housing.floorplan.domain.ComplexFloorPlans;
 import com.toadzip.backend.housing.floorplan.domain.FloorPlan;
 import com.toadzip.backend.housing.floorplan.domain.HousingComplexFloorPlan;
+import com.toadzip.backend.housing.floorplan.repository.HiddenFloorPlanRepository;
 import com.toadzip.backend.housing.floorplan.repository.HousingComplexFloorPlanRepository;
 import com.toadzip.backend.housing.floorplan.repository.HousingTypeFloorPlanChoiceRepository;
 import com.toadzip.backend.housing.floorplan.repository.HousingTypeFloorPlanChoiceRepository.PickedImage;
@@ -30,11 +31,12 @@ public class ComplexFloorPlanReplacer {
 
     private final HousingComplexFloorPlanRepository floorPlans;
     private final HousingTypeFloorPlanChoiceRepository choices;
+    private final HiddenFloorPlanRepository hiddenFloorPlans;
     private final HousingComplexRepository complexes;
     private final WriteOwnershipGuard ownership;
 
     /**
-     * @param collected 단지 ID마다 원천들에서 모은 평면도 전부. 어느 것을 보일지는 관리자가 정한 것과 함께
+     * @param collected 단지 ID마다 원천들에서 모은 평면도 전부. 어느 것을 보일지는 관리자가 잇거나 숨긴 것과 함께
      *                  {@link ComplexFloorPlans}가 고른다.
      */
     @Transactional
@@ -45,9 +47,11 @@ public class ComplexFloorPlanReplacer {
                         mapping(HousingComplexFloorPlan::toFloorPlan, toList())));
         Map<Long, Set<String>> picked = choices.findPickedImages().stream()
                 .collect(groupingBy(PickedImage::getComplexId, mapping(PickedImage::getImageUrl, toSet())));
+        Map<Long, Set<String>> hidden = hiddenFloorPlans.findImageUrlsByComplex();
         Map<Long, List<FloorPlan>> chosen = new HashMap<>();
-        collected.forEach((complexId, plans) -> chosen.put(complexId,
-                ComplexFloorPlans.choose(plans, picked.getOrDefault(complexId, Set.of())).plans()));
+        collected.forEach((complexId, plans) -> chosen.put(complexId, ComplexFloorPlans.choose(
+                ComplexFloorPlans.of(plans).without(hidden.getOrDefault(complexId, Set.of())).plans(),
+                picked.getOrDefault(complexId, Set.of())).plans()));
         Set<Long> changed = new HashSet<>(stored.keySet());
         changed.addAll(chosen.keySet());
         changed.removeIf(id -> stored.getOrDefault(id, List.of()).equals(chosen.getOrDefault(id, List.of())));

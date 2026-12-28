@@ -94,7 +94,17 @@ public class LhAnnouncementPageCollectionService {
                     return page == null || page.needsCollection(source.getChangedAt(), now)
                             || (retriesUnreadable && page.isUnreadable());
                 })
-                .sorted(LATEST_FIRST).limit(properties.pagesPerRun()).toList();
+                .sorted(Comparator.comparingInt((LhAnnouncementCatalogSourceView source) ->
+                        failures(pages.get(source.getPanId()))).thenComparing(LATEST_FIRST))
+                .limit(properties.pagesPerRun()).toList();
+    }
+
+    /** 자주 읽지 못한 공고일수록 뒤에 둔다. 늘 읽지 못하는 공고가 앞에 이어져 있으면 실행할 때마다 거기서 멈춰 뒤의 공고에 닿지 못한다. */
+    private static int failures(LhAnnouncementPage page) {
+        if (page == null) {
+            return 0;
+        }
+        return page.getConsecutiveFailures();
     }
 
     /** 매입임대는 기존 주택을 사들인 것이라 공고에 평면도를 올리지 않는다. */

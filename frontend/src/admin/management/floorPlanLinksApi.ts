@@ -9,6 +9,13 @@ export interface FloorPlanLinks {
   readonly floorPlans: readonly ComplexFloorPlan[]
   /** 작은 집부터 */
   readonly housingTypes: readonly LinkedHousingType[]
+  /** 관리자가 이 단지에서 숨긴 평면도 */
+  readonly hiddenFloorPlans: readonly HiddenFloorPlan[]
+}
+
+export interface HiddenFloorPlan {
+  readonly typeName: string
+  readonly imageUrl: string
 }
 
 export interface LinkedHousingType {
@@ -33,19 +40,33 @@ export async function followFloorPlanRule(complexId: string, housingTypeId: stri
   return parseLinks(await requestManagementApi(`${decisionPath(complexId, housingTypeId)}?version=${version}`, 'DELETE'))
 }
 
+/** 이 단지에서 숨길 평면도 전부를 정한다. 빠진 것은 다시 보인다. */
+export async function hideFloorPlans(complexId: string, version: number, imageUrls: readonly string[]) {
+  return parseLinks(await requestManagementApi(`${managementResourcePath('complexes')}/${complexId}/hidden-floor-plans`, 'PUT', { version, imageUrls }))
+}
+
 function decisionPath(complexId: string, housingTypeId: string) {
   return `${managementResourcePath('complexes')}/${complexId}/housing-types/${housingTypeId}/floor-plans`
 }
 
 function parseLinks(value: unknown): FloorPlanLinks {
-  if (!isRecord(value) || typeof value.version !== 'number' || !Array.isArray(value.housingTypes)) {
+  if (!isRecord(value) || typeof value.version !== 'number' || !Array.isArray(value.housingTypes)
+    || !Array.isArray(value.hiddenFloorPlans)) {
     throw new Error('평면도 응답이 올바르지 않습니다.')
   }
   return {
     version: value.version,
     floorPlans: decodeComplexFloorPlansEnvelope({ data: value }),
     housingTypes: value.housingTypes.map(parseHousingType),
+    hiddenFloorPlans: value.hiddenFloorPlans.map(parseHiddenFloorPlan),
   }
+}
+
+function parseHiddenFloorPlan(value: unknown): HiddenFloorPlan {
+  if (!isRecord(value) || typeof value.typeName !== 'string' || typeof value.imageUrl !== 'string') {
+    throw new Error('평면도 응답이 올바르지 않습니다.')
+  }
+  return { typeName: value.typeName, imageUrl: value.imageUrl }
 }
 
 function parseHousingType(value: unknown): LinkedHousingType {

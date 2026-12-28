@@ -72,10 +72,17 @@ public class KaptComplex {
         listedAt = now;
     }
 
+    /** K-apt가 비워 보낸 값은 앞서 받은 값을 둔다. 함께 비우면 이어진 단지의 관리비가 사라진다. */
     public void describe(KaptBasicInfo info, Instant now) {
-        roadAddress = info.roadAddress();
-        householdCount = info.householdCount();
-        exclusiveAreaTotal = info.exclusiveAreaTotal();
+        if (roadAddress == null || !info.roadAddress().isBlank()) {
+            roadAddress = info.roadAddress();
+        }
+        if (householdCount == null || info.householdCount() > 0) {
+            householdCount = info.householdCount();
+        }
+        if (exclusiveAreaTotal == null || info.exclusiveAreaTotal().signum() > 0) {
+            exclusiveAreaTotal = info.exclusiveAreaTotal();
+        }
         infoCollectedAt = now;
         failedAt = null;
     }

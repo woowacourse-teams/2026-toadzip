@@ -4,6 +4,7 @@ import com.toadzip.backend.housing.exception.HousingComplexNotFoundException;
 import com.toadzip.backend.housing.floorplan.domain.ComplexFloorPlans;
 import com.toadzip.backend.housing.floorplan.domain.HousingComplexFloorPlan;
 import com.toadzip.backend.housing.floorplan.dto.response.ComplexFloorPlansResponse;
+import com.toadzip.backend.housing.floorplan.repository.HiddenFloorPlanRepository;
 import com.toadzip.backend.housing.floorplan.repository.HousingComplexFloorPlanRepository;
 import com.toadzip.backend.housing.repository.ComplexDetailQueryRepository;
 import lombok.RequiredArgsConstructor;
@@ -16,6 +17,7 @@ public class FloorPlanQueryService {
 
     private final ComplexDetailQueryRepository complexes;
     private final HousingComplexFloorPlanRepository floorPlans;
+    private final HiddenFloorPlanRepository hiddenFloorPlans;
     private final FloorPlanUnits units;
 
     /** 합쳐진 옛 단지 ID로도 찾는다. 평면도가 없는 단지는 빈 목록이다. */
@@ -25,7 +27,8 @@ public class FloorPlanQueryService {
                 .orElseThrow(HousingComplexNotFoundException::new).complexId();
         ComplexFloorPlans plans = ComplexFloorPlans.of(
                 floorPlans.findAllByHousingComplexIdOrderByDisplayOrder(resolvedId).stream()
-                        .map(HousingComplexFloorPlan::toFloorPlan).toList());
+                        .map(HousingComplexFloorPlan::toFloorPlan).toList())
+                .without(hiddenFloorPlans.findImageUrls(resolvedId));
         return ComplexFloorPlansResponse.of(resolvedId, plans, units.of(resolvedId));
     }
 }

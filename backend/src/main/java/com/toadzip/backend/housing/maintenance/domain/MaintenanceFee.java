@@ -38,6 +38,11 @@ public record MaintenanceFee(YearMonth month, long commonTotal, BigDecimal exclu
                 && common.compareTo(MOST_PER_AREA.multiply(exclusiveAreaTotal)) <= 0;
     }
 
+    /** 전용면적 1㎡의 공용관리비. */
+    public long commonFeePerArea() {
+        return BigDecimal.valueOf(commonTotal).divide(exclusiveAreaTotal, 0, HALF_UP).longValueExact();
+    }
+
     /** 전용면적이 이만한 집의 공용관리비. */
     public long commonFeeOf(BigDecimal exclusiveArea) {
         return BigDecimal.valueOf(commonTotal).multiply(exclusiveArea)

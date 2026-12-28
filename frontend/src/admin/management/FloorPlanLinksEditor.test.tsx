@@ -14,9 +14,9 @@ const detail: ManagementDetailData = {
   supplySheet: { housingTypes: [], targets: [], cells: [], quotas: [], leaseTerms: [] }, schedules: [], scheduleReviewed: false,
 }
 const image = (name: string) => `https://example.com/${name}.jpg`
-function links(version: number, linked: Record<string, number[]>, decided: number[] = []) {
-  return { complexId: 7, version,
-    floorPlans: ['청년', '36A', '36B'].map(typeName => ({ typeName, exclusiveArea: null, imageUrl: image(typeName), perspectiveImageUrl: null,
+function links(version: number, linked: Record<string, number[]>, decided: number[] = [], hidden: string[] = []) {
+  return { complexId: 7, version, hiddenFloorPlans: hidden.map(typeName => ({ typeName, imageUrl: image(typeName) })),
+    floorPlans: ['청년', '36A', '36B'].filter(typeName => !hidden.includes(typeName)).map(typeName => ({ typeName, exclusiveArea: null, imageUrl: image(typeName), perspectiveImageUrl: null,
       housingTypeIds: linked[typeName] ?? [], source: { agency: 'LH', kind: 'ANNOUNCEMENT', name: '행복주택 모집', publishedDate: '2026-05-01', url: 'https://example.com/notice' } })),
     housingTypes: [{ id: 1, name: '16', exclusiveArea: 16.94 }, { id: 2, name: '36', exclusiveArea: 36.7 }]
       .map(type => ({ ...type, decidedByAdmin: decided.includes(type.id) })) }
@@ -34,7 +34,7 @@ function show(query = 'section=floorPlans') {
   </Routes></MemoryRouter>)
 }
 const type = (name: string) => within(screen.getByRole('list', { name: '주택형' })).getByRole('button', { name: new RegExp(`^${name}`) })
-const plan = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name} 평면도`) })
+const plan = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name} 평면도 연결`) })
 
 it('평면도가 없는 주택형부터 골라 그림을 누르면 잇고, 다시 누르면 끊는다', async () => {
   mocks.requestManagementApi.mockResolvedValueOnce(links(2, { '36A': [2] }))
@@ -88,6 +88,41 @@ it('다른 작업이 먼저 바꿨으면 이유를 보이고 다시 조회해 �
   await waitFor(() => expect(mocks.requestManagementApi).toHaveBeenLastCalledWith(expect.any(String), 'PUT', { version: 5, imageUrls: [] }))
 })
 
+it('이 단지의 것이 아닌 평면도를 숨기고, 모두 숨겨도 다시 보일 수 있다', async () => {
+  mocks.requestManagementApi.mockResolvedValueOnce(links(2, {}, [], ['36A']))
+  show()
+  await screen.findByRole('heading', { name: '16 · 16.94㎡' })
+  expect(screen.queryByRole('button', { name: '36A 평면도 숨기기' })).toBeNull()
+
+  mocks.requestManagementApi.mockResolvedValueOnce(links(3, {}, [], ['청년', '36A', '36B']))
+  fireEvent.click(screen.getByRole('button', { name: '청년 평면도 숨기기' }))
+  await waitFor(() => expect(mocks.requestManagementApi).toHaveBeenLastCalledWith(`${path}/hidden-floor-plans`, 'PUT', { version: 2, imageUrls: [image('36A'), image('청년')] }))
+  await waitFor(() => expect(screen.queryByRole('list', { name: '주택형' })).toBeNull())
+
+  mocks.requestManagementApi.mockResolvedValueOnce(links(4, {}, [], ['36A', '36B']))
+  fireEvent.click(screen.getByRole('button', { name: '청년 평면도 다시 보이기' }))
+  await waitFor(() => expect(mocks.requestManagementApi).toHaveBeenLastCalledWith(`${path}/hidden-floor-plans`, 'PUT', { version: 3, imageUrls: [image('36A'), image('36B')] }))
+  expect(await screen.findByRole('button', { name: '청년 평면도 숨기기' })).toBeEnabled()
+})
+
+it('이을 주택형이 없는 단지에서도 평면도를 숨긴다', async () => {
+  mocks.requestManagementApi.mockResolvedValueOnce({ ...links(2, {}), housingTypes: [] })
+  show()
+  expect(await screen.findByText('등록된 주택형이 없습니다.')).toBeVisible()
+  mocks.requestManagementApi.mockResolvedValueOnce({ ...links(3, {}, [], ['청년']), housingTypes: [] })
+  fireEvent.click(screen.getByRole('button', { name: '청년 평면도 숨기기' }))
+  await waitFor(() => expect(mocks.requestManagementApi).toHaveBeenLastCalledWith(`${path}/hidden-floor-plans`, 'PUT', { version: 2, imageUrls: [image('청년')] }))
+  expect(await screen.findByRole('button', { name: '청년 평면도 다시 보이기' })).toBeEnabled()
+})
+
+it('숨긴 뒤 수집이 돌아 빠진 평면도는 언제 다시 보이는지 알린다', async () => {
+  mocks.requestManagementApi.mockResolvedValueOnce(links(2, {}, [], ['36A']))
+  show()
+  mocks.requestManagementApi.mockResolvedValueOnce({ ...links(3, {}, [], ['36A']), hiddenFloorPlans: [] })
+  fireEvent.click(await screen.findByRole('button', { name: '36A 평면도 다시 보이기' }))
+  expect(await screen.findByText('다음 평면도 수집 때 보일 그림을 다시 고릅니다.')).toBeVisible()
+})
+
 it('휴지통 단지는 보기만 한다', async () => {
   mocks.getManagementDetail.mockResolvedValue({ ...detail, summary: { ...detail.summary, deleted: true } })
   mocks.requestManagementApi.mockResolvedValueOnce(links(2, { '36A': [2] }))
@@ -95,4 +130,5 @@ it('휴지통 단지는 보기만 한다', async () => {
   await screen.findByRole('heading', { name: '16 · 16.94㎡' })
   expect(plan('청년')).toBeDisabled()
   expect(screen.queryByRole('button', { name: '맞는 평면도 없음' })).toBeNull()
+  expect(screen.queryByRole('button', { name: /숨기기$/ })).toBeNull()
 })

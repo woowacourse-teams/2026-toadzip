@@ -101,6 +101,44 @@ class AdminFloorPlanIntegrationTest {
     }
 
     @Test
+    void 숨긴_평면도는_사용자에게_보이지_않고_되돌리면_다시_보인다() throws Exception {
+        hide(0, "\"" + TYPE_36A + "\"").andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.version").value(1))
+                .andExpect(jsonPath("$.data.floorPlans[*].typeName").value(Matchers.contains("청년")))
+                .andExpect(jsonPath("$.data.hiddenFloorPlans[0].typeName").value("36A"))
+                .andExpect(jsonPath("$.data.hiddenFloorPlans[0].imageUrl").value(TYPE_36A));
+        assertLinked(large);
+        hide(1, "\"" + TYPE_36A + "\",\"" + YOUTH + "\"").andExpect(status().isOk());
+        search().andExpect(jsonPath("$.data.items").isEmpty());
+
+        hide(2, "\"" + YOUTH + "\"").andExpect(status().isOk());
+
+        assertLinked(large, TYPE_36A);
+        hide(3, "\"https://example.com/gone.jpg\"").andExpect(status().isConflict());
+        hide(2, "").andExpect(status().isConflict());
+        assertThat(jdbc.sql("SELECT action FROM admin_data_changes WHERE resource_id = :id").param("id", complexId)
+                .query(String.class).list()).hasSize(3).containsOnly("HIDE_FLOOR_PLANS");
+    }
+
+    @Test
+    void 주택형에_이은_그림을_숨기면_함께_고른_그림만_남고_모두_숨기면_자동_연결로_돌아간다() throws Exception {
+        String extra = "https://example.com/extra.jpg";
+        floorPlan(complexId, 2, "신혼부부", extra);
+        decide(complexId, large, 0, "\"" + YOUTH + "\",\"" + extra + "\"").andExpect(status().isOk());
+
+        hide(1, "\"" + YOUTH + "\"").andExpect(status().isOk());
+        assertLinked(large, extra);
+
+        hide(2, "\"" + YOUTH + "\",\"" + extra + "\"").andExpect(status().isOk());
+        assertLinked(large, TYPE_36A);
+    }
+
+    private ResultActions hide(long version, String imageUrls) throws Exception {
+        return send(put("/api/admin/housing-complexes/" + complexId + "/hidden-floor-plans")
+                .contentType(MediaType.APPLICATION_JSON).content(body(version, imageUrls)));
+    }
+
+    @Test
     void 이어야_할_평면도가_남은_단지만_골라_본다() throws Exception {
         long nothingToLink = complex("평면도 없는 단지");
         housingType(nothingToLink, "16", "16.94");

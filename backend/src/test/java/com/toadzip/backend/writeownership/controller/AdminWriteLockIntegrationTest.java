@@ -298,7 +298,7 @@ class AdminWriteLockIntegrationTest {
         String complexes = "/api/admin/housing-complexes/";
         String announcements = "/api/admin/announcements/";
         return Stream.of(
-                // AdminHousingComplexController · AdminHousingTypeController · AdminFloorPlanController
+                // AdminHousingComplexController · AdminHousingTypeController · AdminFloorPlanController · AdminKaptLinkController
                 endpoint("단지 수정", "AdminHousingComplexController#update", HttpMethod.PUT,
                         ids -> complexes + ids.complex(),
                         ids -> complexUpdate(ids.version()),
@@ -331,6 +331,18 @@ class AdminWriteLockIntegrationTest {
                 endpoint("주택형 평면도 자동 연결", "AdminFloorPlanController#followRule", HttpMethod.DELETE,
                         ids -> complexes + ids.complex() + "/housing-types/" + ids.type()
                                 + "/floor-plans?version=" + ids.version(),
+                        null,
+                        CONFLICT),
+                endpoint("단지 평면도 숨기기", "AdminFloorPlanController#hide", HttpMethod.PUT,
+                        ids -> complexes + ids.complex() + "/hidden-floor-plans",
+                        ids -> "{\"version\":" + ids.version() + ",\"imageUrls\":[]}",
+                        CONFLICT),
+                endpoint("K-apt 단지 정하기", "AdminKaptLinkController#decide", HttpMethod.PUT,
+                        ids -> complexes + ids.complex() + "/kapt-link",
+                        ids -> "{\"version\":" + ids.version() + ",\"kaptCode\":null}",
+                        CONFLICT),
+                endpoint("K-apt 단지 자동 연결", "AdminKaptLinkController#followRule", HttpMethod.DELETE,
+                        ids -> complexes + ids.complex() + "/kapt-link?version=" + ids.version(),
                         null,
                         CONFLICT),
                 endpoint("단지 복원", "AdminHousingComplexController#restore", HttpMethod.POST,
