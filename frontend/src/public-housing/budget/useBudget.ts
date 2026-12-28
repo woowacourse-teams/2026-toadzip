@@ -28,15 +28,17 @@ function read(): Budget | null {
   return current
 }
 
+/** 다른 탭에서 바꾸거나 지운 값을 따라간다. */
+function reload() {
+  current = undefined
+  for (const listener of listeners) listener()
+}
+
 function subscribe(listener: () => void) {
-  // 다른 탭에서 바꾼 값도 따라간다.
-  const reload = () => { current = undefined; listener() }
   listeners.add(listener)
+  // 상세를 닫아 둔 사이에 바뀐 값도 놓치지 않게 떼지 않는다. 같은 함수라 여러 번 붙여도 한 번만 듣는다.
   window.addEventListener('storage', reload)
-  return () => {
-    listeners.delete(listener)
-    window.removeEventListener('storage', reload)
-  }
+  return () => { listeners.delete(listener) }
 }
 
 /** 이 브라우저에만 두고 서버로 보내지 않는다. null이면 지운다. */

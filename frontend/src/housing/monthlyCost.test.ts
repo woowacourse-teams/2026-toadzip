@@ -51,4 +51,15 @@ describe('한 달에 드는 돈', () => {
     expect(lowestMonthlyCost(leases, budget)).toMatchObject({ raised: { cost: { total: 70_000 } }, targets: ['B'] })
     expect(lowestMonthlyCost([{ ...base, target: 'A' }, { ...base, target: 'B' }], budget)?.targets).toEqual([])
   })
+
+  it('금리를 몰라 빌릴 돈이 같으면 월세가 낮은 대상을 순서와 상관없이 고르고 이름을 밝힌다', () => {
+    const budget = { cash: 0, loanRate: null }
+    const high = { ...lease(2_000_000, 120_000), target: 'B', raised: lease(5_600_000, 110_000) }
+    const low = { ...lease(2_000_000, 100_000), target: 'A', raised: lease(5_600_000, 90_000) }
+    for (const leases of [[high, low], [low, high]]) {
+      expect(lowestMonthlyCost(leases, budget)).toMatchObject({ raised: { monthlyRent: 90_000 }, targets: ['A'] })
+    }
+    const sameRent = [{ ...high, ...lease(2_000_000, 100_000) }, low]
+    expect(lowestMonthlyCost(sameRent, budget)).toMatchObject({ raised: { monthlyRent: 90_000 }, targets: ['A'] })
+  })
 })

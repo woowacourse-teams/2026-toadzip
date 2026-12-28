@@ -30,6 +30,14 @@ describe('가진 돈과 대출 금리', () => {
     }
   })
 
+  it('상세를 닫아 둔 사이 다른 탭에서 지운 값은 다시 열어도 나오지 않는다', () => {
+    const closed = renderHook(useBudget)
+    act(() => saveBudget({ cash: 50_000_000, loanRate: 3 }))
+    closed.unmount()
+    changeInAnotherTab('null')
+    expect(renderHook(useBudget).result.current).toBeNull()
+  })
+
   it('저장소가 막혀도 화면이 떠 있는 동안은 넣은 값을 쓴다', () => {
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('blocked') })
     const { result } = renderHook(useBudget)
