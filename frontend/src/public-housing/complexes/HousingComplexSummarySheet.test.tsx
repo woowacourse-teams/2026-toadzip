@@ -49,16 +49,16 @@ it('지도에서 고른 단지의 이름·상태·금액과 자세히 보기를 
   expect(within(sheet).getByLabelText('오늘 접수 마감')).toHaveTextContent('D-DAY')
   expect(within(sheet).getByText('오늘 접수 마감')).toBeVisible()
   expect(within(sheet).getByText('보증금')).toBeVisible()
-  fireEvent.click(within(sheet).getByRole('button', { name: '단지 자세히 보기' }))
+  fireEvent.click(within(sheet).getByRole('button', { name: '단지 상세 보기' }))
   expect(expand).toHaveBeenCalledOnce()
   fireEvent.click(within(sheet).getByRole('button', { name: '단지 요약 닫기' }))
   expect(close).toHaveBeenCalledOnce()
 })
 
-it('모집 중이지만 이번 공고의 금액을 모르면 지난 금액이라고 적는다', () => {
+it('모집 중이지만 이번 공고의 금액을 모르면 이전 임대 조건이라고 적는다', () => {
   const housingTypes = toComplexDetail(MINIMAL_PUBLIC_HOUSING_SNAPSHOT.complexDetails[0]).housingTypes.map((type) => ({ ...type, currentSupplyConditions: [] }))
   const { sheet } = renderSummary(true, { housingTypes })
-  expect(within(sheet).getByText('지난 보증금')).toBeVisible()
+  expect(within(sheet).getByText('이전 보증금')).toBeVisible()
   expect(within(sheet).queryByText('보증금')).not.toBeInTheDocument()
 })
 

@@ -331,7 +331,7 @@ function ReasonNotice({ detail }: { detail: HousingAnnouncementDetailData }) {
   const reason = readableReason(detail.correctionOrCancellationReason)
   // 긴 정정문이 단지와 주택형을 밀어내지 않게 앞부분만 먼저 보인다.
   const long = reason.length > REASON_PREVIEW_LENGTH || reason.split('\n').length > 3
-  const label = detail.publicationTypeLabel === '취소공고' ? '취소된 이유' : '정정된 내용'
+  const label = detail.publicationTypeLabel === '취소공고' ? '취소 사유' : '정정 내용'
   return (
     <section className={styles.reason} aria-label={label}>
       <h3>{label}</h3>
@@ -353,7 +353,7 @@ function UnknownReception({ detail }: { detail: HousingAnnouncementDetailData })
   if (!showsSourceInReception(detail)) return null
   return <section className={styles.unknownReception} aria-label="신청 방법">
     <h3>신청 방법</h3>
-    <p>신청하는 곳과 필요한 서류는 {agencyLabel(detail.agencyCode, detail.agencyName) ?? '공고'} 사이트에서 확인해 주세요.</p>
+    <p>접수처·제출 서류는 {agencyLabel(detail.agencyCode, detail.agencyName) ?? '공고'} 사이트에서 확인해 주세요.</p>
     <SourceLink detail={detail} />
   </section>
 }
@@ -368,7 +368,7 @@ function SourceLink({ detail }: { detail: HousingAnnouncementDetailData }) {
   if (!sourceUrl) return null
   const agency = agencyLabel(detail.agencyCode, detail.agencyName)
   return <a className={styles.sourceLink} href={sourceUrl} target="_blank" rel="noreferrer"
-    onClick={(event) => captureSourceClick(detail, event.currentTarget)}>{agency ? `${agency} 사이트에서 공고 보기` : '공고 사이트로 이동'}</a>
+    onClick={(event) => captureSourceClick(detail, event.currentTarget)}>{agency ? `${agency} 공고 보기` : '공고 사이트 보기'}</a>
 }
 
 /** 접수 전에는 잊지 않게 알림을, 접수가 시작된 뒤에는 신청에 필요한 공고문을 먼저 권한다. */

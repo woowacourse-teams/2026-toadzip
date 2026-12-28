@@ -100,18 +100,18 @@ export function HousingComplexSummarySheet({ complexId, recent, detail, status, 
     {detail && <BookmarkError className={styles.error} />}
     {ready && <>
       <dl className={styles.facts} data-past={past || undefined}>
-        <div data-amount><dt>{past ? '지난 보증금' : '보증금'}</dt><dd><AmountCell kind="deposit" values={[detail.depositMin]} />{isRange(detail.depositMin, detail.depositMax) && <small>부터</small>}</dd></div>
-        {hasMonthlyRent(rentalTypeLabel(detail.rentalType)) && <div data-amount><dt>{past ? '지난 월세' : '월세'}</dt><dd>{mixedRentLabel(detail.monthlyRentMin, detail.monthlyRentMax)
+        <div data-amount><dt>{past ? '이전 보증금' : '보증금'}</dt><dd><AmountCell kind="deposit" values={[detail.depositMin]} />{isRange(detail.depositMin, detail.depositMax) && <small>부터</small>}</dd></div>
+        {hasMonthlyRent(rentalTypeLabel(detail.rentalType)) && <div data-amount><dt>{past ? '이전 월세' : '월세'}</dt><dd>{mixedRentLabel(detail.monthlyRentMin, detail.monthlyRentMax)
           ?? <><AmountCell kind="rent" values={[detail.monthlyRentMin]} />{isRange(detail.monthlyRentMin, detail.monthlyRentMax) && <small>부터</small>}</>}</dd></div>}
         {areaLabel(detail) && <div><dt>전용면적</dt><dd>{areaLabel(detail)}</dd></div>}
       </dl>
       <div className={styles.actions}>
-        <Button size="lg" onClick={expand}>단지 자세히 보기</Button>
+        <Button size="lg" onClick={expand}>단지 상세 보기</Button>
         <NotificationInterestButton key={detail.complexId} target={{ type: 'COMPLEX', id: detail.complexId, name: fullName }}
           source="COMPLEX_DETAIL" appearance="secondary" />
       </div>
     </>}
-    {status === 'loading' && <p className={styles.status} role="status">단지 정보를 불러오고 있어요.</p>}
+    {status === 'loading' && <p className={styles.status} role="status">단지 정보 불러오는 중</p>}
     {(status === 'error' || status === 'not-found') && <div className={styles.status} role="alert">
       <p>{status === 'not-found' ? '단지를 찾을 수 없어요.' : '단지 정보를 불러오지 못했어요.'}</p>
       {status === 'error' && <Button size="sm" variant="secondary" onClick={onRetry}>다시 시도</Button>}

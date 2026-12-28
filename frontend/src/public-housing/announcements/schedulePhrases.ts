@@ -82,22 +82,22 @@ export function applicationHeadline(detail: HeadlineSource, now = new Date()): A
       const title = say(withKnownTime(detail, 'end'), '접수 마감')
       return title
         ? { title, countdown }
-        : plain('접수하고 있어요')
+        : plain('접수중')
     }
     case 'BEFORE_APPLICATION': {
       const title = say(withKnownTime(detail, 'start'), '접수 시작')
       return title
         ? { title, countdown }
-        : plain('아직 접수 전이에요')
+        : plain('접수 예정')
     }
     case 'CLOSED': {
       // 마감 시각이 지나 오늘 끝난 공고는 언제 끝났는지 함께 말한다.
       const time = detail.applicationEndAt?.slice(0, 10) === seoulDate(now) ? parseMoment(withKnownTime(detail, 'end'))?.time : null
-      return plain(time ? `오늘 ${time}에 접수가 끝났어요` : '접수가 끝났어요')
+      return plain(time ? `오늘 ${time} 접수 마감` : '접수 마감')
     }
-    case 'CANCELLED': return plain('취소된 공고예요')
-    case 'CONDITIONAL': return plain('조건에 따라 접수해요')
-    default: return plain('접수 시기는 공고문에서 확인해 주세요')
+    case 'CANCELLED': return plain('공고취소')
+    case 'CONDITIONAL': return plain('조건부 접수')
+    default: return plain('접수 일정은 공고문에서 확인')
   }
 }
 

@@ -24,7 +24,7 @@ export function AnnouncementReceptionSection({ places }: { readonly places: read
               {place.address?.trim() && <span>{shortRegionName(place.address.trim())}</span>}
               {!guidance && place.guidance?.trim() && <span>{place.guidance}</span>}
               {(url || ownPhone) && <p className={styles.links}>
-                {url && <a href={url} target="_blank" rel="noreferrer">접수 사이트 열기</a>}
+                {url && <a href={url} target="_blank" rel="noreferrer">접수 사이트</a>}
                 {ownPhone && <PhoneLink number={ownPhone} />}
               </p>}
             </li>

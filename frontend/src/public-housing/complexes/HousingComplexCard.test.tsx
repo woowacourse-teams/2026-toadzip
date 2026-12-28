@@ -47,10 +47,10 @@ describe('HousingComplexCard', () => {
     expect(amount(card, '월세')).toHaveTextContent(/^0~246,900원$/)
   })
 
-  it('이번 공고의 금액이 아니면 지난 금액이라고 적는다', () => {
+  it('이번 공고의 금액이 아니면 이전 임대 조건이라고 적는다', () => {
     const { card } = renderCard({ pastAmounts: true })
-    expect(amount(card, '지난 보증금')).toHaveTextContent('5,000만원부터')
-    expect(amount(card, '지난 월세')).toHaveTextContent('205,500원부터')
+    expect(amount(card, '이전 보증금')).toHaveTextContent('5,000만원부터')
+    expect(amount(card, '이전 월세')).toHaveTextContent('205,500원부터')
   })
 
   it('모르는 금액은 자리를 만들지 않는다', () => {

@@ -12,7 +12,7 @@ export interface PastRound {
   readonly waitlistCutline: string | null
 }
 
-/** 신청할 곳 하나의 지난 모집. 최근 회차부터이고 한 번은 있다. */
+/** 모집단위 하나의 지난 모집. 최근 회차부터이고 한 번은 있다. */
 export interface PastRecruitment {
   /** 이곳의 지난 모집이 없어 시·군·구 전체를 합쳤으면 그 이름 */
   readonly district: string | null
@@ -25,7 +25,7 @@ export interface PastResults {
   /** 기관 자료의 기준일 */
   readonly dataDate: string
   readonly sourceUrl: string | null
-  /** 신청할 곳 이름마다. 견줄 모집이 없는 곳은 없다. */
+  /** 모집단위 이름마다. 견줄 모집이 없는 곳은 없다. */
   readonly units: ReadonlyMap<string, PastRecruitment>
 }
 

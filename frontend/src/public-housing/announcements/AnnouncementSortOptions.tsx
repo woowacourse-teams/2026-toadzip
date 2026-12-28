@@ -5,7 +5,7 @@ type AnnouncementSort = NonNullable<AnnouncementSearchFilters['sort']>
 
 const OPTIONS = [
   { value: 'DEADLINE', label: '마감 임박순' },
-  { value: 'LATEST', label: '최근 올라온 순' },
+  { value: 'LATEST', label: '최신순' },
 ] as const satisfies readonly { value: AnnouncementSort; label: string }[]
 
 /** 공고 목록의 순서를 고른다. 공고를 거르는 조건이 아니므로 필터 창이 아니라 목록 바로 위에 두고, 누르면 바로 바꾼다. */

@@ -30,9 +30,9 @@ function renderCard(changes: Partial<HousingAnnouncementCardData> = {}, props: P
 afterEach(() => vi.useRealTimers())
 
 describe('HousingAnnouncementCard', () => {
-  it('상태와 남은 날, 이름, 지역과 유형, 접수기간, 모집 수와 조회수 순서로 읽힌다', () => {
+  it('상태와 남은 날, 이름, 지역과 유형, 접수 기간, 모집 수와 조회수 순서로 읽힌다', () => {
     const { card } = renderCard({ status: APPLYING })
-    expect(card).toHaveTextContent(/^접수중\|D-23성남 청년 행복주택 예비입주자 모집 공고경기 성남시 · 행복주택접수기간8월 28일 ~ 30일예비입주자 75명조회 1,234$/)
+    expect(card).toHaveTextContent(/^접수중\|D-23성남 청년 행복주택 예비입주자 모집 공고경기 성남시 · 행복주택접수 기간8월 28일 ~ 30일예비입주자 75명조회 1,234$/)
     expect(within(card).getByLabelText('접수 마감까지 23일')).toHaveTextContent('D-23')
     expect(within(card).getByRole('img', { name: 'LH' })).toBeVisible()
   })
@@ -48,10 +48,10 @@ describe('HousingAnnouncementCard', () => {
     expect(within(card).getByText(/^행복주택/)).toBeVisible()
   })
 
-  it('접수가 끝난 공고는 기다리는 당첨 발표일을 접수기간보다 먼저 보인다', () => {
+  it('접수가 끝난 공고는 기다리는 당첨 발표일을 접수 기간보다 먼저 보인다', () => {
     const { card } = renderCard({ winnerAnnouncement: '10월 22일', status: { label: '접수 마감', tone: 'closed', countdown: null } })
     expect(within(card).getAllByRole('term').map((term) => [term.textContent, term.nextElementSibling?.textContent]))
-      .toEqual([['당첨 발표', '10월 22일'], ['접수기간', '8월 28일 ~ 30일']])
+      .toEqual([['당첨 발표', '10월 22일'], ['접수 기간', '8월 28일 ~ 30일']])
   })
 
   it.each([
@@ -61,10 +61,10 @@ describe('HousingAnnouncementCard', () => {
     expect(within(renderCard(changes).card).getByText(place)).toBeVisible()
   })
 
-  it('접수기간과 모집 수를 모르면 숨기지 않고 공고문에서 확인하라고 알린다', () => {
+  it('접수 기간과 모집 수를 모르면 숨기지 않고 공고문에서 확인하라고 알린다', () => {
     const { card } = renderCard({ applicationPeriod: null, recruitmentLabel: null })
     expect(within(card).getByRole('definition')).toHaveTextContent(/^공고문에서 확인$/)
-    expect(within(card).getByText('모집 수는 공고문에서 확인')).toBeVisible()
+    expect(within(card).getByText('모집 규모는 공고문에서 확인')).toBeVisible()
   })
 
   it('정정공고에만 표지를 붙이고 누르는 이름에는 섞지 않는다', () => {
