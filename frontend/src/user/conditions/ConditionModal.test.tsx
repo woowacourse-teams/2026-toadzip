@@ -10,7 +10,8 @@ beforeEach(() => {
   Object.assign(viewport, { scale: 1, offsetTop: 0, height: WINDOW_HEIGHT })
   scrollIntoView.mockClear()
   vi.stubGlobal('visualViewport', viewport)
-  vi.spyOn(HTMLDialogElement.prototype, 'clientHeight', 'get').mockReturnValue(WINDOW_HEIGHT)
+  // 전체 화면 창과 아래 시트 모두 화면 바닥에 닿는다.
+  vi.spyOn(HTMLDialogElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 390, WINDOW_HEIGHT))
   HTMLElement.prototype.scrollIntoView = scrollIntoView
 })
 
@@ -20,8 +21,8 @@ afterEach(() => {
   Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView')
 })
 
-function open() {
-  render(<ConditionModal labelledBy="title" variant="full" onCancel={vi.fn()}><h2 id="title">내 조건 입력</h2><input aria-label="소득" /></ConditionModal>)
+function open(variant: 'full' | 'sheet' = 'full') {
+  render(<ConditionModal labelledBy="title" variant={variant} onCancel={vi.fn()}><h2 id="title">내 조건 입력</h2><input aria-label="소득" /></ConditionModal>)
   screen.getByRole('textbox').focus()
   return screen.getByRole('dialog')
 }
@@ -43,6 +44,12 @@ it('keeps the content above the phone keyboard and the focused field in sight', 
   expect(covered(dialog)).toEqual(['90px', '246px'])
   show({ height: WINDOW_HEIGHT, offsetTop: 0 })
   expect(covered(dialog)).toEqual(['0px', '0px'])
+})
+
+it('keeps a bottom sheet above the phone keyboard', () => {
+  const dialog = open('sheet')
+  show({ height: 476 })
+  expect(covered(dialog)).toEqual(['0px', '336px'])
 })
 
 it('does not mistake a pinch zoom for the keyboard', () => {

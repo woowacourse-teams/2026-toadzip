@@ -1,6 +1,6 @@
 import type { NotificationInterestRepository } from '../../notifications/interest/notificationInterestRepository'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
-import { fireEvent, render as renderUi, screen, waitFor, within, type RenderOptions } from '@testing-library/react'
+import { act, fireEvent, render as renderUi, screen, waitFor, within, type RenderOptions } from '@testing-library/react'
 import type { ReactElement } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -9,6 +9,7 @@ import {
 } from './HousingComplexDetailPanel'
 import { NotificationInterestProvider } from '../../notifications/interest/NotificationInterest'
 import type { FindComplexFloorPlans } from '../../housing/complexFloorPlans'
+import { saveBudget } from '../budget/useBudget'
 import { ComplexFloorPlansContext, createComplexFloorPlanStore } from '../floor-plans/ComplexFloorPlansContext'
 import { floorPlan } from '../floor-plans/floorPlanTestSupport'
 
@@ -120,7 +121,7 @@ function FeedbackTargetProbe() {
 describe('HousingComplexDetailPanel', () => {
   // 올해가 아닌 날짜에는 '작년'이나 '내년'이 붙으므로 오늘을 고정한다.
   beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-01T03:00:00Z') }) })
-  afterEach(() => { vi.useRealTimers() })
+  afterEach(() => { vi.useRealTimers(); act(() => saveBudget(null)) })
 
   it('글자 버튼은 이 단지의 종류·ID·이름을 붙여 의견 창으로 넘긴다', () => {
     render(<Routes>
@@ -302,6 +303,12 @@ describe('HousingComplexDetailPanel', () => {
     expect(homes).toEqual([['101동 201호19.8㎡ · 6.0평', '100만원', '100,000원'], ['101동 302호30㎡ · 9.1평', '200만원', '100,000원']])
     expect(within(panel).getByRole('table', { name: '주택형별 임대 조건' })).toHaveTextContent('이전 임대 조건이번 공급 호수의 임대 조건과 달라요.')
     expect(within(panel).getByRole('article', { name: '서울가람 행복주택 101동 302호' })).toHaveTextContent('2순위보증금 400만원월세 150,000원')
+
+    // 이번 집과 이전 임대 조건이 함께 있어도 입력하는 줄은 하나고, 값은 두 표에 모두 붙는다.
+    act(() => saveBudget({ cash: 2_000_000, loanRate: 6 }))
+    expect(within(panel).getAllByRole('button', { name: /월 부담 계산/ })).toHaveLength(1)
+    expect(within(panel).getAllByRole('row', { name: /예상 월 부담/ }).map((row) => row.textContent)).toEqual([
+      expect.stringContaining('100,000원1순위 기준 · 이자 없음'), expect.stringContaining('100,000원1순위 기준 · 이자 없음'), expect.stringContaining('385,500원')])
   })
 
   it('주택군으로 신청하는 건물은 신청 단위와 금액의 기준을 표 앞에 적고, 공고에서 고른 대상의 금액을 이어서 보인다', () => {

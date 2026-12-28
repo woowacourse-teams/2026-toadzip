@@ -59,6 +59,7 @@
     max-width: none;
     max-height: 88dvh;
     margin: auto 0 0;
+    padding-bottom: var(--covered-bottom, 0);
     border-radius: 16px 16px 0 0;
     animation: sheet-open 260ms cubic-bezier(0.22, 1, 0.36, 1);
   }

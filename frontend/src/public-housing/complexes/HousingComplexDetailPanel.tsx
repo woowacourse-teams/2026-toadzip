@@ -6,6 +6,7 @@ import { useDetailScrollAnalytics } from '../detail/detailAnalytics'
 import { DetailCloseButton } from '../detail/DetailPrimitives'
 import { DetailPanelHeader } from '../detail/DetailPanelHeader'
 import { AmountCell } from '../detail/AmountCell'
+import { MonthlyCostBar, MonthlyCostRow } from '../budget/MonthlyCost'
 import { HomeAmountTable, HomeLeaseDisclosure } from '../detail/HomeAmounts'
 import { AmountDisclosure, HousingAreaLabel, TargetAmounts } from '../detail/HousingAmountTable'
 import { typeNameBesideArea } from '../detail/housingTypeName.ts'
@@ -25,10 +26,12 @@ import { hasMonthlyRent } from '../../housing/rentalTypeLabel'
 import { formatHousingMoneyReadable } from '../../housing/housingMoney'
 import { toHttpUrl } from '../../housing/httpUrl.ts'
 import { MISSING_DATA_LABEL } from '../../housing/missingData'
+import { isCalculable, leaseAmounts } from '../../housing/monthlyCost'
 import { homeName, recruitmentUnitNote } from '../../housing/recruitedHome'
 import { shortRegionName } from '../../housing/regionLabel'
 import { CorrectionBadge } from '../announcements/CorrectionBadge'
 import { applicationHeadline } from '../announcements/schedulePhrases'
+import { EVERY_TARGET } from '../announcements/supplyEligibility'
 import { splitComplexName } from '../../housing/complexName'
 import { complexRecruitment, formatRentalConditionDate } from './complexDetailPresentation'
 import { showsPastAmounts } from './complexPresentation'
@@ -221,6 +224,7 @@ function RecruitedHomes({ detail, chosenTarget }: { detail: HousingComplexDetail
   if (current.length === 0) return null
   return <section className={tableStyles.section}>
     <h3>공급 호수</h3>
+    {current.some(({ homes }) => homes.some(({ leases }) => leases.some(isCalculable))) && <MonthlyCostBar paysRent />}
     {current.map(({ announcementId, groups, homes }) => {
       const title = detail.currentAnnouncements.find((announcement) => announcement.announcementId === announcementId)?.title
       const name = title ? readableAnnouncementTitle(title) : '모집 공고'
@@ -234,7 +238,7 @@ function RecruitedHomes({ detail, chosenTarget }: { detail: HousingComplexDetail
         {current.length > 1 && <h4 className={styles.homesTitle}>{name}</h4>}
         {(unitNote || notes) && <p className={tableStyles.note}>{unitNote}{unitNote && notes && <br />}{notes}</p>}
         <HomeAmountTable caption={`${current.length > 1 ? `${name} ` : ''}호수별 임대 조건`}
-          homes={homes.map((home) => ({ key: homeName(home), home, amounts: chosen === null ? home.leases : home.leases.filter(({ target }) => target === chosen) }))} />
+          targetSettled={chosen !== null} homes={homes.map((home) => ({ key: homeName(home), home, leases: chosen === null ? home.leases : home.leases.filter(({ target }) => target === chosen) }))} />
         <HomeLeaseDisclosure buildingName={current.length > 1 ? name : detail.name} homes={homes} chosen={chosen} />
       </div>
     })}
@@ -280,6 +284,7 @@ function HousingAmounts({ complexId, complexName, housingTypes, rentalTypeLabel,
         <h3>주택형</h3>
         {floorPlans.open && <FloorPlanButton placement="heading" autoFocus={rechecked} onOpen={floorPlans.open} />}
       </div>
+      {!recruitsHomes && housingTypes.some((type) => leaseAmounts(amountConditions(type), showsRent).some(isCalculable)) && <MonthlyCostBar paysRent={showsRent} />}
       <table className={tableStyles.table}>
         <caption className={tableStyles.visuallyHidden}>주택형별 임대 조건</caption>
         <thead><tr><th scope="col">전용면적</th>{known && <th scope="col">보증금</th>}{showsRent && <th scope="col">월세</th>}</tr></thead>
@@ -326,11 +331,15 @@ function AmountRow({ type, known, showsRent, floorPlans }: {
 }) {
   const conditions = amountConditions(type)
   return (
-    <tr className={tableStyles.row}>
-      <th scope="row"><HousingAreaLabel area={type.exclusiveArea} type={type.name || MISSING_DATA_LABEL} floorPlans={floorPlans} /></th>
-      {known && <td><AmountCell kind="deposit" values={conditions.map((condition) => condition.deposit)} /></td>}
-      {showsRent && <td><AmountCell kind="rent" values={conditions.map((condition) => condition.monthlyRent)} /></td>}
-    </tr>
+    <>
+      <tr className={tableStyles.row}>
+        <th scope="row"><HousingAreaLabel area={type.exclusiveArea} type={type.name || MISSING_DATA_LABEL} floorPlans={floorPlans} /></th>
+        {known && <td><AmountCell kind="deposit" values={conditions.map((condition) => condition.deposit)} /></td>}
+        {showsRent && <td><AmountCell kind="rent" values={conditions.map((condition) => condition.monthlyRent)} /></td>}
+      </tr>
+      <MonthlyCostRow name={type.name || MISSING_DATA_LABEL} columns={1 + Number(known) + Number(showsRent)}
+        leases={leaseAmounts(conditions.map((condition) => ({ ...condition, target: 'target' in condition && condition.target !== EVERY_TARGET ? condition.target : null })), showsRent)} />
+    </>
   )
 }
 
