@@ -1,7 +1,10 @@
 import { getApiBaseUrl } from '../../api/apiBaseUrl'
+import { adminFetch } from './adminSessionActivity'
 export type AdminSession = {
   loginIdentifier: string
   role: 'ADMIN'
+  /** 마지막 요청 뒤 로그인이 유지되는 초. 이 값을 주지 않는 이전 서버에서는 남은 시간을 보이지 않는다. */
+  sessionTimeoutSeconds?: number
 }
 
 type CsrfToken = {
@@ -44,7 +47,7 @@ async function requestCsrfToken(): Promise<CsrfToken> {
 }
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const response = await fetch(`${apiBaseUrl}${path}`, {
+  const response = await adminFetch(`${apiBaseUrl}${path}`, {
     ...init,
     credentials: 'include',
   })

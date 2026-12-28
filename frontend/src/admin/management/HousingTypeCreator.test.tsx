@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { HousingTypeCreator } from './HousingTypeCreator'
 import { ManagementError } from './api'
+import { hasUnsavedChanges } from './useUnsavedChanges'
 
 const mocks = vi.hoisted(() => ({ requestManagementApi: vi.fn(), parseManagementDetail: vi.fn((value: unknown) => value) }))
 vi.mock('./api', async original => ({ ...await original<typeof import('./api')>(), requestManagementApi: mocks.requestManagementApi }))
@@ -35,4 +36,11 @@ it('같은 이름 등으로 거절되면 입력을 유지하고 이유를 보여
   expect(await screen.findByRole('alert')).toHaveTextContent('같은 이름의 주택형이 있습니다.')
   expect(screen.getByLabelText('주택형 이름')).toHaveValue('16A')
   expect(onSaved).not.toHaveBeenCalled()
+})
+
+it('값을 넣으면 저장하지 않은 입력으로 알려 재로그인할 때 이 화면을 떠나지 않게 한다', () => {
+  show()
+  expect(hasUnsavedChanges()).toBe(false)
+  fireEvent.change(screen.getByLabelText('주택형 이름'), { target: { value: '16A' } })
+  expect(hasUnsavedChanges()).toBe(true)
 })

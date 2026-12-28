@@ -1,4 +1,5 @@
 import { getApiBaseUrl } from '../../api/apiBaseUrl'
+import { adminFetch } from '../auth/adminSessionActivity'
 import {
   isRecord,
   parseManagementDetail,
@@ -38,7 +39,7 @@ export async function requestManagementApi(
 ): Promise<unknown> {
   const headers: Record<string, string> = {}
   if (method !== 'GET') {
-    const response = await fetch(`${apiBaseUrl}/api/admin/auth/csrf`, { credentials: 'include', signal })
+    const response = await adminFetch(`${apiBaseUrl}/api/admin/auth/csrf`, { credentials: 'include', signal })
     if (!response.ok) {
       throw new ManagementError('로그인 상태를 확인해 주세요.', response.status)
     }
@@ -51,7 +52,7 @@ export async function requestManagementApi(
     if (body !== undefined && !(body instanceof FormData)) headers['Content-Type'] = 'application/json'
   }
 
-  const response = await fetch(`${apiBaseUrl}${path}`, {
+  const response = await adminFetch(`${apiBaseUrl}${path}`, {
     method, credentials: 'include', headers, signal,
     body: body === undefined ? undefined : body instanceof FormData ? body : JSON.stringify(body),
   })
