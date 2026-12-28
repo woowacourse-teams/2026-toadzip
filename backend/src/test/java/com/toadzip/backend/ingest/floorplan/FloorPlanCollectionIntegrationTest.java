@@ -164,7 +164,7 @@ class FloorPlanCollectionIntegrationTest {
     }
 
     @Test
-    void 이어서_다섯_번_읽지_못하면_남은_공고를_받지_않는다() {
+    void 이어서_다섯_번_읽지_못하면_남은_공고를_받지_않고_다음_실행에서_먼저_받는다() {
         for (int number = 1; number <= 7; number++) {
             catalog("P" + number, "2026.12.0" + number, NOW);
         }
@@ -174,6 +174,10 @@ class FloorPlanCollectionIntegrationTest {
 
         verify(pages, times(5)).fetch(anyString());
         verify(pages, never()).fetch(contains("panId=P1"));
+
+        run();
+
+        verify(pages).fetch(contains("panId=P1"));
     }
 
     @Test
