@@ -32,7 +32,8 @@ import org.springframework.stereotype.Service;
 
 /**
  * LH 공고 목록에 있는 건설임대 공고의 웹페이지를 받아 평면도 원천을 저장한다. 아직 안 받았거나 목록 행이 바뀐 공고를 최근 공고부터
- * 실행마다 정한 수만큼 받는다. 지난 공고의 평면도도 단지에 쓰이므로 접수가 끝난 공고도 받는다.
+ * 실행마다 정한 수만큼 받는다. 지난 공고의 평면도도 단지에 쓰이므로 접수가 끝난 공고도 받는다. 관리자가 직접 시작하면 읽지 못한
+ * 공고도 모두 다시 받는다. 파서를 고쳐 배포한 뒤 다시 받는 방법이다.
  */
 @Slf4j
 @Service
@@ -85,11 +86,13 @@ public class LhAnnouncementPageCollectionService {
     private List<LhAnnouncementCatalogSourceView> targets() {
         Map<String, LhAnnouncementPage> pages = store.findAllByPanId();
         Instant now = clock.instant();
+        boolean retriesUnreadable = !IngestExecutionScope.isIncrementalCollection();
         return catalog.findAllPresentRentalHousingAnnouncements().stream()
                 .filter(LhAnnouncementPageCollectionService::isConstructedRental)
                 .filter(source -> {
                     LhAnnouncementPage page = pages.get(source.getPanId());
-                    return page == null || page.needsCollection(source.getChangedAt(), now);
+                    return page == null || page.needsCollection(source.getChangedAt(), now)
+                            || (retriesUnreadable && page.isUnreadable());
                 })
                 .sorted(LATEST_FIRST).limit(properties.pagesPerRun()).toList();
     }

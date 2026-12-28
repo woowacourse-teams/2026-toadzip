@@ -159,6 +159,16 @@ class AdminSocialLoginIntegrationTest {
     }
 
     @Test
+    void 관리자_정보에_마지막_요청_뒤_로그인이_유지되는_시간을_담는다() throws Exception {
+        MockHttpSession session = adminSocialLogin();
+        session.setMaxInactiveInterval(1800);
+
+        mockMvc.perform(get("/api/admin/auth/me").session(session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sessionTimeoutSeconds").value(1800));
+    }
+
+    @Test
     void 자기_자신의_관리자_권한은_뺄_수_없다() throws Exception {
         MockHttpSession session = adminSocialLogin();
         long userId = userIdOf(session);

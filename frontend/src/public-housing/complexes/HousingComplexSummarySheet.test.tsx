@@ -1,10 +1,11 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { HousingComplexSummarySheet } from './HousingComplexSummarySheet'
 import { MemoryRouter } from 'react-router'
 import type { ComplexDetail } from '../../housing/publicHousing'
 import { toComplexDetail } from '../../housing/publicHousingMapper'
 import { MINIMAL_PUBLIC_HOUSING_SNAPSHOT } from '../../test/minimalPublicHousingSnapshot'
+import { BookmarkProvider } from '../../user/bookmarks/BookmarkProvider'
 
 beforeEach(() => {
   vi.stubGlobal('PointerEvent', class extends MouseEvent {
@@ -140,4 +141,18 @@ it.each([
   }
   fireEvent.click(button!)
   expect(retry).toHaveBeenCalledOnce()
+})
+
+it('북마크 저장에 실패하면 이름 줄 밖에서 한 번 알린다', async () => {
+  const repository = { list: vi.fn().mockResolvedValue([]), save: vi.fn().mockRejectedValue(new Error('offline')), remove: vi.fn() }
+  render(<MemoryRouter><BookmarkProvider repository={repository} loadUser={async () => ({ id: 7, email: null })}>
+    <HousingComplexSummarySheet complexId="17" recent={undefined} detail={toComplexDetail(MINIMAL_PUBLIC_HOUSING_SNAPSHOT.complexDetails[0])}
+      status="ready" onExpand={() => {}} onClose={() => {}} onRetry={() => {}} />
+  </BookmarkProvider></MemoryRouter>)
+  const button = screen.getByRole('button', { name: /북마크 저장$/ })
+  await waitFor(() => expect(button).toBeEnabled())
+  fireEvent.click(button)
+  const alert = await screen.findByRole('alert')
+  expect(alert).toHaveTextContent('북마크를 변경하지 못했어요. 다시 시도해 주세요.')
+  expect(button.closest('header')).not.toContainElement(alert)
 })
