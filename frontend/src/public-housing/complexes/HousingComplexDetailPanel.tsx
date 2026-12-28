@@ -181,7 +181,7 @@ export function HousingComplexDetailPanel({
         </section>}
         <RecruitedHomes detail={detail} chosenTarget={chosenTarget} />
         <HousingAmounts complexId={detail.complexId} complexName={detail.name} housingTypes={detail.housingTypes} rentalTypeLabel={detail.rentalTypeLabel} pastOnly={showsPastAmounts(detail)}
-          recruitsHomes={(detail.currentHomes ?? []).length > 0} />
+          recruitsHomes={(detail.currentHomes ?? []).length > 0} asksBudget={!hasCalculableHome(detail)} />
         <MaintenanceFees housingTypes={detail.housingTypes} />
         <ComplexFacts detail={detail} />
         {onShowMap && address && <ActionRow description={shortRegionName(address)} onClick={onShowMap}>지도에서 보기</ActionRow>}
@@ -220,13 +220,17 @@ function AnnouncementRow({ announcement, onOpen }: {
   )
 }
 
+function hasCalculableHome({ currentHomes }: HousingComplexDetailData) {
+  return (currentHomes ?? []).some(({ homes }) => homes.some(({ leases }) => leases.some(isCalculable)))
+}
+
 /** 이번 공고가 이 건물에서 모집하는 집. 공고가 여럿이면 공고마다 나눠 보인다. */
 function RecruitedHomes({ detail, chosenTarget }: { detail: HousingComplexDetailData, chosenTarget: ChosenTarget | null }) {
   const current = detail.currentHomes ?? []
   if (current.length === 0) return null
   return <section className={tableStyles.section}>
     <h3>공급 호수</h3>
-    {current.some(({ homes }) => homes.some(({ leases }) => leases.some(isCalculable))) && <MonthlyCostBar paysRent />}
+    {hasCalculableHome(detail) && <MonthlyCostBar paysRent />}
     {current.map(({ announcementId, groups, homes }) => {
       const title = detail.currentAnnouncements.find((announcement) => announcement.announcementId === announcementId)?.title
       const name = title ? readableAnnouncementTitle(title) : '모집 공고'
@@ -250,7 +254,7 @@ function RecruitedHomes({ detail, chosenTarget }: { detail: HousingComplexDetail
 /** 이전 임대 조건이 많으면 이만큼만 먼저 보인다. 이번 모집과 단지 정보가 멀어지지 않게 한다. */
 const PAST_ROWS = 5
 
-function HousingAmounts({ complexId, complexName, housingTypes, rentalTypeLabel, pastOnly, recruitsHomes }: {
+function HousingAmounts({ complexId, complexName, housingTypes, rentalTypeLabel, pastOnly, recruitsHomes, asksBudget }: {
   complexId: string
   complexName: string
   housingTypes: readonly HousingComplexDetailHousingType[]
@@ -259,6 +263,8 @@ function HousingAmounts({ complexId, complexName, housingTypes, rentalTypeLabel,
   pastOnly: boolean
   /** 이번에 모집하는 집을 위에 따로 보였는지. 여기 금액은 모두 이전 임대 조건이다. */
   recruitsHomes: boolean
+  /** 월 부담을 계산하는 줄을 여기에 둘지. 위의 공급 호수에 이미 두었으면 되풀이하지 않는다. */
+  asksBudget: boolean
 }) {
   const known = housingTypes.some((type) => amountConditions(type).some(({ deposit, monthlyRent }) => deposit !== null || monthlyRent !== null))
   const showsRent = known && hasMonthlyRent(rentalTypeLabel)
@@ -286,7 +292,7 @@ function HousingAmounts({ complexId, complexName, housingTypes, rentalTypeLabel,
         <h3>주택형</h3>
         {floorPlans.open && <FloorPlanButton placement="heading" autoFocus={rechecked} onOpen={floorPlans.open} />}
       </div>
-      {!recruitsHomes && housingTypes.some((type) => leaseAmounts(amountConditions(type), showsRent).some(isCalculable)) && <MonthlyCostBar paysRent={showsRent} />}
+      {asksBudget && housingTypes.some((type) => leaseAmounts(amountConditions(type), showsRent).some(isCalculable)) && <MonthlyCostBar paysRent={showsRent} />}
       <table className={tableStyles.table}>
         <caption className={tableStyles.visuallyHidden}>주택형별 임대 조건</caption>
         <thead><tr><th scope="col">전용면적</th>{known && <th scope="col">보증금</th>}{showsRent && <th scope="col">월세</th>}</tr></thead>
