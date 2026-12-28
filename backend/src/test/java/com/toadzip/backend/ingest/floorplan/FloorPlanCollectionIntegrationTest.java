@@ -181,6 +181,26 @@ class FloorPlanCollectionIntegrationTest {
     }
 
     @Test
+    void 파서를_고친_뒤_관리자_실행은_오래_실패한_공고보다_최근에_깨진_공고부터_받는다() throws Exception {
+        for (int number = 1; number <= 5; number++) {
+            catalog("P" + number, "2025.12.0" + number, NOW);
+        }
+        when(pages.fetch(anyString())).thenReturn("<html>없는 공고</html>");
+        for (int attempt = 1; attempt <= 3; attempt++) {
+            run();
+        }
+        clock.advance(Duration.ofMinutes(1));
+        long complexId = complex("화성 행복주택", HWASEONG);
+        catalog("P9", "2026.12.09", NOW);
+        runAutomatically();
+        page("P9", tab(HWASEONG), plan("26A", "1.jpg", null));
+
+        run();
+
+        floorPlans(complexId).andExpect(jsonPath("$.data.floorPlans.length()").value(1));
+    }
+
+    @Test
     void 이미_이어진_단지를_주소보다_먼저_따르고_연결이_바뀌면_옛_단지의_평면도를_비운다() throws Exception {
         long sameAddress = complex("주소가 같은 단지", HWASEONG);
         long linked = complex("관리자가 이은 단지", PAJU);
