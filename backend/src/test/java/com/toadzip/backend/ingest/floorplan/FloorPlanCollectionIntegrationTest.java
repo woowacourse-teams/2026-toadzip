@@ -21,6 +21,7 @@ import com.toadzip.backend.global.config.IntegrationTest;
 import com.toadzip.backend.global.config.TestClock;
 import com.toadzip.backend.ingest.collection.repository.external.ExternalDataRequestException;
 import com.toadzip.backend.ingest.lh.floorplan.repository.LhAnnouncementPageClient;
+import com.toadzip.backend.ingest.pipeline.domain.DataPipelineCollectionScope;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineExecutionStatus;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineType;
 import com.toadzip.backend.ingest.pipeline.service.DataPipelineExecutionQueryService;
@@ -118,7 +119,7 @@ class FloorPlanCollectionIntegrationTest {
     }
 
     @Test
-    void 페이지를_읽지_못하면_앞서_받은_평면도를_남기고_하루_간격으로_세_번까지만_다시_받는다() throws Exception {
+    void 자동_실행은_읽지_못한_페이지를_하루_간격으로_세_번까지만_받고_관리자_실행은_다시_받는다() throws Exception {
         long complexId = complex("화성 행복주택", HWASEONG);
         catalog("P1", "2026.12.09", NOW);
         page("P1", tab(HWASEONG), plan("26A", "1.jpg", null));
@@ -128,17 +129,22 @@ class FloorPlanCollectionIntegrationTest {
         reset(pages);
         when(pages.fetch(anyString())).thenReturn("<html>점검 중</html>");
 
-        run();
-        run();
+        runAutomatically();
+        runAutomatically();
 
         verify(pages, times(1)).fetch(anyString());
         floorPlans(complexId).andExpect(jsonPath("$.data.floorPlans.length()").value(1));
         for (int day = 1; day <= 4; day++) {
             clock.advance(Duration.ofDays(1));
-            run();
+            runAutomatically();
         }
         verify(pages, times(3)).fetch(anyString());
         floorPlans(complexId).andExpect(jsonPath("$.data.floorPlans.length()").value(1));
+
+        reset(pages);
+        page("P1", tab(HWASEONG), plan("26A", "1.jpg", null), plan("36B", "2.jpg", null));
+        run();
+        floorPlans(complexId).andExpect(jsonPath("$.data.floorPlans.length()").value(2));
     }
 
     @Test
@@ -336,6 +342,12 @@ class FloorPlanCollectionIntegrationTest {
         var accepted = executions.start(DataPipelineType.FLOOR_PLAN_COLLECTION);
         task.get().run();
         return query.find(accepted.executionId()).status();
+    }
+
+    private void runAutomatically() {
+        executions.startScheduled(DataPipelineType.FLOOR_PLAN_COLLECTION, clock.instant(),
+                DataPipelineCollectionScope.INCREMENTAL);
+        task.get().run();
     }
 
     private ResultActions floorPlans(long complexId) throws Exception {
