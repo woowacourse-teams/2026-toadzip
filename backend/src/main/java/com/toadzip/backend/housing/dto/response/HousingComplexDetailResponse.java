@@ -1,7 +1,6 @@
 package com.toadzip.backend.housing.dto.response;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import com.toadzip.backend.housing.maintenance.dto.response.ComplexMaintenanceResponse;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -29,10 +28,7 @@ public record HousingComplexDetailResponse(
         List<CurrentAnnouncementResponse> currentAnnouncements,
         // 주택형이 없는 매입임대 건물에서 지금 모집하는 집. 없으면 내지 않는다.
         @JsonInclude(JsonInclude.Include.NON_EMPTY)
-        List<CurrentAnnouncementHomesResponse> currentHomes,
-        // 관리비가 공개된 단지에만 있다.
-        @JsonInclude(JsonInclude.Include.NON_NULL)
-        ComplexMaintenanceResponse maintenance
+        List<CurrentAnnouncementHomesResponse> currentHomes
 ) {
 
     public HousingComplexDetailResponse {

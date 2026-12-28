@@ -37,7 +37,6 @@ import com.toadzip.backend.housing.domain.HousingType;
 import com.toadzip.backend.housing.domain.HousingTypeNames;
 import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.maintenance.domain.MaintenanceFee;
-import com.toadzip.backend.housing.maintenance.dto.response.ComplexMaintenanceResponse;
 import com.toadzip.backend.region.repository.RegionCodeResolver;
 import com.toadzip.backend.region.repository.RegionSearchResult;
 import java.math.BigDecimal;
@@ -319,7 +318,7 @@ final class AnnouncementResponseMapper {
                 row.id(),
                 row.sourceComplexName(),
                 row.sourceHousingTypeName(),
-                supplyComplexResponse(row.complex(), maintenanceFees),
+                supplyComplexResponse(row.complex()),
                 housingTypeResponse(row.housingType()),
                 row.expectedMoveInMonth(),
                 row.supplyCategory().toSupplyType(),
@@ -329,7 +328,7 @@ final class AnnouncementResponseMapper {
                         .map(quota -> new SupplyRowResponse.SharedRecruitment(quota.id(), quota.count()))
                         .orElse(null),
                 row.exclusiveArea(), row.supplyArea(), row.adminModified(), row.displayTypeName(),
-                row.complexes().stream().map(complex -> supplyComplexResponse(complex, maintenanceFees)).toList(),
+                row.complexes().stream().map(this::supplyComplexResponse).toList(),
                 homes,
                 homes.isEmpty() ? null : RecruitedHomes.grouped(homes),
                 maintenanceFeeOf(row, maintenanceFees)
@@ -345,8 +344,7 @@ final class AnnouncementResponseMapper {
                 .map(fee -> fee.commonFeeOf(row.exclusiveArea())).orElse(null);
     }
 
-    private SupplyComplexResponse supplyComplexResponse(HousingComplex housingComplex,
-            Map<Long, MaintenanceFee> maintenanceFees) {
+    private SupplyComplexResponse supplyComplexResponse(HousingComplex housingComplex) {
         if (housingComplex == null) {
             return null;
         }
@@ -357,9 +355,7 @@ final class AnnouncementResponseMapper {
                 housingComplex.getAddress().getLatitude(),
                 housingComplex.getAddress().getLongitude(),
                 housingComplex.getTotalHouseholdCount(),
-                housingComplex.getImageUrl(),
-                Optional.ofNullable(maintenanceFees.get(housingComplex.getId()))
-                        .map(ComplexMaintenanceResponse::of).orElse(null)
+                housingComplex.getImageUrl()
         );
     }
 

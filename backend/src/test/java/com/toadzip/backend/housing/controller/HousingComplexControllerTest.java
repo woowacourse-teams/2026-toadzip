@@ -638,8 +638,7 @@ class HousingComplexControllerTest {
                         null,
                         true
                 )),
-                List.of(),
-                null
+                List.of()
         );
     }
 
