@@ -15,6 +15,7 @@ import com.toadzip.backend.housing.dto.response.CurrentAnnouncementResponse;
 import com.toadzip.backend.housing.dto.response.HousingComplexDetailResponse;
 import com.toadzip.backend.housing.dto.response.HousingTypeDetailResponse;
 import com.toadzip.backend.housing.exception.HousingComplexNotFoundException;
+import com.toadzip.backend.housing.maintenance.service.MaintenanceFeeReader;
 import com.toadzip.backend.housing.repository.ComplexDetailQueryRepository;
 import com.toadzip.backend.housing.repository.ComplexDetailRow;
 import com.toadzip.backend.housing.repository.ComplexSummaryQueryRepository;
@@ -55,6 +56,8 @@ class HousingComplexDetailQueryTest {
     private List<CurrentAnnouncementTargetRow> targets = List.of();
     private Set<Long> unconfirmed = Set.of();
 
+    private final MaintenanceFeeReader maintenanceFees = mock(MaintenanceFeeReader.class);
+
     private HousingComplexQueryService service;
 
     @BeforeEach
@@ -80,6 +83,7 @@ class HousingComplexDetailQueryTest {
                 detailRepository,
                 detailMapper,
                 currentSupplies,
+                maintenanceFees,
                 new HousingComplexSearchRequestNormalizer(noOpSearchRegionCodeResolver, CLOCK),
                 CLOCK
         );
@@ -137,8 +141,7 @@ class HousingComplexDetailQueryTest {
                 () -> assertNull(firstType.supplyArea()),
                 () -> assertNull(firstType.floorPlan3dImageUrl()),
                 () -> assertEquals(Boolean.FALSE, firstType.isDuplex()),
-                () -> assertNull(firstType.maintenanceFee()),
-                () -> assertEquals(123456L, secondType.maintenanceFee()),
+                () -> assertNull(secondType.maintenanceFee()),
                 () -> assertEquals(10000000L, firstType.currentSupplyConditions().getFirst().deposit()),
                 () -> assertEquals(100000L, firstType.currentSupplyConditions().getFirst().monthlyRent()),
                 () -> assertEquals(1000000L,
@@ -302,7 +305,6 @@ class HousingComplexDetailQueryTest {
                 null,
                 null,
                 null,
-                null,
                         null, null, null, null, null, null
         )));
 
@@ -448,7 +450,6 @@ class HousingComplexDetailQueryTest {
                         null,
                         "https://example.com/36a.png",
                         false,
-                        null,
                         null, null, null, null, null, null
                 ),
                 new HousingTypeDetailRow(
@@ -458,7 +459,6 @@ class HousingComplexDetailQueryTest {
                         new BigDecimal("51.10"),
                         "https://example.com/44b.png",
                         true,
-                        new BigDecimal("123456.00"),
                         null, null, null, null, null, null
                 )
         ));
@@ -560,7 +560,7 @@ class HousingComplexDetailQueryTest {
     }
 
     private HousingTypeDetailRow pricedHousingType(long id, Long basicDeposit, Long basicMonthlyRent) {
-        return new HousingTypeDetailRow(id, "주택형 " + id, new BigDecimal("36.12"), null, null, false, null, null,
+        return new HousingTypeDetailRow(id, "주택형 " + id, new BigDecimal("36.12"), null, null, false, null,
                 basicDeposit, basicMonthlyRent, basicDeposit == null ? null : Instant.parse("2026-08-01T00:00:00Z"),
                 basicDeposit == null ? null : "MYHOME", null);
     }

@@ -33,7 +33,10 @@ public record SupplyRowResponse(
         List<HomeResponse> homes,
         // true면 homes를 한데 묶어 신청받는 주택군, false면 집 한 채에 따로 신청하는 행이다. homes가 있을 때만 있다.
         @JsonInclude(JsonInclude.Include.NON_NULL)
-        Boolean homesGrouped
+        Boolean homesGrouped,
+        // 단지 공용관리비를 이 행의 전용면적만큼 나눈 값. 단지나 면적이 하나로 정해지지 않으면 내지 않는다.
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        Long maintenanceFee
 ) {
 
     public SupplyRowResponse {
@@ -49,6 +52,6 @@ public record SupplyRowResponse(
             SupplyType supplyType, Integer totalSupplyHouseholdCount, List<SupplyTargetResponse> targets) {
         this(supplyRowId, sourceComplexName, sourceHousingTypeName, complex, housingType, occupancyExpectedYearMonth,
                 supplyType, totalSupplyHouseholdCount, targets, null, null, null, false, sourceHousingTypeName,
-                complex == null ? List.of() : List.of(complex), List.of(), null);
+                complex == null ? List.of() : List.of(complex), List.of(), null, null);
     }
 }

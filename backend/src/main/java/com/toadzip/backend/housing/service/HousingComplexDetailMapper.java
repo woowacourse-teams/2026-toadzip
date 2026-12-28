@@ -11,6 +11,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Stream;
@@ -23,6 +24,7 @@ import com.toadzip.backend.housing.dto.response.CurrentSupplyConditionResponse;
 import com.toadzip.backend.housing.dto.response.HousingComplexAddressResponse;
 import com.toadzip.backend.housing.dto.response.HousingComplexDetailResponse;
 import com.toadzip.backend.housing.dto.response.HousingTypeDetailResponse;
+import com.toadzip.backend.housing.maintenance.domain.MaintenanceFee;
 import com.toadzip.backend.housing.repository.ComplexDetailRow;
 import com.toadzip.backend.housing.repository.CurrentAnnouncementRow;
 import com.toadzip.backend.housing.repository.CurrentAnnouncementTargetRow;
@@ -53,13 +55,15 @@ class HousingComplexDetailMapper {
             List<CurrentAnnouncementTargetRow> announcementTargets,
             List<CurrentAnnouncementHomesResponse> homes,
             Set<Long> unconfirmedAnnouncementIds,
+            Optional<MaintenanceFee> maintenanceFee,
             LocalDate today
     ) {
         Map<Long, List<CurrentSupplyConditionResponse>> conditionsByHousingType = groupSupplyConditions(
                 supplyConditions
         );
         Map<Long, List<String>> targetsByAnnouncement = groupAnnouncementTargets(announcementTargets);
-        List<HousingTypeDetailResponse> types = toHousingTypes(housingTypes, conditionsByHousingType);
+        List<HousingTypeDetailResponse> types = toHousingTypes(housingTypes, conditionsByHousingType,
+                maintenanceFee);
         List<CurrentAmount> amounts = currentAmounts(types, homes, isJeonse(complex));
         AmountRange deposit = amountRange(amounts, CurrentAmount::deposit);
         AmountRange monthlyRent = amountRange(amounts, CurrentAmount::monthlyRent);
@@ -204,16 +208,18 @@ class HousingComplexDetailMapper {
 
     private List<HousingTypeDetailResponse> toHousingTypes(
             List<HousingTypeDetailRow> rows,
-            Map<Long, List<CurrentSupplyConditionResponse>> conditionsByHousingType
+            Map<Long, List<CurrentSupplyConditionResponse>> conditionsByHousingType,
+            Optional<MaintenanceFee> maintenanceFee
     ) {
         return rows.stream()
-                .map(row -> toHousingType(row, conditionsByHousingType))
+                .map(row -> toHousingType(row, conditionsByHousingType, maintenanceFee))
                 .toList();
     }
 
     private HousingTypeDetailResponse toHousingType(
             HousingTypeDetailRow row,
-            Map<Long, List<CurrentSupplyConditionResponse>> conditionsByHousingType
+            Map<Long, List<CurrentSupplyConditionResponse>> conditionsByHousingType,
+            Optional<MaintenanceFee> maintenanceFee
     ) {
         List<CurrentSupplyConditionResponse> conditions = conditionsByHousingType.getOrDefault(
                 row.housingTypeId(),
@@ -227,7 +233,7 @@ class HousingComplexDetailMapper {
                 row.floorPlanImageUrl(),
                 null,
                 row.isDuplex(),
-                toLongExact(row.maintenanceFee()),
+                maintenanceFee.map(fee -> fee.commonFeeOf(row.exclusiveArea())).orElse(null),
                 row.totalHouseholdCount(),
                 toBasicRentalCondition(row),
                 conditions
