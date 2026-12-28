@@ -463,7 +463,7 @@ function announcementListItem(announcementId: string): AnnouncementListItem {
     title: `공고 ${announcementId}`,
     viewCount: 0,
   }
-  return { ...raw, announcementId, supplyConfirmed: true, raw }
+  return { ...raw, announcementId, calendarEvents: [], supplyConfirmed: true, raw }
 }
 
 function deferred<T>() {

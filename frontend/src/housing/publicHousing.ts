@@ -297,6 +297,15 @@ export interface ComplexDetail {
   readonly raw: RawComplexDetail
 }
 
+/** 공고 목록 달력에 놓는 일정. 단지나 순위마다 날짜가 다르면 이름으로 누구의 일정인지 가른다. */
+export interface AnnouncementCalendarEvent {
+  readonly kind: string
+  readonly name: string
+  /** 자정은 시각을 모르는 날짜다. */
+  readonly startAt: string
+  readonly endAt: string
+}
+
 export interface RawAnnouncementListItem {
   readonly announcementId: number
   readonly publicationType: string | null
@@ -320,6 +329,8 @@ export interface RawAnnouncementListItem {
   readonly actualCompetitionRate: number | null
   readonly predictedCompetitionRate: number | null
   readonly thumbnailImageUrl: string | null
+  /** 신청해서 당첨을 확인하기까지의 일정. 이 필드가 없던 이전 API 응답을 위해 생략할 수 있다. */
+  readonly calendarEvents?: readonly AnnouncementCalendarEvent[]
   /** false면 공고문 확인 전이라 공급 세대수가 없다. 이 필드가 없던 이전 API 응답을 위해 생략할 수 있다. */
   readonly supplyConfirmed?: boolean
 }
@@ -353,6 +364,7 @@ export interface AnnouncementListItem {
   readonly actualCompetitionRate: number | null
   readonly predictedCompetitionRate: number | null
   readonly thumbnailImageUrl: string | null
+  readonly calendarEvents: readonly AnnouncementCalendarEvent[]
   /** false면 공고문 확인 전이라 공급 세대수가 없다. 값이 없는 이전 응답은 확인한 정보로 본다. */
   readonly supplyConfirmed: boolean
   readonly raw: RawAnnouncementListItem

@@ -25,6 +25,7 @@ import com.toadzip.backend.announcement.dto.response.AnnouncementDetailResponse;
 import com.toadzip.backend.announcement.dto.response.AnnouncementListItemResponse;
 import com.toadzip.backend.announcement.dto.response.AnnouncementListResponse;
 import com.toadzip.backend.announcement.dto.response.AnnouncementScheduleResponse;
+import com.toadzip.backend.announcement.dto.response.CalendarEventResponse;
 import com.toadzip.backend.announcement.dto.response.CompetitionResponse;
 import com.toadzip.backend.announcement.dto.response.HousingTypeResponse;
 import com.toadzip.backend.announcement.dto.response.ReceptionPlaceResponse;
@@ -35,6 +36,7 @@ import com.toadzip.backend.announcement.exception.AnnouncementNotFoundException;
 import com.toadzip.backend.announcement.exception.InvalidAnnouncementCursorException;
 import com.toadzip.backend.announcement.query.domain.AnnouncementSort;
 import com.toadzip.backend.announcement.schedule.domain.ApplicationStatus;
+import com.toadzip.backend.announcement.schedule.domain.CalendarEventKind;
 import com.toadzip.backend.announcement.schedule.domain.ScheduleType;
 import com.toadzip.backend.announcement.service.AnnouncementQueryService;
 import com.toadzip.backend.announcement.supply.domain.SupplyType;
@@ -389,6 +391,8 @@ class AnnouncementControllerTest {
                 null,
                 null,
                 List.of(),
+                List.of(new CalendarEventResponse(CalendarEventKind.APPLICATION, "봉동 접수",
+                        LocalDateTime.of(2026, 8, 10, 10, 0), LocalDateTime.of(2026, 8, 10, 17, 0))),
                 true
         );
         return new AnnouncementListResponse(List.of(item), null, false, 1);
@@ -521,6 +525,12 @@ class AnnouncementControllerTest {
                       "predictedCompetitionRate": null,
                       "thumbnailImageUrl": null,
                       "applicationSchedules": [],
+                      "calendarEvents": [{
+                        "kind": "APPLICATION",
+                        "name": "봉동 접수",
+                        "startAt": "2026-08-10T10:00:00",
+                        "endAt": "2026-08-10T17:00:00"
+                      }],
                       "supplyConfirmed": true
                     }],
                     "nextCursor": null,

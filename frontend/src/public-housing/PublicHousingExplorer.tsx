@@ -80,7 +80,8 @@ import { readRecentComplexPreview, withRecentComplexPreview } from './navigation
 import { ComplexFilterToolbar } from './filters/ComplexFilterToolbar.tsx'
 import { AnnouncementFilterPanel } from './filters/AnnouncementFilterPanel.tsx'
 import { ConditionListBanner } from './announcements/ConditionListBanner'
-import { AnnouncementSortOptions } from './announcements/AnnouncementSortOptions'
+import { AnnouncementCalendarView, type CalendarPosition } from './announcements/AnnouncementCalendarView'
+import { AnnouncementListToolbar } from './announcements/AnnouncementListToolbar'
 import { RecruitingSummaryCard } from './home/RecruitingSummaryCard'
 import { EmptyMapNotice } from './map/EmptyMapNotice'
 import { NotificationInterestButton } from '../notifications/interest/NotificationInterest'
@@ -113,6 +114,7 @@ import { useCurrentLocation } from './map/useCurrentLocation.ts'
 import { CurrentLocationControl } from './map/CurrentLocationControl.tsx'
 import type {
   AnnouncementDetail,
+  AnnouncementCalendarEvent,
   AnnouncementListItem,
   ComplexDetail,
   MapComplex,
@@ -768,9 +770,14 @@ export function PublicHousingExplorer({
   // 탭이나 조건을 바꿔도 새 목록이 곧 오면 앞 목록을 두었다가 바로 바꾼다. 목록이 비었다 차면 화면이 깜빡인다.
   const announcementGrouping: AnnouncementGrouping | null = announcementClosed ? null
     : announcementFilters.sort === 'LATEST' || announcementFilters.sort === 'LATEST_ASC' ? 'published' : 'schedule'
+  const [calendarOpen, setCalendarOpen] = useState(false)
+  // 목록이나 접수 마감 탭에 다녀와도 보던 달과 날짜를 지킨다.
+  const [calendarPosition, setCalendarPosition] = useState<CalendarPosition | null>(null)
+  // 달력은 날짜마다 빠짐없이 놓아야 해서, 공고를 끝까지 받는 마감 임박순에서만 보인다.
+  const announcementCalendar = calendarOpen && announcementGrouping === 'schedule'
   const announcementState = announcementResults.state
   const announcementView = useDelayedLoadingView(
-    useMemo(() => ({ state: announcementState, closed: announcementClosed, grouping: announcementGrouping, narrowed: announcementNarrowed, filtersKey: announcementFiltersKey }), [announcementState, announcementClosed, announcementGrouping, announcementNarrowed, announcementFiltersKey]),
+    useMemo(() => ({ state: announcementState, closed: announcementClosed, grouping: announcementGrouping, calendar: announcementCalendar, narrowed: announcementNarrowed, filtersKey: announcementFiltersKey }), [announcementState, announcementClosed, announcementGrouping, announcementCalendar, announcementNarrowed, announcementFiltersKey]),
     announcementResults.loading, true)
   /** '모집중'과 '접수 마감'을 오갈 때 떠난 탭에서 보던 자리 */
   const leftPhaseScrollRef = useRef(new Map<string, number>())
@@ -1903,6 +1910,10 @@ export function PublicHousingExplorer({
     const { sort: _sort, ...rest } = announcementFilters
     applyAnnouncementFilters(sort === 'DEADLINE' ? rest : { ...rest, sort })
   }
+  const changeAnnouncementView = (calendar: boolean) => {
+    setCalendarOpen(calendar)
+    if (calendar && announcementGrouping !== 'schedule') changeAnnouncementSort('DEADLINE')
+  }
   const browseUnplacedAnnouncements = () => {
     if (unplacedFilters === null) return
     applyAnnouncementFilters({ ...unplacedFilters, sort: announcementFilters.sort })
@@ -2205,11 +2216,15 @@ export function PublicHousingExplorer({
                   {mobile && conditionBanner && <div data-flush>{conditionBanner}</div>}
                   {announcementScopeNote(complexFilters, announcementFilters) && <p className="housing-results__note">{announcementScopeNote(complexFilters, announcementFilters)}</p>}
                   {!announcementView.closed && !(announcementView.state.status === 'ready' && announcementView.state.items.length === 0)
-                    && <div data-flush><AnnouncementSortOptions sort={announcementFilters.sort} onChange={changeAnnouncementSort} /></div>}
+                    && <div data-flush><AnnouncementListToolbar calendar={announcementCalendar} sort={announcementFilters.sort}
+                      onCalendarChange={changeAnnouncementView} onSortChange={changeAnnouncementSort} /></div>}
                   <AnnouncementResultContent
                     state={announcementView.state}
                     closed={announcementView.closed}
                     grouping={announcementView.grouping}
+                    calendar={announcementView.calendar}
+                    calendarPosition={calendarPosition}
+                    onCalendarMove={setCalendarPosition}
                     conditionResults={conditionsCompared ? conditionList.results : null}
                     matchedIds={filteringMatched ? conditionList.matchedIds : null}
                     comparing={filteringMatched && comparingList}
@@ -2233,7 +2248,7 @@ export function PublicHousingExplorer({
                     <div ref={announcementListEndRef} className="housing-results__list-end" role="status" aria-atomic="true">
                       {announcementView.state.status === 'loading-more'
                         ? '다음 공고를 불러오고 있어요.'
-                        : !announcementView.state.hasNext ? '모든 공고를 확인했어요.' : null}
+                        : !announcementView.state.hasNext && !announcementView.calendar ? '모든 공고를 확인했어요.' : null}
                       {!announcementView.state.hasNext && announcementFilters.regionCode
                         && <span>지역이 아직 적히지 않은 공고는 여기에 나오지 않아요.</span>}
                     </div>
@@ -2407,6 +2422,9 @@ function AnnouncementResultContent({
   state,
   closed,
   grouping,
+  calendar,
+  calendarPosition,
+  onCalendarMove,
   conditionResults,
   matchedIds,
   comparing,
@@ -2424,6 +2442,9 @@ function AnnouncementResultContent({
   /** 접수마감 탭 */
   closed: boolean
   grouping: AnnouncementGrouping | null
+  calendar: boolean
+  calendarPosition: CalendarPosition | null
+  onCalendarMove: (position: CalendarPosition) => void
   conditionResults: ReadonlyMap<string, ListConditionResult> | null
   /** 지원 가능 공고만 볼 때 남길 공고 */
   matchedIds: ReadonlySet<string> | null
@@ -2493,17 +2514,20 @@ function AnnouncementResultContent({
   const items = matchedIds ? state.items.filter((announcement) => matchedIds.has(announcement.announcementId)) : state.items
   if (matchedIds && items.length === 0 && state.status !== 'loading-more') return <NoMatchedAnnouncements />
 
+  const renderItem = (announcement: AnnouncementListItem, events?: readonly AnnouncementCalendarEvent[]) => (
+    <HousingAnnouncementCard
+      announcement={toHousingAnnouncementCardData(announcement, events)}
+      conditionLine={conditionLineOf(conditionResults?.get(announcement.announcementId))}
+      selected={selectedAnnouncementId === announcement.announcementId}
+      cardRef={(node) => onCardRef(announcement.announcementId, node)}
+      onSelect={onSelect}
+    />
+  )
+
   return (
     <>
-      <AnnouncementDateGroupList items={items} grouping={grouping} renderItem={(announcement) => (
-        <HousingAnnouncementCard
-          announcement={toHousingAnnouncementCardData(announcement)}
-          conditionLine={conditionLineOf(conditionResults?.get(announcement.announcementId))}
-          selected={selectedAnnouncementId === announcement.announcementId}
-          cardRef={(node) => onCardRef(announcement.announcementId, node)}
-          onSelect={onSelect}
-        />
-      )} />
+      {calendar ? <AnnouncementCalendarView items={items} position={calendarPosition} onMove={onCalendarMove} renderItem={renderItem} />
+        : <AnnouncementDateGroupList items={items} grouping={grouping} renderItem={renderItem} />}
       {state.status === 'error' && (
         <RequestError title="공고를 더 불러오지 못했어요." onRetry={onRetry} />
       )}

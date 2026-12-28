@@ -4101,6 +4101,29 @@ describe('PublicHousingExplorer', () => {
       await waitFor(() => expect(sorting()).toBeNull())
     })
 
+    it('달력은 최신순을 풀고 공고를 끝까지 받아 보이고, 접수 마감 탭에서는 목록으로 보인다', async () => {
+      const repository = createRepository()
+      const dated = (start: number, nextCursor: string | null) => {
+        const page = announcementBatch(start, 2, nextCursor, 4)
+        const deadline = { kind: 'APPLICATION', name: '접수', startAt: '2020-01-01T00:00:00', endAt: '2099-12-30T00:00:00' }
+        return { ...page, items: page.items.map((entry) => ({ ...entry, calendarEvents: [deadline] })) }
+      }
+      repository.findAnnouncementPage
+        .mockResolvedValueOnce(dated(1, 'next'))
+        .mockResolvedValueOnce(dated(1, 'next')).mockResolvedValueOnce(dated(3, null))
+      renderSearchedExplorer(repository, '/?announcementSort=LATEST')
+      await act(async () => { openAnnouncements() })
+      const panel = screen.getByRole('region', { name: '공고 목록' })
+      await act(async () => { fireEvent.click(await within(panel).findByRole('button', { name: '달력' })) })
+      expect(await within(panel).findByRole('button', { name: /^2099년 12월 30일 .*마감 4건/ })).toBeVisible()
+      expect(within(panel).getAllByRole('article')).toHaveLength(4)
+      expect(within(panel).queryByRole('group', { name: '공고 정렬' })).toBeNull()
+      expect(screen.getByTestId('location-search').textContent).not.toContain('announcementSort')
+      await act(async () => { fireEvent.click(within(panel).getByRole('tab', { name: '접수 마감' })) })
+      await waitFor(() => expect(within(panel).queryByRole('table')).toBeNull())
+      expect(within(panel).queryByRole('button', { name: '달력' })).toBeNull()
+    })
+
     it('정렬을 바꾸면 기존 목록과 커서를 비우고, 최신순은 처음부터 20개씩 이어서 조회한다', async () => {
       const observers = installAnnouncementIntersectionObserver()
       const repository = createRepository()
@@ -5514,7 +5537,7 @@ function announcementListItem(): AnnouncementListItem {
     title: '성남 청년 행복주택 입주자 모집 공고',
     viewCount: 614,
   }
-  return { ...raw, announcementId: '201', supplyConfirmed: true, raw }
+  return { ...raw, announcementId: '201', calendarEvents: [], supplyConfirmed: true, raw }
 }
 
 function complexDetail(): ComplexDetail {
@@ -5987,7 +6010,7 @@ function complexBatch(start: number, size: number, nextCursor: string | null, to
 function announcementBatch(start: number, size: number, nextCursor: string | null, totalCount: number): AnnouncementPage {
   const items = Array.from({ length: size }, (_, index) => {
     const raw = { ...announcementListItem().raw, announcementId: start + index, title: `자동 조회 공고 ${start + index}` }
-    return { ...raw, announcementId: String(raw.announcementId), supplyConfirmed: true, raw }
+    return { ...raw, announcementId: String(raw.announcementId), calendarEvents: [], supplyConfirmed: true, raw }
   })
   const raw = { items: items.map((item) => item.raw), hasNext: nextCursor !== null, nextCursor, totalCount }
   return { ...raw, items, raw }

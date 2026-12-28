@@ -37,6 +37,7 @@ import com.toadzip.backend.announcement.dto.request.AnnouncementSearchRequest;
 import com.toadzip.backend.announcement.dto.response.AnnouncementDetailResponse;
 import com.toadzip.backend.announcement.dto.response.AnnouncementListItemResponse;
 import com.toadzip.backend.announcement.dto.response.AnnouncementListResponse;
+import com.toadzip.backend.announcement.dto.response.CalendarEventResponse;
 import com.toadzip.backend.announcement.dto.response.SupplyRowResponse;
 import com.toadzip.backend.announcement.dto.response.SupplyTargetResponse;
 import com.toadzip.backend.announcement.exception.AnnouncementNotFoundException;
@@ -346,6 +347,33 @@ class AnnouncementQueryServiceTest {
                 AnnouncementSort.LATEST).items().getFirst();
 
         assertEquals(2, item.applicationSchedules().size());
+    }
+
+    @Test
+    void 목록은_단지마다_다른_접수일을_달력에_놓을_일정으로_공고마다_나눠_준다() {
+        Announcement first = withId(AnnouncementFixture.announcement()
+                .applicationPeriod(LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 2)).build());
+        Announcement second = withId(AnnouncementFixture.announcement()
+                .applicationPeriod(LocalDate.of(2026, 8, 5), LocalDate.of(2026, 8, 6)).build());
+        when(announcementSearchRepository.findSortedLeaves(
+                any(AnnouncementSearchCondition.class), isNull(), isNull(), isNull(), isNull(),
+                eq(21), eq(AnnouncementSort.LATEST)
+        )).thenReturn(sortedRows(List.of(first, second)));
+        when(announcementScheduleRepository.findAllByAnnouncementIdIn(List.of(first.getId(), second.getId())))
+                .thenReturn(List.of(complexSchedule(first, "봉동", LocalDate.of(2026, 8, 1)),
+                        complexSchedule(first, "삼봉", LocalDate.of(2026, 8, 2))));
+
+        List<AnnouncementListItemResponse> items = announcementQueryService.getAnnouncements(noFilters(), null, 20,
+                AnnouncementSort.LATEST).items();
+
+        assertEquals(List.of("봉동 접수", "삼봉 접수", "당첨 발표"),
+                items.getFirst().calendarEvents().stream().map(CalendarEventResponse::name).toList());
+        assertEquals(LocalDate.of(2026, 8, 5).atStartOfDay(), items.getLast().calendarEvents().getFirst().startAt());
+    }
+
+    private AnnouncementSchedule complexSchedule(Announcement announcement, String complexName, LocalDate day) {
+        return withId(AnnouncementSchedule.createFromSource(announcement, null, ScheduleType.APPLICATION, "접수",
+                day.atStartOfDay(), day.atStartOfDay(), 0, complexName));
     }
 
     private AnnouncementApplicationSchedule applicationSchedule(Announcement announcement, LocalDate start,

@@ -451,7 +451,7 @@ describe('HousingAnnouncementDetailPanel', () => {
       legacySchedule({ scheduleId: 'a', type: 'ETC', typeLabel: '기타', name: '서류제출 대상자 발표', startAt: '2026-09-12T00:00:00', endAt: '2026-09-12T00:00:00' }),
       legacySchedule({ scheduleId: 'b', type: 'ETC', typeLabel: '기타', name: '서류제출 대상자발표', startAt: '2026-09-12T14:00:00', endAt: '2026-09-12T14:00:00' }),
     ] })
-    expect(scheduleRows().filter(([term]) => term!.includes('대상자'))).toEqual([['서류 제출 대상자발표', '9월 12일 오후 2시']])
+    expect(scheduleRows().filter(([term]) => term!.includes('대상자'))).toEqual([['서류 제출 대상자 발표', '9월 12일 오후 2시']])
   })
 
   it('소득 유무로 나뉜 대상의 한쪽만 적힌 단지는 모집하지 않는다고 단정하지 않는다', () => {

@@ -12,6 +12,7 @@ import com.toadzip.backend.announcement.dto.response.AnnouncementListItemRespons
 import com.toadzip.backend.announcement.dto.response.AnnouncementRevisionResponse;
 import com.toadzip.backend.announcement.dto.response.AnnouncementScheduleResponse;
 import com.toadzip.backend.announcement.dto.response.ApplicationScheduleResponse;
+import com.toadzip.backend.announcement.dto.response.CalendarEventResponse;
 import com.toadzip.backend.announcement.dto.response.CompetitionResponse;
 import com.toadzip.backend.announcement.dto.response.HousingTypeResponse;
 import com.toadzip.backend.announcement.dto.response.ReceptionPlaceResponse;
@@ -21,6 +22,7 @@ import com.toadzip.backend.announcement.dto.response.SupplyTargetResponse;
 import com.toadzip.backend.announcement.home.dto.HomeResponse;
 import com.toadzip.backend.announcement.home.service.RecruitedHomes;
 import com.toadzip.backend.announcement.schedule.domain.AnnouncementApplicationSchedule;
+import com.toadzip.backend.announcement.schedule.domain.AnnouncementCalendar;
 import com.toadzip.backend.announcement.schedule.domain.AnnouncementSchedule;
 import com.toadzip.backend.announcement.schedule.domain.ApplicationProgress;
 import com.toadzip.backend.announcement.schedule.domain.ScheduleType;
@@ -82,7 +84,8 @@ final class AnnouncementResponseMapper {
                         unlinkedRegions.getOrDefault(announcement.getId(), List.of()),
                         applicationSchedules.stream().filter(schedule ->
                                 schedule.getAnnouncement().getId().equals(announcement.getId())).toList(),
-                        resultAnnouncementDate(announcement, schedules),
+                        schedules.stream().filter(schedule ->
+                                schedule.getAnnouncement().getId().equals(announcement.getId())).toList(),
                         progresses.get(announcement.getId())
                 ))
                 .toList();
@@ -143,7 +146,7 @@ final class AnnouncementResponseMapper {
             List<HousingComplex> linkedComplexes,
             List<RegionSearchResult> unlinkedRegions,
             List<AnnouncementApplicationSchedule> applicationSchedules,
-            LocalDate resultAnnouncementDate,
+            List<AnnouncementSchedule> schedules,
             ApplicationProgress progress
     ) {
         ListAggregate aggregate = aggregate(linkedComplexes, unlinkedRegions, recruitmentCount(announcement, supply.sheet()));
@@ -159,7 +162,7 @@ final class AnnouncementResponseMapper {
                 progress.startDate(),
                 progress.endDate(),
                 progress.dDay(),
-                resultAnnouncementDate,
+                resultAnnouncementDate(announcement, schedules),
                 announcement.getViewCount(),
                 aggregate.supplyComplexCount(),
                 aggregate.supplyHouseholdCount(),
@@ -170,6 +173,8 @@ final class AnnouncementResponseMapper {
                 announcement.getPredictedCompetitionRate(),
                 aggregate.thumbnailImageUrl(),
                 applicationSchedules.stream().map(this::applicationScheduleResponse).toList(),
+                AnnouncementCalendar.of(announcement, schedules, applicationSchedules).untilWinner().stream()
+                        .map(CalendarEventResponse::from).toList(),
                 supply.confirmed()
         );
     }
@@ -178,8 +183,7 @@ final class AnnouncementResponseMapper {
     private LocalDate resultAnnouncementDate(Announcement announcement, List<AnnouncementSchedule> schedules) {
         LocalDate result = announcement.getWinnerAnnouncementDate();
         for (AnnouncementSchedule schedule : schedules) {
-            if (!schedule.getAnnouncement().getId().equals(announcement.getId())
-                    || schedule.getScheduleType() != ScheduleType.WINNER_ANNOUNCEMENT) {
+            if (schedule.getScheduleType() != ScheduleType.WINNER_ANNOUNCEMENT) {
                 continue;
             }
             LocalDate scheduled = schedule.getEndAt().toLocalDate();

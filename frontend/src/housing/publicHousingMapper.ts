@@ -171,6 +171,7 @@ function toAnnouncementListItem(
     actualCompetitionRate: raw.actualCompetitionRate,
     predictedCompetitionRate: raw.predictedCompetitionRate,
     thumbnailImageUrl: raw.thumbnailImageUrl,
+    calendarEvents: raw.calendarEvents ?? [],
     supplyConfirmed: raw.supplyConfirmed ?? true,
     raw,
   }

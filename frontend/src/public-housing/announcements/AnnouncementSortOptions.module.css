@@ -1,10 +1,7 @@
 .options {
   display: flex;
-  justify-content: flex-end;
   gap: 16px;
-  /* 아래 날짜 제목의 위쪽 여백과 겹쳐, 줄 사이가 너무 벌어지지 않게 한다. */
-  margin-block: 4px -12px;
-  padding-inline: var(--list-start-inset, var(--list-inset, 20px)) var(--list-inset, 20px);
+  margin-inline-start: auto;
   font-family: var(--ds-font-family-ui);
 }
 
