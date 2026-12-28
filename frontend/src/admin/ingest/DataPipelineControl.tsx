@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   getDataPipelineReadiness,
   getDataPipelineStatus,
+  isLoggedOut,
   startDataPipeline,
   stopDataPipeline,
   type DataPipelineExecution,
@@ -140,7 +141,7 @@ export function DataPipelineControl({ domain, history }: {
     } catch (error) {
       if (mounted.current && isLatestGeneration(type, generation)) {
         displayRequestFailure(type, error)
-        schedulePoll(type)
+        if (!isLoggedOut(error)) schedulePoll(type)
       }
     } finally {
       if (mounted.current) setStopping((previous) => ({ ...previous, [type]: false }))
@@ -183,10 +184,10 @@ export function DataPipelineControl({ domain, history }: {
         displayRequestFailure(type, error)
       }
       return
-    } catch {
+    } catch (statusError) {
       if (mounted.current && isLatestGeneration(type, generation)) {
         displayRequestFailure(type, error)
-        schedulePoll(type)
+        if (!isLoggedOut(statusError)) schedulePoll(type)
       }
     }
   }
@@ -202,7 +203,7 @@ export function DataPipelineControl({ domain, history }: {
     } catch (error) {
       if (mounted.current && isLatestGeneration(type, generation)) {
         displayRequestFailure(type, error)
-        if (retryOnFailure) {
+        if (retryOnFailure && !isLoggedOut(error)) {
           schedulePoll(type)
         }
       }

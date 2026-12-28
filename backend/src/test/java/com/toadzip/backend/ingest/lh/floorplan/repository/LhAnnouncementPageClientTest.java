@@ -51,6 +51,7 @@ class LhAnnouncementPageClientTest {
             "https://apply.lh.or.kr.example.com/lhapply/apply/wt/wrtanc/selectWrtancInfo.do?panId=1",
             "http://apply.lh.or.kr/lhapply/apply/wt/wrtanc/selectWrtancInfo.do?panId=1",
             "https://apply.lh.or.kr/lhapply/other.do?panId=1",
+            "https://apply.lh.or.kr/lhapply/apply/wt/wrtanc/selectWrtancInfo.do?panId=1 2",
     })
     void LH_공고_페이지가_아닌_주소로는_요청하지_않는다(String url) {
         assertThatThrownBy(() -> client.fetch(url)).isInstanceOf(ExternalDataRequestException.class);

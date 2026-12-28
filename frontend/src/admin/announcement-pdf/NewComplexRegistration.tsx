@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { CoordinatePicker } from './CoordinatePicker'
 import { Button } from '../../design-system/components/Button'
 import { labels, rentals } from '../management/fields'
+import { useUnsavedChanges } from '../management/useUnsavedChanges'
 import { AdminRegistrationApiError, createHousingComplex } from '../registration/api'
 import { rentalTypeOptions } from '../registration/registrationOptions'
 import { type AddressCandidate, type RegisteredComplex, lookupAddresses } from './addressLookupApi'
@@ -36,6 +37,8 @@ export function NewComplexRegistration({ linking, onCreatingChange, index, defau
   const sourcePnu = PNU.test(defaultPnu) ? defaultPnu : ''
   const [values, setValues] = useState({ name: defaultName, address: initialAddress, pnu: sourcePnu, latitude: '', longitude: '',
     households: households === null ? '' : String(households), parking: defaultParking === null ? '' : String(defaultParking), completionDate: '' })
+  const [touched, setTouched] = useState(false)
+  useUnsavedChanges(touched)
   const lookupRequest = useRef<AbortController | null>(null)
   // 주소·좌표를 직접 적는다. 검색 결과가 없거나 검색을 쓸 수 없거나 고른 주소에 좌표가 없을 때 켠다.
   const [manual, setManual] = useState(false)
@@ -143,7 +146,7 @@ export function NewComplexRegistration({ linking, onCreatingChange, index, defau
     }
     finally { setBusy(false); onCreatingChange?.(false) }
   }
-  return <fieldset className={styles.newComplex} disabled={busy || linking} aria-label={`주택형 ${index + 1} 새 단지 등록`}>
+  return <fieldset className={styles.newComplex} disabled={busy || linking} onChange={() => setTouched(true)} aria-label={`주택형 ${index + 1} 새 단지 등록`}>
     <label>단지명<input value={values.name} maxLength={255} onChange={set('name')} /></label>
     {/* 공급유형은 공고 값을 쓴다. 원천에 유형이 없는 공고(SH)처럼 비어 있을 때만 여기서 고른다. */}
     {!rentalType && <label>공급유형<select value={type} onChange={event => setType(event.target.value)}><option value="">선택하세요</option>{rentals.map(item => <option key={item} value={item}>{labels[item] ?? item}</option>)}</select></label>}
