@@ -25,7 +25,6 @@ import com.toadzip.backend.housing.dto.response.HousingComplexAddressResponse;
 import com.toadzip.backend.housing.dto.response.HousingComplexDetailResponse;
 import com.toadzip.backend.housing.dto.response.HousingTypeDetailResponse;
 import com.toadzip.backend.housing.maintenance.domain.MaintenanceFee;
-import com.toadzip.backend.housing.maintenance.dto.response.ComplexMaintenanceResponse;
 import com.toadzip.backend.housing.repository.ComplexDetailRow;
 import com.toadzip.backend.housing.repository.CurrentAnnouncementRow;
 import com.toadzip.backend.housing.repository.CurrentAnnouncementTargetRow;
@@ -90,8 +89,7 @@ class HousingComplexDetailMapper {
                 null,
                 types,
                 toAnnouncements(announcements, targetsByAnnouncement, unconfirmedAnnouncementIds, today),
-                homes,
-                maintenanceFee.map(ComplexMaintenanceResponse::of).orElse(null)
+                homes
         );
     }
 

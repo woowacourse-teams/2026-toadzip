@@ -72,7 +72,6 @@ import com.toadzip.backend.housing.domain.HousingType;
 import com.toadzip.backend.housing.domain.HousingTypeFixtures;
 import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.maintenance.domain.MaintenanceFee;
-import com.toadzip.backend.housing.maintenance.domain.UsageFees;
 import com.toadzip.backend.housing.maintenance.service.MaintenanceFeeReader;
 import com.toadzip.backend.region.domain.RegionCode;
 import com.toadzip.backend.region.exception.InvalidRegionCodeException;
@@ -724,8 +723,7 @@ class AnnouncementQueryServiceTest {
         when(regionCodeResolver.resolve("11", "11140")).thenReturn(Optional.of("서울특별시 중구"));
 
         when(maintenanceFees.findAll(List.of(complex.getId()))).thenReturn(Map.of(complex.getId(),
-                new MaintenanceFee(YearMonth.of(2026, 6), 10_000_000, new UsageFees(1_000_000, 0, 0, 0),
-                        new BigDecimal("4000"), 100, "A10000001")));
+                new MaintenanceFee(YearMonth.of(2026, 6), 10_000_000, new BigDecimal("4000"), "A10000001")));
 
         AnnouncementDetailResponse response = announcementQueryService.getAnnouncement(detail.getId());
 
@@ -792,8 +790,6 @@ class AnnouncementQueryServiceTest {
         assertEquals("서울특별시 중구 세종대로 110", matchedResponse.complex().address());
         assertEquals(100, matchedResponse.complex().totalHouseholdCount());
         assertEquals("https://example.com/detail-complex.png", matchedResponse.complex().overviewImageUrl());
-        assertEquals(YearMonth.of(2026, 6), matchedResponse.complex().maintenance().month());
-        assertEquals(10_000L, matchedResponse.complex().maintenance().averageUsageFee().total());
         assertEquals(90_000L, matchedResponse.maintenanceFee());
         assertNull(response.supplyRows().getLast().maintenanceFee());
         assertEquals(housingType.getId(), matchedResponse.housingType().housingTypeId());
