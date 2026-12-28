@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { ManagementError, managementResourcePath, requestManagementApi } from './api'
 import { parseManagementDetail, type ManagementDetailData } from './managementContract'
+import { useUnsavedChanges } from './useUnsavedChanges'
 
 /** 수집 원천에 주택형이 없는 단지(입주 전 신규 단지 등)에 관리자가 주택형을 직접 추가한다. */
 export function HousingTypeCreator({ complexId, version, onSaved, onClose, onBusyChange }: {
@@ -8,6 +9,7 @@ export function HousingTypeCreator({ complexId, version, onSaved, onClose, onBus
 }) {
   const [values, setValues] = useState({ name: '', exclusiveArea: '', supplyArea: '', householdCount: '' })
   const [busy, setBusy] = useState(false), [error, setError] = useState('')
+  useUnsavedChanges(Object.values(values).some(value => value !== ''))
   const set = (key: keyof typeof values) => (event: { target: { value: string } }) => setValues(current => ({ ...current, [key]: event.target.value }))
   async function save() {
     setBusy(true); onBusyChange(true); setError('')

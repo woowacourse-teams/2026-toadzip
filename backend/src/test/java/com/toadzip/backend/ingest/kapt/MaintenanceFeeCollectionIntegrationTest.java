@@ -112,6 +112,20 @@ class MaintenanceFeeCollectionIntegrationTest {
     }
 
     @Test
+    void K_apt가_면적을_고치면_석_달_안에_다시_받아_그_면적으로_나눈다() throws Exception {
+        run();
+        when(kapt.fetchBasicInfo(CODE)).thenReturn(new KaptBasicInfo(ADDRESS, 443, new BigDecimal("36419.86")));
+
+        clock.advance(Duration.ofDays(89));
+        run();
+        assertThat(shownFee()).isEqualTo(89_100);
+        clock.advance(Duration.ofDays(1));
+        run();
+
+        assertThat(shownFee()).isEqualTo(44_600);
+    }
+
+    @Test
     void 아직_올리지_않은_달은_앞서_받은_달을_보이고_일주일_뒤에_다시_받는다() throws Exception {
         run();
         clock.advance(Duration.ofDays(5));

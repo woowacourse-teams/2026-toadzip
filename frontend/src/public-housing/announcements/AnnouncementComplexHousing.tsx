@@ -434,10 +434,6 @@ function HousingTypeDetail({ complexName, row, chosen, waitlistOnly, showsRent, 
   )
 }
 
-/**
- * 고른 대상이 신청할 수 있는 모집인지. '신혼부부'를 고르면 '신혼부부 한부모가족'처럼 함께 묶어 뽑는 모집도 보인다.
- * 반대로 묶음을 고르면 그 묶음만 보인다.
- */
 function targetLabel(target: AnnouncementSupplyTarget) {
   return [targetName(target), target.priority].filter(hasText).join(' · ')
 }
@@ -448,6 +444,10 @@ function isNamed({ target }: AnnouncementSupplyTarget) {
   return Boolean(name) && name !== EVERY_TARGET
 }
 
+/**
+ * 고른 대상이 신청할 수 있는 모집인지. '신혼부부'를 고르면 '신혼부부 한부모가족'처럼 함께 묶어 뽑는 모집도 보인다.
+ * 반대로 묶음을 고르면 그 묶음만 보인다.
+ */
 function includesTarget(target: AnnouncementSupplyTarget, chosen: string) {
   const name = target.target?.trim() ?? ''
   return name === EVERY_TARGET || targetName(target) === chosen || name.split(/[\s·,/()]+/).includes(chosen)
