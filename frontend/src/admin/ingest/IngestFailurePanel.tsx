@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router'
 import { useEffect, useRef, useState } from 'react'
 import { collectionCause, failureTarget } from './failurePresentation'
 import { failureCategories, type FailureCategory } from './api'
+import { isSourceCategory } from './sourceApi'
 import {
   getFailureReview, getFailureReviews, retryLhRefinement, type FailureDomain, type FailureReview,
   type FailureReviewPageData, type FailureReviewStatus, type RetryMode,
@@ -232,7 +233,7 @@ export function IngestFailurePanel({ domain: selectedDomain, initialCategory, ex
           {lhTarget ? <>
             <Link to={follow(sourceLocation(selected))}>목록 원천</Link>
             <Link to={follow(sourceLocation(selected, 'detail'))}>상세 원천</Link>
-          </> : <Link to={follow(sourceLocation(selected))}>원천 데이터</Link>}
+          </> : hasSourcePage(selected) && <Link to={follow(sourceLocation(selected))}>원천 데이터</Link>}
         </div>
         {lhTarget && selected.status === 'PENDING' &&
           <div className={styles.workflow} aria-label="이 공고 다시 처리">
@@ -325,9 +326,16 @@ function reviewDetail(row: FailureReview) {
   return message
 }
 
-function sourceLocation(row:FailureReview, view?: 'detail') {
-  const category=row.category === 'collection' ? row.source ?? 'MYHOME_COMPLEX'
+function sourceCategory(row:FailureReview) {
+  return row.category === 'collection' ? row.source ?? 'MYHOME_COMPLEX'
     : row.source === 'LH_ANNOUNCEMENT' ? 'LH_ANNOUNCEMENT_CATALOG' : row.source ?? 'SH_ANNOUNCEMENT'
+}
+/** 원천 데이터 화면이 다루지 않는 출처(LH 공고 페이지 등)는 이을 곳이 없다. */
+function hasSourcePage(row:FailureReview) {
+  return isSourceCategory(sourceCategory(row))
+}
+function sourceLocation(row:FailureReview, view?: 'detail') {
+  const category=sourceCategory(row)
   const keyword=row.category === 'refinement' && typeof row.raw.panId === 'string' ? row.raw.panId
     : typeof row.raw.sourceAnnouncementIdentifier === 'string' ? row.raw.sourceAnnouncementIdentifier : ''
   const params=new URLSearchParams({category:view === 'detail' ? 'LH_ANNOUNCEMENT_DETAIL' : category})

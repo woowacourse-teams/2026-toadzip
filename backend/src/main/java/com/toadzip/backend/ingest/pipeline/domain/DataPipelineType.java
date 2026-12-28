@@ -35,7 +35,10 @@ public enum DataPipelineType {
     SH_ANNOUNCEMENT_COLLECTION("sh-announcement-collection", AgencyCode.SH,
             DataPipelineStep.COLLECT_REFINE_SH_ANNOUNCEMENTS),
     GH_ANNOUNCEMENT_COLLECTION("gh-announcement-collection", AgencyCode.GH,
-            DataPipelineStep.COLLECT_REFINE_GH_ANNOUNCEMENTS);
+            DataPipelineStep.COLLECT_REFINE_GH_ANNOUNCEMENTS),
+    /** 공고 수집과 따로 돌아, 기관 웹페이지를 읽지 못해도 공고 수집의 성공 기록이 멈추지 않는다. */
+    FLOOR_PLAN_COLLECTION("floor-plan-collection", Domain.ANNOUNCEMENT, false, false, null, null, true, List.of(
+            DataPipelineStep.COLLECT_REFINE_FLOOR_PLANS));
 
     private final String pathValue;
     private final Domain domain;

@@ -8,7 +8,8 @@ public enum ExternalDataSource {
     LH_ANNOUNCEMENT_DETAIL("lh-announcement-detail"),
     LH_ANNOUNCEMENT_SUPPLY("lh-announcement-supply"),
     SH_ANNOUNCEMENT("sh-announcement"),
-    GH_ANNOUNCEMENT("gh-announcement");
+    GH_ANNOUNCEMENT("gh-announcement"),
+    LH_ANNOUNCEMENT_PAGE("lh-announcement-page");
 
     private final String operation;
 
