@@ -5,7 +5,7 @@ import type { AnnouncementApplicationSchedule } from '../../housing/publicHousin
 import type { HousingAnnouncementSupplyComplexGroup } from './announcementDetailPresentation'
 import { groupAnnouncementSchedules, groupApplicationSchedules, type ScheduleTarget } from './announcementSchedulePresentation'
 import type { HousingAnnouncementDetailData, HousingAnnouncementDetailSchedule } from './HousingAnnouncementDetailPanel'
-import { hasTime, mergesRanks, periodLabel, schedulePhase, withCheckedTimes } from './schedulePhrases'
+import { hasTime, mergesRanks, periodLabel, ranksTellPeriod, schedulePhase, withCheckedTimes } from './schedulePhrases'
 import { yearPrefix } from '../../housing/yearPrefix'
 import styles from './AnnouncementScheduleSection.module.css'
 
@@ -19,7 +19,7 @@ interface ScheduleRow {
   readonly sourceUrl?: string | null
   readonly sourcePage?: number | null
   readonly application?: boolean
-  /** 캘린더에 넣지 않는 줄. 이미 지난 공고일과, 누구의 날짜인지 모르는 합친 기간이다. */
+  /** 캘린더에 넣지 않는 줄. 이미 지난 공고일과, 순위별 접수가 모두 말해 주는 합친 기간이다. */
   readonly reference?: boolean
 }
 
@@ -176,7 +176,7 @@ function scheduleRows(all: readonly HousingAnnouncementDetailSchedule[]): Schedu
     const siblings = schedules.filter((other) => other.type === schedule.type).length
     // 누구나 그 기간에 넣을 수 있다고 읽히지 않게 한다.
     if (mergesRanks(schedule, schedules)) {
-      return { key: schedule.scheduleId, term: '모든 순위를 합친 접수 기간', startAt: schedule.startAt, endAt: schedule.endAt, application, reference: true }
+      return { key: schedule.scheduleId, term: '모든 순위를 합친 접수 기간', startAt: schedule.startAt, endAt: schedule.endAt, application, reference: ranksTellPeriod(schedule, schedules) }
     }
     return {
       key: schedule.scheduleId,

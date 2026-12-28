@@ -91,10 +91,26 @@ class AnnouncementCalendarTest {
                 .remaining(NOW);
 
         assertThat(events).extracting(CalendarEvent::name)
-                .containsExactlyInAnyOrder("1순위 접수", "2순위 접수", "당첨 발표");
+                .containsExactlyInAnyOrder("1순위 접수", "2순위 조건부 접수", "당첨 발표");
         CalendarEvent second = events.stream().filter(event -> event.name().startsWith("2순위")).findFirst().orElseThrow();
         assertThat(second.note()).isEqualTo("조건부 접수: 1순위 미달 시");
         assertThat(second.allDay()).isTrue();
+    }
+
+    @Test
+    void 확인한_접수를_다시_확정해_날짜가_바뀌어도_같은_일정으로_부른다() {
+        List<AnnouncementApplicationSchedule> before = List.of(
+                verified(complex(1L, "봉동"), "1순위", START, END), verified(complex(2L, "신세계"), "1순위", START, END),
+                verified(complex(1L, "봉동"), "2순위", END, END), verified(complex(1L, "봉동"), "2순위", WINNER, WINNER));
+        List<AnnouncementApplicationSchedule> after = List.of(
+                verified(complex(1L, "봉동"), "2순위", WINNER, WINNER), verified(complex(1L, "봉동"), "2순위", END, END),
+                verified(complex(2L, "신세계"), "1순위", START, END.plusDays(1)),
+                verified(complex(1L, "봉동"), "1순위", START, END));
+
+        List<String> ids = applicationIds(before);
+
+        assertThat(ids).hasSize(3).doesNotHaveDuplicates();
+        assertThat(applicationIds(after)).hasSize(4).doesNotHaveDuplicates().containsAll(ids);
     }
 
     @Test
@@ -115,6 +131,38 @@ class AnnouncementCalendarTest {
                 schedule(ScheduleType.ETC, "서류제출 대상자 발표", "2026-12-20T17:00", "2026-12-20T17:00", null)));
 
         assertThat(events).filteredOn(event -> event.name().contains("대상자")).singleElement()
+                .satisfies(event -> assertThat(event.allDay()).isFalse());
+    }
+
+    @Test
+    void 시각을_모르는_단지의_일정은_다른_단지의_시각을_아는_일정에_묻히지_않는다() {
+        List<CalendarEvent> events = remaining(announcement, List.of(
+                schedule(ScheduleType.APPLICATION, "접수", "2026-12-07T10:00", "2026-12-09T17:00", "봉동"),
+                schedule(ScheduleType.APPLICATION, "접수", "2026-12-07T00:00", "2026-12-15T00:00", "신세계")));
+
+        assertThat(events).filteredOn(event -> event.name().startsWith("접수"))
+                .extracting(event -> event.endAt().toLocalDate()).containsExactlyInAnyOrder(END, LocalDate.of(2026, 12, 15));
+    }
+
+    @Test
+    void 같은_단지의_같은_날_일정은_마감일이_달라도_시각을_아는_쪽만_남긴다() {
+        List<CalendarEvent> events = remaining(announcement, List.of(
+                schedule(ScheduleType.APPLICATION, "접수", "2026-12-07T10:00", "2026-12-09T17:00", "제천장락1"),
+                schedule(ScheduleType.APPLICATION, "접수", "2026-12-07T00:00", "2026-12-07T00:00", "제천장락1")));
+
+        assertThat(events).extracting(CalendarEvent::name).containsExactly("접수", "당첨 발표");
+        assertThat(events.getFirst().endAt().toLocalDate()).isEqualTo(END);
+    }
+
+    @Test
+    void 순위별_접수는_같은_단지의_합친_기간만_대신한다() {
+        List<CalendarEvent> events = remaining(announcement, List.of(
+                schedule(ScheduleType.APPLICATION, "접수", "2026-12-07T10:00", "2026-12-09T17:00", "봉동"),
+                schedule(ScheduleType.APPLICATION, "1순위 접수", "2026-12-07T10:00", "2026-12-08T17:00", "신세계"),
+                schedule(ScheduleType.APPLICATION, "2순위 접수", "2026-12-09T10:00", "2026-12-09T17:00", "신세계")));
+
+        assertThat(events).filteredOn(event -> event.complexNames().contains("봉동")).singleElement()
+                .satisfies(event -> assertThat(event.name()).isEqualTo("접수"))
                 .satisfies(event -> assertThat(event.allDay()).isFalse());
     }
 
@@ -143,6 +191,24 @@ class AnnouncementCalendarTest {
                 .revisionOf(announcement, "원공고", AnnouncementPublicationType.CANCELLATION).build();
 
         assertThat(remaining(cancelled, List.of())).isEmpty();
+    }
+
+    private List<String> applicationIds(List<AnnouncementApplicationSchedule> applications) {
+        return AnnouncementCalendar.of(announcement, List.of(), applications).remaining(NOW).stream()
+                .map(CalendarEvent::id).filter(id -> id.startsWith("application")).toList();
+    }
+
+    private static HousingComplex complex(long id, String name) {
+        HousingComplex complex = mock(HousingComplex.class);
+        when(complex.getId()).thenReturn(id);
+        when(complex.getName()).thenReturn(name);
+        return complex;
+    }
+
+    private AnnouncementApplicationSchedule verified(HousingComplex complex, String rank, LocalDate start,
+            LocalDate end) {
+        return AnnouncementApplicationSchedule.verified(announcement, complex, rank, ApplicationScheduleState.CONFIRMED,
+                null, start, end, null, null, "https://apply.lh.or.kr/notice.pdf", null);
     }
 
     private static List<CalendarEvent> remaining(Announcement announcement, List<AnnouncementSchedule> schedules) {

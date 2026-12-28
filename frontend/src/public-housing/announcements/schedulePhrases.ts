@@ -33,10 +33,22 @@ export const dateOnly = (value: string | null) => value?.slice(0, 10) ?? null
 
 type Schedules = HousingAnnouncementDetailData['schedules']
 
-/** 순위별 접수가 따로 있으면 이름 없는 '접수'는 기관 목록이 모든 순위를 합쳐 적은 기간이다. */
-export function mergesRanks({ type, name }: Schedules[number], schedules: Schedules) {
-  return type === 'APPLICATION' && (name === null || name === '접수')
-    && schedules.some((other) => other.type === 'APPLICATION' && other.name?.includes('순위'))
+/** 같은 단지에 순위별 접수가 따로 있으면 이름 없는 '접수'는 기관 목록이 모든 순위를 합쳐 적은 기간이다. */
+export function mergesRanks(schedule: Schedules[number], schedules: Schedules) {
+  return schedule.type === 'APPLICATION' && (schedule.name === null || schedule.name === '접수')
+    && ranksOf(schedule, schedules).length > 0
+}
+
+/** 순위별 접수가 합친 기간의 시작일과 마감일을 모두 말해 준다. 서버도 이때만 합친 기간을 캘린더 파일에서 뺀다. */
+export function ranksTellPeriod(merged: Schedules[number], schedules: Schedules) {
+  const ranks = ranksOf(merged, schedules)
+  return ranks.some(({ startAt }) => dateOnly(startAt) === dateOnly(merged.startAt))
+    && ranks.some(({ endAt }) => dateOnly(endAt) === dateOnly(merged.endAt))
+}
+
+function ranksOf({ complexName }: Schedules[number], schedules: Schedules) {
+  return schedules.filter((other) => other.type === 'APPLICATION' && other.name?.includes('순위')
+    && (complexName === null || other.complexName === null || complexName === other.complexName))
 }
 
 /**
