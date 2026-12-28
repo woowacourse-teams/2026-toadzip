@@ -1,7 +1,7 @@
 package com.toadzip.backend.announcement.schedule.domain;
 
-import static com.toadzip.backend.announcement.schedule.domain.ScheduleType.APPLICATION;
-import static com.toadzip.backend.announcement.schedule.domain.ScheduleType.WINNER_ANNOUNCEMENT;
+import static com.toadzip.backend.announcement.schedule.domain.CalendarEventKind.APPLICATION;
+import static com.toadzip.backend.announcement.schedule.domain.CalendarEventKind.WINNER_ANNOUNCEMENT;
 
 import com.toadzip.backend.announcement.domain.Announcement;
 import java.time.LocalDate;
@@ -24,7 +24,10 @@ import java.util.stream.Stream;
  */
 public final class AnnouncementCalendar {
 
-    private static final String MERGED_RANKS = "모든 순위를 합친 접수 기간";
+    private static final String MERGED_RANKS = "전체 순위 접수 기간";
+
+    private static final Comparator<CalendarEvent> BY_TIME =
+            Comparator.comparing(CalendarEvent::startAt).thenComparing(CalendarEvent::endAt);
 
     private static final Comparator<AnnouncementApplicationSchedule> BY_DATE =
             Comparator.comparing(AnnouncementApplicationSchedule::getStartDate)
@@ -53,7 +56,12 @@ public final class AnnouncementCalendar {
     /** 아직 끝나지 않은 일정. 먼저 시작하는 것부터다. */
     public List<CalendarEvent> remaining(LocalDateTime now) {
         return events.stream().filter(event -> !event.endedBefore(now))
-                .sorted(Comparator.comparing(CalendarEvent::startAt).thenComparing(CalendarEvent::endAt)).toList();
+                .sorted(BY_TIME).toList();
+    }
+
+    /** 신청해서 당첨을 확인하기까지의 일정. 먼저 시작하는 것부터다. */
+    public List<CalendarEvent> untilWinner() {
+        return events.stream().filter(event -> event.kind().isUntilWinner()).sorted(BY_TIME).toList();
     }
 
     private static Stream<Entry> applicationEntries(Announcement announcement, List<AnnouncementSchedule> schedules,
@@ -62,7 +70,7 @@ public final class AnnouncementCalendar {
             return verifiedApplications(applications);
         }
         List<AnnouncementSchedule> listed = schedules.stream()
-                .filter(schedule -> schedule.getScheduleType() == APPLICATION).toList();
+                .filter(schedule -> schedule.getScheduleType() == ScheduleType.APPLICATION).toList();
         if (!listed.isEmpty()) {
             return listedApplications(listed, announcement.isSupplyConfirmed());
         }
@@ -75,14 +83,14 @@ public final class AnnouncementCalendar {
     }
 
     private static Stream<Entry> followingEntries(Announcement announcement, List<AnnouncementSchedule> schedules) {
-        Stream<Entry> listed = schedules.stream().filter(schedule -> schedule.getScheduleType() != APPLICATION)
-                .map(schedule -> Entry.listed(schedule, announcement.isSupplyConfirmed()));
+        List<Entry> listed = schedules.stream()
+                .filter(schedule -> schedule.getScheduleType() != ScheduleType.APPLICATION)
+                .map(schedule -> Entry.listed(schedule, announcement.isSupplyConfirmed())).toList();
         LocalDate winnerAnnounced = announcement.getWinnerAnnouncementDate();
-        if (winnerAnnounced == null
-                || schedules.stream().anyMatch(schedule -> schedule.getScheduleType() == WINNER_ANNOUNCEMENT)) {
-            return listed;
+        if (winnerAnnounced == null || listed.stream().anyMatch(entry -> entry.kind() == WINNER_ANNOUNCEMENT)) {
+            return listed.stream();
         }
-        return Stream.concat(listed,
+        return Stream.concat(listed.stream(),
                 Stream.of(Entry.ofDates("winner", WINNER_ANNOUNCEMENT, winnerAnnounced, winnerAnnounced)));
     }
 
@@ -144,7 +152,7 @@ public final class AnnouncementCalendar {
         if (event.complexNames().size() > 1) {
             place += " 외 " + (event.complexNames().size() - 1) + "곳";
         }
-        return new CalendarEvent(event.id(), event.name() + " (" + place + ")", event.startAt(), event.endAt(),
+        return new CalendarEvent(event.id(), event.kind(), place + " " + event.name(), event.startAt(), event.endAt(),
                 event.complexNames(), event.note());
     }
 
@@ -155,20 +163,20 @@ public final class AnnouncementCalendar {
         if (same.stream().anyMatch(entry -> entry.complexName() == null)) {
             complexNames.clear();
         }
-        return new CalendarEvent(first.id(), first.label(all), first.startAt(), first.endAt(),
+        return new CalendarEvent(first.id(), first.kind(), first.label(all), first.startAt(), first.endAt(),
                 List.copyOf(complexNames), first.note());
     }
 
     /** 단지를 뺀 나머지가 같아 한 일정으로 합칠 수 있는 기준. */
-    private record Period(ScheduleType type, String name, LocalDateTime startAt, LocalDateTime endAt, String note) {
+    private record Period(CalendarEventKind kind, String name, LocalDateTime startAt, LocalDateTime endAt, String note) {
     }
 
-    /** 합치기 전의 일정 하나. name이 null이면 유형 이름으로 부른다. */
-    private record Entry(String id, ScheduleType type, String name, LocalDateTime startAt, LocalDateTime endAt,
+    /** 합치기 전의 일정 하나. name이 null이면 종류 이름으로 부른다. */
+    private record Entry(String id, CalendarEventKind kind, String name, LocalDateTime startAt, LocalDateTime endAt,
             String complexName, String note) {
 
-        static Entry ofDates(String id, ScheduleType type, LocalDate start, LocalDate end) {
-            return new Entry(id, type, null, start.atStartOfDay(), end.atStartOfDay(), null, null);
+        static Entry ofDates(String id, CalendarEventKind kind, LocalDate start, LocalDate end) {
+            return new Entry(id, kind, null, start.atStartOfDay(), end.atStartOfDay(), null, null);
         }
 
         /** 기관 목록의 시각은 공고문과 다를 수 있어, 공고문과 맞춰 보기 전이면 날짜만 쓴다. */
@@ -179,14 +187,15 @@ public final class AnnouncementCalendar {
                 start = start.toLocalDate().atStartOfDay();
                 end = end.toLocalDate().atStartOfDay();
             }
-            return new Entry("schedule-" + schedule.getId(), schedule.getScheduleType(), schedule.getName().strip(),
-                    start, end, schedule.getComplexName(), null);
+            String name = schedule.getName().strip();
+            return new Entry("schedule-" + schedule.getId(), CalendarEventKind.of(schedule.getScheduleType(), name),
+                    name, start, end, schedule.getComplexName(), null);
         }
 
         /** 순위마다 시각이 달라 날짜만 쓴다. */
         static Entry mergedRanks(AnnouncementSchedule schedule) {
             Entry merged = listed(schedule, false);
-            return new Entry(merged.id, merged.type, MERGED_RANKS, merged.startAt, merged.endAt, merged.complexName,
+            return new Entry(merged.id, merged.kind, MERGED_RANKS, merged.startAt, merged.endAt, merged.complexName,
                     null);
         }
 
@@ -237,7 +246,7 @@ public final class AnnouncementCalendar {
         }
 
         Period period() {
-            return new Period(type, compactName(), startAt, endAt, note);
+            return new Period(kind, compactName(), startAt, endAt, note);
         }
 
         boolean hasTime() {
@@ -253,7 +262,7 @@ public final class AnnouncementCalendar {
         }
 
         boolean repeats(Entry other) {
-            return type == other.type && compactName().equals(other.compactName())
+            return kind == other.kind && compactName().equals(other.compactName())
                     && startAt.toLocalDate().equals(other.startAt.toLocalDate())
                     && (complexName == null || complexName.equals(other.complexName));
         }
@@ -263,17 +272,16 @@ public final class AnnouncementCalendar {
             return complexName == null || other.complexName == null || complexName.equals(other.complexName);
         }
 
-        /** 유형에 일정이 한 가지면 유형 이름, 여러 가지면('인터넷 접수', '현장접수') 원문 이름으로 가른다. */
+        /** 종류에 일정이 한 가지면 종류 이름, 여러 가지면('인터넷 접수', '현장접수') 원문 이름으로 가른다. */
         String label(List<Entry> all) {
-            String typeName = typeName();
             if (name == null) {
-                return typeName;
+                return kind.label();
             }
-            long kinds = all.stream().filter(entry -> entry.type == type).map(Entry::compactName).distinct().count();
-            if (typeName == null || kinds > 1 || name.contains("순위") || name.contains("조건부")) {
-                return name.replace("서류제출", "서류 제출");
+            long kinds = all.stream().filter(entry -> entry.kind == kind).map(Entry::compactName).distinct().count();
+            if (kind.label() == null || kinds > 1 || name.contains("순위") || name.contains("조건부")) {
+                return name.replace("서류제출", "서류 제출").replace("자발표", "자 발표");
             }
-            return typeName;
+            return kind.label();
         }
 
         private String compactName() {
@@ -281,17 +289,6 @@ public final class AnnouncementCalendar {
                 return "";
             }
             return name.replaceAll("\\s", "");
-        }
-
-        private String typeName() {
-            return switch (type) {
-                case APPLICATION -> "접수";
-                case DOCUMENT_SUBMISSION -> "서류 제출";
-                case WINNER_ANNOUNCEMENT -> "당첨 발표";
-                case CONTRACT -> "계약";
-                case MOVE_IN -> "입주";
-                case ETC -> null;
-            };
         }
     }
 }

@@ -114,12 +114,34 @@
   grid-template-columns: subgrid;
 }
 
-.dates dt {
+.schedules {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0 0;
+}
+
+/* 단지나 순위가 붙은 긴 이름은 날짜를 다음 줄로 넘긴다. */
+.schedules > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 10px;
+}
+
+/* 일정이 여럿이면 줄마다 날짜 자리가 달라지지 않게 모두 이름 아래에 적는다. */
+.schedules > div:not(:only-child) {
+  flex-direction: column;
+}
+
+.dates dt,
+.schedules dt {
   flex: none;
+  max-width: 100%;
   color: var(--ds-color-label);
 }
 
-.dates dd {
+.dates dd,
+.schedules dd {
   margin: 0;
   font-size: var(--ds-text-money);
   font-weight: 700;

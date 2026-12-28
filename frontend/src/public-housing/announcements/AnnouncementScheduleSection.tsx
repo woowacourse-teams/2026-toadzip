@@ -176,12 +176,12 @@ function scheduleRows(all: readonly HousingAnnouncementDetailSchedule[]): Schedu
     const siblings = schedules.filter((other) => other.type === schedule.type).length
     // 누구나 그 기간에 넣을 수 있다고 읽히지 않게 한다.
     if (mergesRanks(schedule, schedules)) {
-      return { key: schedule.scheduleId, term: '모든 순위를 합친 접수 기간', startAt: schedule.startAt, endAt: schedule.endAt, application, reference: ranksTellPeriod(schedule, schedules) }
+      return { key: schedule.scheduleId, term: '전체 순위 접수 기간', startAt: schedule.startAt, endAt: schedule.endAt, application, reference: ranksTellPeriod(schedule, schedules) }
     }
     return {
       key: schedule.scheduleId,
       // 같은 종류가 여럿이면('인터넷 접수', '현장 접수 김천평화') 원문 이름으로 가른다.
-      term: (term && siblings === 1 ? term : name ?? term ?? schedule.typeLabel).replace(/서류제출/g, '서류 제출'),
+      term: (term && siblings === 1 ? term : name ?? term ?? schedule.typeLabel).replace(/서류제출/g, '서류 제출').replace(/자발표/g, '자 발표'),
       startAt: schedule.startAt, endAt: schedule.endAt,
       application,
       note: application && !hasTime(schedule.startAt) && !hasTime(schedule.endAt) ? '시각은 공고문에서 확인' : null,

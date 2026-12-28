@@ -1,4 +1,5 @@
 import type {
+  AnnouncementCalendarEvent,
   ComplexBasicRentalCondition,
   HousingAgency,
   RawAnnouncementAttachment,
@@ -1116,9 +1117,23 @@ function decodeAnnouncementListItem(
       recordField(item, 'thumbnailImageUrl', path),
       `${path}.thumbnailImageUrl`,
     ),
+    ...(item.calendarEvents === undefined ? {} : {
+      calendarEvents: arrayAt(item.calendarEvents, `${path}.calendarEvents`)
+        .map((event, index) => decodeCalendarEvent(event, `${path}.calendarEvents[${index}]`)),
+    }),
     ...(item.supplyConfirmed === undefined ? {} : {
       supplyConfirmed: booleanAt(item.supplyConfirmed, `${path}.supplyConfirmed`),
     }),
+  }
+}
+
+function decodeCalendarEvent(value: unknown, path: string): AnnouncementCalendarEvent {
+  const { kind, name, startAt, endAt } = recordAt(value, path)
+  return {
+    kind: stringAt(kind, `${path}.kind`),
+    name: stringAt(name, `${path}.name`),
+    startAt: dateTimeStringAt(startAt, `${path}.startAt`),
+    endAt: dateTimeStringAt(endAt, `${path}.endAt`),
   }
 }
 
@@ -1349,7 +1364,10 @@ function nullableDateTimeStringAt(
   if (value === null) {
     return null
   }
+  return dateTimeStringAt(value, path)
+}
 
+function dateTimeStringAt(value: unknown, path: string): string {
   const dateTime = stringAt(value, path)
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/.test(dateTime)) {
     throw new PublicHousingContractError(path)

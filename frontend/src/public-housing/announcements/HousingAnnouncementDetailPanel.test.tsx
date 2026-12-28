@@ -403,7 +403,7 @@ describe('HousingAnnouncementDetailPanel', () => {
     // 합친 기간의 시각(오후 4시 10분)이 아니라 순위별 접수의 시각을 쓰고, 모르는 쪽은 날짜만 적는다.
     expect([fact('접수 시작'), fact('접수 마감')]).toEqual(['8월 28일', '8월 29일 오후 4시'])
     expect(scheduleRows()).toEqual(expect.arrayContaining([
-      ['모든 순위를 합친 접수 기간', '8월 28일 ~ 29일'], ['2순위 신청접수', '8월 29일 오전 10시 ~ 오후 4시'],
+      ['전체 순위 접수 기간', '8월 28일 ~ 29일'], ['2순위 신청접수', '8월 29일 오전 10시 ~ 오후 4시'],
     ]))
     expect(screen.getAllByText(/순위마다 접수일이 달라요/).map((line) => line.closest('section')!.getAttribute('aria-label'))).toEqual(['공고 핵심 정보', '접수 일정'])
     rerender(<HousingAnnouncementDetailPanel onClose={vi.fn()} detail={detail({ schedules: [merged] })} />)
@@ -435,7 +435,7 @@ describe('HousingAnnouncementDetailPanel', () => {
       legacySchedule({ scheduleId: 'a', type: 'ETC', typeLabel: '기타', name: '서류제출 대상자 발표', startAt: '2026-09-12T00:00:00', endAt: '2026-09-12T00:00:00' }),
       legacySchedule({ scheduleId: 'b', type: 'ETC', typeLabel: '기타', name: '서류제출 대상자발표', startAt: '2026-09-12T14:00:00', endAt: '2026-09-12T14:00:00' }),
     ] })
-    expect(scheduleRows().filter(([term]) => term!.includes('대상자'))).toEqual([['서류 제출 대상자발표', '9월 12일 오후 2시']])
+    expect(scheduleRows().filter(([term]) => term!.includes('대상자'))).toEqual([['서류 제출 대상자 발표', '9월 12일 오후 2시']])
   })
 
   it('소득 유무로 나뉜 대상의 한쪽만 적힌 단지는 모집하지 않는다고 단정하지 않는다', () => {

@@ -44,7 +44,7 @@ class AnnouncementCalendarTest {
                 schedule(ScheduleType.APPLICATION, "접수", "2026-12-08T10:00", "2026-12-09T17:00", "신세계"),
                 schedule(ScheduleType.APPLICATION, "접수", "2026-12-08T10:00", "2026-12-09T17:00", "삼봉")));
 
-        assertThat(events).extracting(CalendarEvent::name).startsWith("접수 (봉동)", "접수 (신세계 외 1곳)");
+        assertThat(events).extracting(CalendarEvent::name).startsWith("봉동 접수", "신세계 외 1곳 접수");
     }
 
     @Test
@@ -75,7 +75,7 @@ class AnnouncementCalendarTest {
                 schedule(ScheduleType.APPLICATION, "2순위 신청접수", "2026-12-09T10:00", "2026-12-09T17:00", null)));
 
         assertThat(events).extracting(CalendarEvent::name)
-                .containsExactly("모든 순위를 합친 접수 기간", "2순위 신청접수", "당첨 발표");
+                .containsExactly("전체 순위 접수 기간", "2순위 신청접수", "당첨 발표");
         assertThat(events.getFirst().startAt()).isEqualTo(START.atStartOfDay());
         assertThat(events.getFirst().allDay()).isTrue();
     }
@@ -140,7 +140,7 @@ class AnnouncementCalendarTest {
                 schedule(ScheduleType.APPLICATION, "접수", "2026-12-07T10:00", "2026-12-09T17:00", "봉동"),
                 schedule(ScheduleType.APPLICATION, "접수", "2026-12-07T00:00", "2026-12-15T00:00", "신세계")));
 
-        assertThat(events).filteredOn(event -> event.name().startsWith("접수"))
+        assertThat(events).filteredOn(event -> event.name().endsWith("접수"))
                 .extracting(event -> event.endAt().toLocalDate()).containsExactlyInAnyOrder(END, LocalDate.of(2026, 12, 15));
     }
 
@@ -172,6 +172,30 @@ class AnnouncementCalendarTest {
 
         assertThat(events).extracting(CalendarEvent::name).containsExactly("접수", "당첨 발표");
         assertThat(events.getFirst().endAt().toLocalDate()).isEqualTo(END);
+    }
+
+    @Test
+    void 서류를_낼_사람의_발표는_기관이_어느_유형으로_올려도_한_종류로_본다() {
+        List<CalendarEvent> events = remaining(announcement, List.of(
+                schedule(ScheduleType.ETC, "서류제출 대상자 발표", "2027-01-12T00:00", "2027-01-12T00:00", null),
+                schedule(ScheduleType.WINNER_ANNOUNCEMENT, "서류제출 대상자발표", "2027-01-12T14:00", "2027-01-12T14:00", null),
+                schedule(ScheduleType.DOCUMENT_SUBMISSION, "서류심사 대상자 발표", "2027-01-20T14:00", "2027-01-20T14:00", null)));
+
+        assertThat(events).filteredOn(event -> event.kind() == CalendarEventKind.DOCUMENT_TARGET_ANNOUNCEMENT)
+                .extracting(CalendarEvent::name).containsExactly("서류 제출 대상자 발표", "서류심사 대상자 발표");
+        assertThat(events).filteredOn(event -> event.kind() == CalendarEventKind.WINNER_ANNOUNCEMENT).singleElement()
+                .satisfies(event -> assertThat(event.startAt().toLocalDate()).isEqualTo(WINNER));
+    }
+
+    @Test
+    void 당첨을_확인하기까지의_일정에는_계약과_입주와_그_밖의_일정이_없다() {
+        AnnouncementCalendar calendar = AnnouncementCalendar.of(announcement, List.of(
+                schedule(ScheduleType.ETC, "샘플하우스 열람 기간", "2026-12-01T10:00", "2026-12-02T16:00", null),
+                schedule(ScheduleType.CONTRACT, "계약", "2027-03-20T00:00", "2027-03-22T00:00", null),
+                schedule(ScheduleType.MOVE_IN, "입주", "2027-05-01T00:00", "2027-05-31T00:00", null),
+                schedule(ScheduleType.DOCUMENT_SUBMISSION, "서류제출", "2026-12-20T00:00", "2026-12-24T00:00", null)), List.of());
+
+        assertThat(calendar.untilWinner()).extracting(CalendarEvent::name).containsExactly("접수", "서류 제출", "당첨 발표");
     }
 
     @Test

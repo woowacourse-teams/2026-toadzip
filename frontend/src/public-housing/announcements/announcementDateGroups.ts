@@ -55,12 +55,18 @@ type DateHeading = Omit<AnnouncementDateGroup, 'key' | 'items'>
 
 /** 접수가 시작됐는지와 상관없이 마감일이 제목이다. 접수 시작은 공고마다 배지로 알린다. */
 function scheduleHeading({ applicationEndAt }: AnnouncementListItem): DateHeading {
-  const date = parseLocalDate(applicationEndAt)
-  if (!applicationEndAt || !date) return { urgent: false, title: '마감일은 공고문에서 확인', note: null }
-  const days = daysUntil(applicationEndAt)
+  const heading = dayHeading(applicationEndAt, '마감')
+  return heading ? { ...heading, urgent: heading.note !== null } : { urgent: false, title: '마감일은 공고문에서 확인', note: null }
+}
+
+/** 오늘과 내일은 말로 적고 날짜를 옆에 붙인다. 날짜를 모르면 null */
+export function dayHeading(value: string | null, what: string): Omit<DateHeading, 'urgent'> | null {
+  const date = parseLocalDate(value)
+  if (value === null || date === null) return null
+  const days = daysUntil(value)
   return days === 0 || days === 1
-    ? { urgent: true, title: days === 0 ? '오늘 마감' : '내일 마감', note: dayLabel(date, true) }
-    : { urgent: false, title: `${dayLabel(date)} 마감`, note: null }
+    ? { title: `${days === 0 ? '오늘' : '내일'} ${what}`, note: dayLabel(date, true) }
+    : { title: `${dayLabel(date)} ${what}`, note: null }
 }
 
 function publishedHeading(item: AnnouncementListItem): DateHeading {
@@ -68,18 +74,18 @@ function publishedHeading(item: AnnouncementListItem): DateHeading {
   return { urgent: false, title: date ? `${dayLabel(date)} 공고` : '공고일은 공고문에서 확인', note: date && weekday(date) }
 }
 
-function parseLocalDate(value: string | null) {
+export function parseLocalDate(value: string | null) {
   const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value ?? '')
   if (!match) return null
   const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]))
   return date.getMonth() === Number(match[2]) - 1 ? date : null
 }
 
-function weekday(date: Date) {
+export function weekday(date: Date) {
   return `${'일월화수목금토'[date.getDay()]}요일`
 }
 
-function dayLabel(date: Date, withWeekday = false) {
+export function dayLabel(date: Date, withWeekday = false) {
   const day = `${yearPrefix(isoDate(date))}${date.getMonth() + 1}월 ${date.getDate()}일`
   return withWeekday ? `${day} ${weekday(date)}` : day
 }

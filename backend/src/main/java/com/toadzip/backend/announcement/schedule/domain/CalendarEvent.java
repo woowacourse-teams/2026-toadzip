@@ -11,7 +11,7 @@ import java.util.List;
  * @param complexNames 이 일정이 적용되는 단지. 공고 전체의 일정이거나 단지를 모르면 비어 있다.
  * @param note 접수 조건. 없으면 null
  */
-public record CalendarEvent(String id, String name, LocalDateTime startAt, LocalDateTime endAt,
+public record CalendarEvent(String id, CalendarEventKind kind, String name, LocalDateTime startAt, LocalDateTime endAt,
         List<String> complexNames, String note) {
 
     public CalendarEvent {

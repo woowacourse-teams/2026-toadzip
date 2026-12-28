@@ -7,10 +7,15 @@ import { MISSING_DATA_LABEL } from '../../housing/missingData.ts'
 import { regionSummary } from '../../housing/regionLabel.ts'
 import { rentalTypeLabel } from '../../housing/rentalTypeLabel.ts'
 import type { HousingAnnouncementCardData } from './HousingAnnouncementCard.tsx'
-import type { AnnouncementListItem } from '../../housing/publicHousing.ts'
+import type { AnnouncementCalendarEvent, AnnouncementListItem } from '../../housing/publicHousing.ts'
 
-export function toHousingAnnouncementCardData(announcement: AnnouncementListItem): HousingAnnouncementCardData {
+/** events는 달력에서 고른 날짜에 놓인 일정이다. */
+export function toHousingAnnouncementCardData(announcement: AnnouncementListItem, events?: readonly AnnouncementCalendarEvent[]): HousingAnnouncementCardData {
   return {
+    schedules: events?.map(({ kind, name, startAt, endAt }) => {
+      const period = `${yearPrefix(startAt)}${periodLabel(startAt, endAt)}`
+      return { name: name === '접수' ? '접수기간' : name, period: kind === 'APPLICATION' && isSameDay(startAt, endAt) ? onlyThatDay(period) : period }
+    }),
     announcementId: announcement.announcementId,
     title: announcement.title?.trim() ? readableAnnouncementTitle(announcement.title) : MISSING_DATA_LABEL,
     corrected: isCorrectedAnnouncement(announcement),
@@ -40,8 +45,13 @@ function applicationPeriod({ applicationStartAt: start, applicationEndAt: end }:
   const period = `${yearPrefix(start ?? end)}${dates}`
   if (start === null) return `${period}까지`
   if (end === null) return `${period}부터`
-  return start.slice(0, 10) === end.slice(0, 10) ? `${period} 하루` : period
+  return isSameDay(start, end) ? onlyThatDay(period) : period
 }
+
+const isSameDay = (start: string, end: string) => start.slice(0, 10) === end.slice(0, 10)
+
+/** 하루만 받는 접수는 마감일로 읽히지 않게 날짜 뒤에 밝힌다. '1월 5일 하루 · 오전 10시 ~ 오후 4시' */
+const onlyThatDay = (period: string) => period.replace(/일( |$)/, (_, time) => time ? '일 하루 · ' : '일 하루')
 
 /** 모집 수가 있으면 수로, 없으면 모집 종류로 보인다. 둘 다 모르면 null. */
 function recruitmentLabel({ supplyHouseholdCount: count, waitlistCount, recruitmentType, rentalType, title }: AnnouncementListItem) {

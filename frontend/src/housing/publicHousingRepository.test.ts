@@ -1039,6 +1039,15 @@ describe('공공주택 응답 계약', () => {
       items: [{ ...ANNOUNCEMENT_ITEM, winnerAnnouncementAt: '2027.02.24' }] } })).toThrow(PublicHousingContractError)
   })
 
+  it('공고 목록 항목의 달력 일정을 읽고 이전 API처럼 없으면 비워 둔다', () => {
+    const page = { nextCursor: null, hasNext: false }
+    const event = { kind: 'APPLICATION', name: '봉동 접수', startAt: '2026-12-29T10:00:00', endAt: '2026-12-29T17:00:00' }
+    const decode = (item: object) => toAnnouncementPage(decodeAnnouncementPageEnvelope({ data: { ...page, items: [item] } })).items[0]?.calendarEvents
+    expect(decode({ ...ANNOUNCEMENT_ITEM, calendarEvents: [event] })).toEqual([event])
+    expect(decode(ANNOUNCEMENT_ITEM)).toEqual([])
+    expect(() => decode({ ...ANNOUNCEMENT_ITEM, calendarEvents: [{ ...event, endAt: '2026.12.29' }] })).toThrow(PublicHousingContractError)
+  })
+
   it('공고문 확인 여부를 목록·상세에서 읽고 이전 API처럼 없으면 확인된 것으로 둔다', () => {
     const page = { nextCursor: null, hasNext: false }
     const item = (changes: object) => toAnnouncementPage(decodeAnnouncementPageEnvelope({ data: { ...page,

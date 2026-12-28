@@ -3,6 +3,7 @@ package com.toadzip.backend.announcement.schedule.service;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.toadzip.backend.announcement.schedule.domain.CalendarEvent;
+import com.toadzip.backend.announcement.schedule.domain.CalendarEventKind;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -56,7 +57,7 @@ class ICalendarWriterTest {
     }
 
     private static CalendarEvent event(String name, String startAt, String endAt, List<String> complexes, String note) {
-        return new CalendarEvent(name.replace(" ", ""), name, LocalDateTime.parse(startAt), LocalDateTime.parse(endAt),
+        return new CalendarEvent(name.replace(" ", ""), CalendarEventKind.APPLICATION, name, LocalDateTime.parse(startAt), LocalDateTime.parse(endAt),
                 complexes, note);
     }
 
