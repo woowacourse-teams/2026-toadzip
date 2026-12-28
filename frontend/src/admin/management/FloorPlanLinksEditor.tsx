@@ -16,6 +16,7 @@ export function FloorPlanLinksEditor({ complexId, readOnly, onSaved, onBusyChang
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [attempt, setAttempt] = useState(0)
+  const [notice, setNotice] = useState('')
 
   useEffect(() => {
     const controller = new AbortController()
@@ -29,8 +30,8 @@ export function FloorPlanLinksEditor({ complexId, readOnly, onSaved, onBusyChang
   }, [complexId, attempt])
 
   async function save(request: () => Promise<FloorPlanLinks>) {
-    setBusy(true); onBusyChange(true); setError('')
-    try { setLinks(await request()); onSaved() }
+    setBusy(true); onBusyChange(true); setError(''); setNotice('')
+    try { const next = await request(); setLinks(next); onSaved(); return next }
     catch (cause) { setError(messageOf(cause)) }
     finally { setBusy(false); onBusyChange(false) }
   }
@@ -40,18 +41,32 @@ export function FloorPlanLinksEditor({ complexId, readOnly, onSaved, onBusyChang
   if (!links) return alert ?? <p role="status">평면도를 불러오는 중…</p>
   const hiddenUrls = links.hiddenFloorPlans.map(({ imageUrl }) => imageUrl)
   const hide = (imageUrls: readonly string[]) => save(() => hideFloorPlans(complexId, links.version, [...new Set(imageUrls)]))
+  // 숨긴 뒤 수집이 돌았으면 저장된 평면도에서도 빠져 있어, 다음 수집이 다시 골라야 보인다.
+  async function showAgain(imageUrl: string) {
+    const next = await hide(hiddenUrls.filter(url => url !== imageUrl))
+    if (next && !next.floorPlans.some(plan => plan.imageUrl === imageUrl)) setNotice('다음 평면도 수집 뒤에 다시 보입니다.')
+  }
   const hidden = links.hiddenFloorPlans.length > 0 ? <section className={styles.hidden} aria-label="숨긴 평면도">
     <h3>숨긴 평면도</h3>
     <ul>{links.hiddenFloorPlans.map(({ typeName, imageUrl }) => <li key={imageUrl}>
       <strong>{typeName}</strong>
       <a href={imageUrl} target="_blank" rel="noreferrer">크게 보기<NewWindowMark /></a>
       {readOnly ? null : <button type="button" aria-label={`${typeName} 평면도 다시 보이기`} disabled={busy}
-        onClick={() => void hide(hiddenUrls.filter(url => url !== imageUrl))}>다시 보이기</button>}
+        onClick={() => void showAgain(imageUrl)}>다시 보이기</button>}
     </li>)}</ul>
   </section> : null
-  if (!links.floorPlans.length) return <>{alert}{hidden ?? <p>기관이 올린 평면도가 없습니다.</p>}</>
+  const status = notice ? <p role="status">{notice}</p> : null
+  if (!links.floorPlans.length) return <>{alert}{status}{hidden ?? <p>기관이 올린 평면도가 없습니다.</p>}</>
+  const hideButton = ({ typeName, imageUrl }: ComplexFloorPlan) => readOnly ? null
+    : <button type="button" aria-label={`${typeName} 평면도 숨기기`} disabled={busy} onClick={() => void hide([...hiddenUrls, imageUrl])}>숨기기</button>
   const selected = links.housingTypes.find(({ id }) => id === selectedId)
-  if (!selected) return <>{alert}<p>등록된 주택형이 없습니다.</p>{hidden}</>
+  // 이을 주택형이 없어도 사용자에게는 평면도가 보이므로 숨길 수 있어야 한다.
+  if (!selected) return <>{alert}{status}<p>등록된 주택형이 없습니다.</p>
+    <ul className={styles.grid} aria-label="평면도">{links.floorPlans.map((plan, index) => <li key={`${index}-${plan.typeName}`}>
+      <img className={styles.drawing} src={plan.imageUrl} alt={`${plan.typeName} 평면도`} referrerPolicy="no-referrer" loading="lazy" />
+      <div className={styles.caption}><strong>{plan.typeName}</strong>
+        <p><a href={plan.imageUrl} target="_blank" rel="noreferrer">크게 보기<NewWindowMark /></a>{hideButton(plan)}</p></div>
+    </li>)}</ul>{hidden}</>
 
   const linkedTo = (type: LinkedHousingType) => links.floorPlans.filter(plan => plan.housingTypeIds.includes(type.id))
   const linked = linkedTo(selected)
@@ -62,7 +77,7 @@ export function FloorPlanLinksEditor({ complexId, readOnly, onSaved, onBusyChang
   }
 
   return <>
-    {alert}
+    {alert}{status}
     <div className={styles.editor} aria-busy={busy}>
       <ul className={styles.types} aria-label="주택형">{links.housingTypes.map(type => <li key={type.id}>
         <button type="button" data-admin-navigation aria-pressed={type.id === selected.id} disabled={busy} onClick={() => setSelectedId(type.id)}>
@@ -92,8 +107,7 @@ export function FloorPlanLinksEditor({ complexId, readOnly, onSaved, onBusyChang
                 <a href={plan.imageUrl} target="_blank" rel="noreferrer">크게 보기<NewWindowMark /></a>
                 {plan.perspectiveImageUrl ? <a href={plan.perspectiveImageUrl} target="_blank" rel="noreferrer">투시도<NewWindowMark /></a> : null}
                 <a href={plan.source.url} target="_blank" rel="noreferrer" title={plan.source.name}>{plan.source.publishedDate ?? '출처'}<NewWindowMark /></a>
-                {readOnly ? null : <button type="button" aria-label={`${plan.typeName} 평면도 숨기기`} disabled={busy}
-                  onClick={() => void hide([...hiddenUrls, plan.imageUrl])}>숨기기</button>}
+                {hideButton(plan)}
               </p>
             </div>
           </li>

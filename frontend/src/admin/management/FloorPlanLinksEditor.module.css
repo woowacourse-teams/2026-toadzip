@@ -14,6 +14,7 @@
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: var(--ds-space-5) var(--ds-space-4); }
 .grid > li { min-width: 0; }
 .plan { width: 100%; height: 280px; padding: var(--ds-space-2); border-radius: var(--admin-radius-inner); background: var(--ds-color-surface); }
+.drawing { width: 100%; height: 280px; object-fit: contain; }
 .plan img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .grid > li[data-linked] .plan { border-color: var(--ds-color-action); box-shadow: 0 0 0 1px var(--ds-color-action); }
 .caption { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ds-space-1) var(--ds-space-2); padding: var(--ds-space-2) var(--ds-space-1) 0; font-size: var(--admin-text-dense); }

@@ -105,6 +105,24 @@ it('이 단지의 것이 아닌 평면도를 숨기고, 모두 숨겨도 다시 
   expect(await screen.findByRole('button', { name: '청년 평면도 숨기기' })).toBeEnabled()
 })
 
+it('이을 주택형이 없는 단지에서도 평면도를 숨긴다', async () => {
+  mocks.requestManagementApi.mockResolvedValueOnce({ ...links(2, {}), housingTypes: [] })
+  show()
+  expect(await screen.findByText('등록된 주택형이 없습니다.')).toBeVisible()
+  mocks.requestManagementApi.mockResolvedValueOnce({ ...links(3, {}, [], ['청년']), housingTypes: [] })
+  fireEvent.click(screen.getByRole('button', { name: '청년 평면도 숨기기' }))
+  await waitFor(() => expect(mocks.requestManagementApi).toHaveBeenLastCalledWith(`${path}/hidden-floor-plans`, 'PUT', { version: 2, imageUrls: [image('청년')] }))
+  expect(await screen.findByRole('button', { name: '청년 평면도 다시 보이기' })).toBeEnabled()
+})
+
+it('숨긴 뒤 수집이 돌아 빠진 평면도는 언제 다시 보이는지 알린다', async () => {
+  mocks.requestManagementApi.mockResolvedValueOnce(links(2, {}, [], ['36A']))
+  show()
+  mocks.requestManagementApi.mockResolvedValueOnce({ ...links(3, {}, [], ['36A']), hiddenFloorPlans: [] })
+  fireEvent.click(await screen.findByRole('button', { name: '36A 평면도 다시 보이기' }))
+  expect(await screen.findByText('다음 평면도 수집 뒤에 다시 보입니다.')).toBeVisible()
+})
+
 it('휴지통 단지는 보기만 한다', async () => {
   mocks.getManagementDetail.mockResolvedValue({ ...detail, summary: { ...detail.summary, deleted: true } })
   mocks.requestManagementApi.mockResolvedValueOnce(links(2, { '36A': [2] }))
