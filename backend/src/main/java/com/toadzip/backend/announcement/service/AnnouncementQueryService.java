@@ -28,6 +28,7 @@ import com.toadzip.backend.announcement.schedule.repository.ApplicationProgressR
 import com.toadzip.backend.announcement.supply.service.AnnouncementSupplies;
 import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.HousingComplex;
+import com.toadzip.backend.housing.maintenance.service.MaintenanceFeeReader;
 import com.toadzip.backend.region.domain.RegionCode;
 import com.toadzip.backend.region.exception.InvalidRegionCodeException;
 import com.toadzip.backend.region.repository.RegionCodeResolver;
@@ -61,6 +62,7 @@ public class AnnouncementQueryService {
     private final UnlinkedComplexRegions unlinkedRegions;
     private final AnnouncementSupplies supplies;
     private final RecruitedHomes homes;
+    private final MaintenanceFeeReader maintenanceFees;
     private final AnnouncementResponseMapper announcementResponseMapper;
     private final AnnouncementCursorCodec announcementCursorCodec;
     private final Clock clock;
@@ -77,6 +79,7 @@ public class AnnouncementQueryService {
             UnlinkedComplexRegions unlinkedRegions,
             AnnouncementSupplies supplies,
             RecruitedHomes homes,
+            MaintenanceFeeReader maintenanceFees,
             AnnouncementResponseMapper announcementResponseMapper,
             AnnouncementCursorCodec announcementCursorCodec,
             Clock clock,
@@ -92,6 +95,7 @@ public class AnnouncementQueryService {
         this.unlinkedRegions = unlinkedRegions;
         this.supplies = supplies;
         this.homes = homes;
+        this.maintenanceFees = maintenanceFees;
         this.announcementResponseMapper = announcementResponseMapper;
         this.announcementCursorCodec = announcementCursorCodec;
         this.clock = clock;
@@ -183,13 +187,15 @@ public class AnnouncementQueryService {
         List<AnnouncementAttachment> attachments = announcementAttachmentRepository.findAllByAnnouncementIdIn(
                 announcementIds
         );
+        List<HousingComplex> complexes = linkedComplexes(announcementIds).getOrDefault(announcement.getId(), List.of());
         return announcementResponseMapper.toDetailResponse(
                 announcement,
                 schedules,
                 attachments,
                 supplies.read(announcement),
                 homes.ofAnnouncement(announcementId),
-                linkedComplexes(announcementIds).getOrDefault(announcement.getId(), List.of()),
+                complexes,
+                maintenanceFees.findAll(complexes.stream().map(HousingComplex::getId).toList()),
                 unlinkedRegions.findAll(announcementIds).getOrDefault(announcement.getId(), List.of()),
                 applicationScheduleRepository.findAllByAnnouncementIdIn(announcementIds),
                 progressRepository.findAll(announcementIds, today).get(announcement.getId())

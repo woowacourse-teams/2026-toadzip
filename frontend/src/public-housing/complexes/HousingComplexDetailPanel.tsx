@@ -6,6 +6,7 @@ import { useDetailScrollAnalytics } from '../detail/detailAnalytics'
 import { DetailCloseButton } from '../detail/DetailPrimitives'
 import { DetailPanelHeader } from '../detail/DetailPanelHeader'
 import { AmountCell } from '../detail/AmountCell'
+import { MonthlyCostBar, MonthlyCostRow } from '../budget/MonthlyCost'
 import { HomeAmountTable, HomeLeaseDisclosure } from '../detail/HomeAmounts'
 import { AmountDisclosure, HousingAreaLabel, TargetAmounts } from '../detail/HousingAmountTable'
 import { typeNameBesideArea } from '../detail/housingTypeName.ts'
@@ -17,6 +18,7 @@ import { StreetViewEntry } from '../../street-view/StreetViewEntry'
 import type { StreetViewController } from '../../street-view/useStreetView'
 import { FloorPlanButton } from '../floor-plans/FloorPlanButton'
 import { useFloorPlans, type HousingTypeFloorPlans } from '../floor-plans/useFloorPlans'
+import { MaintenanceFees } from '../maintenance/MaintenanceFees'
 import type { ComplexBasicRentalCondition, ComplexCurrentHomes } from '../../housing/publicHousing'
 import { readableAnnouncementTitle } from '../../housing/announcementTitle'
 import { formatHousingArea } from '../../housing/housingArea'
@@ -25,10 +27,12 @@ import { hasMonthlyRent } from '../../housing/rentalTypeLabel'
 import { formatHousingMoneyReadable } from '../../housing/housingMoney'
 import { toHttpUrl } from '../../housing/httpUrl.ts'
 import { MISSING_DATA_LABEL } from '../../housing/missingData'
+import { isCalculable, leaseAmounts } from '../../housing/monthlyCost'
 import { homeName, recruitmentUnitNote } from '../../housing/recruitedHome'
 import { shortRegionName } from '../../housing/regionLabel'
 import { CorrectionBadge } from '../announcements/CorrectionBadge'
 import { applicationHeadline } from '../announcements/schedulePhrases'
+import { EVERY_TARGET } from '../announcements/supplyEligibility'
 import { splitComplexName } from '../../housing/complexName'
 import { complexRecruitment, formatRentalConditionDate } from './complexDetailPresentation'
 import { showsPastAmounts } from './complexPresentation'
@@ -177,7 +181,8 @@ export function HousingComplexDetailPanel({
         </section>}
         <RecruitedHomes detail={detail} chosenTarget={chosenTarget} />
         <HousingAmounts complexId={detail.complexId} complexName={detail.name} housingTypes={detail.housingTypes} rentalTypeLabel={detail.rentalTypeLabel} pastOnly={showsPastAmounts(detail)}
-          recruitsHomes={(detail.currentHomes ?? []).length > 0} />
+          recruitsHomes={(detail.currentHomes ?? []).length > 0} asksBudget={!hasCalculableHome(detail)} />
+        <MaintenanceFees housingTypes={detail.housingTypes} />
         <ComplexFacts detail={detail} />
         {onShowMap && address && <ActionRow description={shortRegionName(address)} onClick={onShowMap}>지도에서 보기</ActionRow>}
         <DetailFeedbackLink target={{ resource: 'COMPLEX', id: Number(detail.complexId), name: detail.name }} />
@@ -215,12 +220,17 @@ function AnnouncementRow({ announcement, onOpen }: {
   )
 }
 
+function hasCalculableHome({ currentHomes }: HousingComplexDetailData) {
+  return (currentHomes ?? []).some(({ homes }) => homes.some(({ leases }) => leases.some(isCalculable)))
+}
+
 /** 이번 공고가 이 건물에서 모집하는 집. 공고가 여럿이면 공고마다 나눠 보인다. */
 function RecruitedHomes({ detail, chosenTarget }: { detail: HousingComplexDetailData, chosenTarget: ChosenTarget | null }) {
   const current = detail.currentHomes ?? []
   if (current.length === 0) return null
   return <section className={tableStyles.section}>
     <h3>공급 호수</h3>
+    {hasCalculableHome(detail) && <MonthlyCostBar paysRent />}
     {current.map(({ announcementId, groups, homes }) => {
       const title = detail.currentAnnouncements.find((announcement) => announcement.announcementId === announcementId)?.title
       const name = title ? readableAnnouncementTitle(title) : '모집 공고'
@@ -234,7 +244,7 @@ function RecruitedHomes({ detail, chosenTarget }: { detail: HousingComplexDetail
         {current.length > 1 && <h4 className={styles.homesTitle}>{name}</h4>}
         {(unitNote || notes) && <p className={tableStyles.note}>{unitNote}{unitNote && notes && <br />}{notes}</p>}
         <HomeAmountTable caption={`${current.length > 1 ? `${name} ` : ''}호수별 임대 조건`}
-          homes={homes.map((home) => ({ key: homeName(home), home, amounts: chosen === null ? home.leases : home.leases.filter(({ target }) => target === chosen) }))} />
+          targetSettled={chosen !== null} homes={homes.map((home) => ({ key: homeName(home), home, leases: chosen === null ? home.leases : home.leases.filter(({ target }) => target === chosen) }))} />
         <HomeLeaseDisclosure buildingName={current.length > 1 ? name : detail.name} homes={homes} chosen={chosen} />
       </div>
     })}
@@ -244,7 +254,7 @@ function RecruitedHomes({ detail, chosenTarget }: { detail: HousingComplexDetail
 /** 이전 임대 조건이 많으면 이만큼만 먼저 보인다. 이번 모집과 단지 정보가 멀어지지 않게 한다. */
 const PAST_ROWS = 5
 
-function HousingAmounts({ complexId, complexName, housingTypes, rentalTypeLabel, pastOnly, recruitsHomes }: {
+function HousingAmounts({ complexId, complexName, housingTypes, rentalTypeLabel, pastOnly, recruitsHomes, asksBudget }: {
   complexId: string
   complexName: string
   housingTypes: readonly HousingComplexDetailHousingType[]
@@ -253,6 +263,8 @@ function HousingAmounts({ complexId, complexName, housingTypes, rentalTypeLabel,
   pastOnly: boolean
   /** 이번에 모집하는 집을 위에 따로 보였는지. 여기 금액은 모두 이전 임대 조건이다. */
   recruitsHomes: boolean
+  /** 월 부담을 계산하는 줄을 여기에 둘지. 위의 공급 호수에 이미 두었으면 되풀이하지 않는다. */
+  asksBudget: boolean
 }) {
   const known = housingTypes.some((type) => amountConditions(type).some(({ deposit, monthlyRent }) => deposit !== null || monthlyRent !== null))
   const showsRent = known && hasMonthlyRent(rentalTypeLabel)
@@ -280,6 +292,7 @@ function HousingAmounts({ complexId, complexName, housingTypes, rentalTypeLabel,
         <h3>주택형</h3>
         {floorPlans.open && <FloorPlanButton placement="heading" autoFocus={rechecked} onOpen={floorPlans.open} />}
       </div>
+      {asksBudget && housingTypes.some((type) => leaseAmounts(amountConditions(type), showsRent).some(isCalculable)) && <MonthlyCostBar paysRent={showsRent} />}
       <table className={tableStyles.table}>
         <caption className={tableStyles.visuallyHidden}>주택형별 임대 조건</caption>
         <thead><tr><th scope="col">전용면적</th>{known && <th scope="col">보증금</th>}{showsRent && <th scope="col">월세</th>}</tr></thead>
@@ -326,11 +339,15 @@ function AmountRow({ type, known, showsRent, floorPlans }: {
 }) {
   const conditions = amountConditions(type)
   return (
-    <tr className={tableStyles.row}>
-      <th scope="row"><HousingAreaLabel area={type.exclusiveArea} type={type.name || MISSING_DATA_LABEL} floorPlans={floorPlans} /></th>
-      {known && <td><AmountCell kind="deposit" values={conditions.map((condition) => condition.deposit)} /></td>}
-      {showsRent && <td><AmountCell kind="rent" values={conditions.map((condition) => condition.monthlyRent)} /></td>}
-    </tr>
+    <>
+      <tr className={tableStyles.row}>
+        <th scope="row"><HousingAreaLabel area={type.exclusiveArea} type={type.name || MISSING_DATA_LABEL} floorPlans={floorPlans} /></th>
+        {known && <td><AmountCell kind="deposit" values={conditions.map((condition) => condition.deposit)} /></td>}
+        {showsRent && <td><AmountCell kind="rent" values={conditions.map((condition) => condition.monthlyRent)} /></td>}
+      </tr>
+      <MonthlyCostRow name={type.name || MISSING_DATA_LABEL} columns={1 + Number(known) + Number(showsRent)}
+        leases={leaseAmounts(conditions.map((condition) => ({ ...condition, target: 'target' in condition && condition.target !== EVERY_TARGET ? condition.target : null })), showsRent)} />
+    </>
   )
 }
 
@@ -402,7 +419,6 @@ function housingTypeFacts(housingType: HousingComplexDetailHousingType) {
   return [
     housingType.supplyArea !== null && `공급면적 ${formatHousingArea(housingType.supplyArea)}`,
     housingType.isDuplex && '복층',
-    housingType.maintenanceFee !== null && `관리비 ${formatHousingMoneyReadable(housingType.maintenanceFee)}`,
   ].filter((fact): fact is string => Boolean(fact))
 }
 

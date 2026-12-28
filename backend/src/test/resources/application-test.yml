@@ -62,6 +62,8 @@ ingest:
     lookback-days: 0
   lh-floor-plan:
     request-interval: 0s
+  kapt:
+    request-interval: 0s
 
 announcement:
   pdf-auto-extraction:

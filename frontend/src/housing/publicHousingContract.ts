@@ -464,6 +464,7 @@ function decodeAnnouncementSupplyRow(
       recordField(row, 'totalSupplyHouseholdCount', path),
       `${path}.totalSupplyHouseholdCount`,
     ),
+    ...(row.maintenanceFee == null ? {} : { maintenanceFee: nullableSafeIntegerAt(row.maintenanceFee, `${path}.maintenanceFee`) }),
     targets: decodeAnnouncementSupplyTargets(
       recordField(row, 'targets', path),
       `${path}.targets`,

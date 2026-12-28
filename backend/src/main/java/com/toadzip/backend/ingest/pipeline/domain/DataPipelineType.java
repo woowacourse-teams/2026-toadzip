@@ -41,7 +41,10 @@ public enum DataPipelineType {
             DataPipelineStep.COLLECT_REFINE_FLOOR_PLANS)),
     /** 기관이 매달 새로 올리는 지난 모집 결과. 새 자료가 없으면 확인만 하고 끝난다. */
     RECRUITMENT_RESULT_COLLECTION("recruitment-result-collection", Domain.ANNOUNCEMENT, false, false, null, null, true,
-            List.of(DataPipelineStep.COLLECT_RECRUITMENT_RESULTS));
+            List.of(DataPipelineStep.COLLECT_RECRUITMENT_RESULTS)),
+    /** K-apt가 매달 공개하는 단지 관리비. 하루 호출 제한 안에서 실행마다 몇십 단지씩 나눠 받는다. */
+    MAINTENANCE_FEE_COLLECTION("maintenance-fee-collection", Domain.ANNOUNCEMENT, true, false, null, null, true,
+            List.of(DataPipelineStep.COLLECT_REFINE_MAINTENANCE_FEES));
 
     private final String pathValue;
     private final Domain domain;

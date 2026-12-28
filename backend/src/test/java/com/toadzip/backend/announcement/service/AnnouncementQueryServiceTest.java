@@ -72,6 +72,8 @@ import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.HousingType;
 import com.toadzip.backend.housing.domain.HousingTypeFixtures;
 import com.toadzip.backend.housing.domain.RentalType;
+import com.toadzip.backend.housing.maintenance.domain.MaintenanceFee;
+import com.toadzip.backend.housing.maintenance.service.MaintenanceFeeReader;
 import com.toadzip.backend.region.domain.RegionCode;
 import com.toadzip.backend.region.exception.InvalidRegionCodeException;
 import com.toadzip.backend.region.repository.RegionCodeResolver;
@@ -140,6 +142,7 @@ class AnnouncementQueryServiceTest {
     private final AnnouncementCursorCodec announcementCursorCodec = new AnnouncementCursorCodec();
     private AnnouncementQueryService announcementQueryService;
     private final SupplySheetFixture sheet = new SupplySheetFixture();
+    private final MaintenanceFeeReader maintenanceFees = mock(MaintenanceFeeReader.class);
     // 진행 상황 조회(조회 SQL)가 공고별로 돌려줄 값. 넣지 않은 공고는 상태를 모르는 값으로 돌려준다.
     private final Map<Long, ApplicationProgress> progresses = new LinkedHashMap<>();
     private long nextId;
@@ -172,6 +175,7 @@ class AnnouncementQueryServiceTest {
                 unlinkedRegions,
                 supplies,
                 mock(RecruitedHomes.class),
+                maintenanceFees,
                 new AnnouncementResponseMapper(regionCodeResolver),
                 announcementCursorCodec,
                 fixedClock(),
@@ -746,6 +750,9 @@ class AnnouncementQueryServiceTest {
                 .thenReturn(detailLinks);
         when(regionCodeResolver.resolve("11", "11140")).thenReturn(Optional.of("서울특별시 중구"));
 
+        when(maintenanceFees.findAll(List.of(complex.getId()))).thenReturn(Map.of(complex.getId(),
+                new MaintenanceFee(YearMonth.of(2026, 6), 10_000_000, new BigDecimal("4000"), "A10000001")));
+
         AnnouncementDetailResponse response = announcementQueryService.getAnnouncement(detail.getId());
 
         assertEquals(detail.getId(), response.announcementId());
@@ -811,6 +818,8 @@ class AnnouncementQueryServiceTest {
         assertEquals("서울특별시 중구 세종대로 110", matchedResponse.complex().address());
         assertEquals(100, matchedResponse.complex().totalHouseholdCount());
         assertEquals("https://example.com/detail-complex.png", matchedResponse.complex().overviewImageUrl());
+        assertEquals(90_000L, matchedResponse.maintenanceFee());
+        assertNull(response.supplyRows().getLast().maintenanceFee());
         assertEquals(housingType.getId(), matchedResponse.housingType().housingTypeId());
         assertEquals("36A", matchedResponse.housingType().name());
         // 주택형 면적은 DB 열과 같은 소수 넷째 자리로 맞춘 값이 응답에 나간다.
@@ -1187,6 +1196,7 @@ class AnnouncementQueryServiceTest {
                 mock(UnlinkedComplexRegions.class),
                 mock(AnnouncementSupplies.class),
                 mock(RecruitedHomes.class),
+                mock(MaintenanceFeeReader.class),
                 announcementResponseMapper,
                 new AnnouncementCursorCodec(),
                 fixedClock(),

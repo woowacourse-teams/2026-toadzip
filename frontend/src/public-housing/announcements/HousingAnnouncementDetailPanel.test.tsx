@@ -21,6 +21,7 @@ import {
 import type { EligibilityApplicant } from './eligibilityGuide'
 import { NotificationInterestProvider } from '../../notifications/interest/NotificationInterest'
 import type { FindComplexFloorPlans } from '../../housing/complexFloorPlans'
+import { saveBudget } from '../budget/useBudget'
 import { ComplexFloorPlansContext, createComplexFloorPlanStore } from '../floor-plans/ComplexFloorPlansContext'
 import { floorPlan } from '../floor-plans/floorPlanTestSupport'
 import { ConditionsContext, type ConditionsContextValue } from '../../user/conditions/ConditionsContext'
@@ -95,7 +96,7 @@ describe('HousingAnnouncementDetailPanel', () => {
     // 신청자격 안내를 따로 정하지 않은 테스트는 받지 못한 것으로 본다.
     vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('offline'))
   })
-  afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks() })
+  afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); act(() => saveBudget(null)) })
 
   it('글자 버튼은 이 공고의 종류·ID·제목을 붙여 의견 창으로 넘긴다', () => {
     render(<Routes>
@@ -230,6 +231,17 @@ describe('HousingAnnouncementDetailPanel', () => {
     expect([fact('보증금'), fact('월세')]).toEqual(['1,500만원부터', '90,000원'])
     rerender(<HousingAnnouncementDetailPanel onClose={vi.fn()} detail={detail({ supplyRows: rows, rentalTypeLabel: '장기전세' })} />)
     expect(within(core()).queryByText('월세')).not.toBeInTheDocument()
+  })
+
+  it('관리비를 아는 단지에는 공용관리비를 적고 출처를 밝힌다', () => {
+    const { rerender } = renderDetail({ supplyRows: [
+      supplyRow({ supplyRowId: 'small', maintenanceFee: 75_100 }), supplyRow({ supplyRowId: 'large', maintenanceFee: 116_600 }),
+    ] })
+    expect(cards()[0]).toHaveTextContent('공용관리비 약 75,100~116,600원')
+    expect(amounts()).toHaveTextContent('공용관리비 출처 K-apt')
+
+    rerender(<HousingAnnouncementDetailPanel onClose={vi.fn()} detail={detail({ supplyRows: [supplyRow()] })} />)
+    expect(amounts()).not.toHaveTextContent('공용관리비')
   })
 
   it('금액을 모르면 핵심 정보와 표에 공고문에서 확인하라고 적고, 실제 0원은 0원으로 적는다', () => {
@@ -1169,7 +1181,23 @@ describe('HousingAnnouncementDetailPanel', () => {
       const converted = { ...lease('91', '1순위', 1_000_000, 200_000), maxConvertedDeposit: 11_000_000, minConvertedMonthlyRent: 150_000, noDepositMonthlyRent: 204_000 }
       renderPurchased({ supplyRows: [unit('9', '원주시', [place], [home('61', '101', 20, [converted])])] })
       fireEvent.click(screen.getByRole('button', { name: '전환빌 보증금 전환 보기' }))
-      expect(screen.getByRole('article', { name: '전환빌 101호' })).toHaveTextContent('최대 보증금 1,100만원 · 월세 150,000원 · 보증금 0원 · 월세 204,000원')
+      expect(screen.getByRole('article', { name: '전환빌 101호' })).toHaveTextContent('최대 보증금 1,100만원 · 월세 150,000원보증금 0원 · 월세 204,000원')
+    })
+
+    it('보증금에 쓸 자금을 넣으면 고른 신청 대상의 금액과 공고에 적힌 전환 조건으로 집마다 월 부담을 보인다', () => {
+      saveBudget({ cash: 10_000_000, loanRate: 6 })
+      const place = building('61', '전환빌', '강원특별자치도 원주시 남산로 25')
+      const converted = { ...lease('91', '1순위', 1_000_000, 200_000), maxConvertedDeposit: 12_000_000, minConvertedMonthlyRent: 150_000, noDepositMonthlyRent: 204_000 }
+      renderPurchased({ supplyRows: [unit('9', '원주시', [place], [home('61', '101', 20, [converted, lease('92', '2순위', 14_000_000, 100_000)])])] })
+      const cost = () => screen.getByRole('row', { name: /^101호.*예상 월 부담/ }).textContent
+      // 2순위가 보증금은 높아도 이자를 더한 월 부담은 가장 낮다. 2순위에는 전환 조건이 없으므로 1순위의 전환 금액을 옆에 두지 않는다.
+      expect(cost()).toBe('101호 예상 월 부담120,000원2순위 기준 · 부족한 보증금 400만원 · 월 이자 20,000원')
+
+      fireEvent.click(screen.getByRole('button', { name: '1순위' }))
+      expect(cost()).toBe('101호 예상 월 부담200,000원이자 없음101호 보증금 최대 전환 시160,000원보증금 1,200만원 · 월세 150,000원부족한 보증금 200만원 · 월 이자 10,000원')
+      fireEvent.click(screen.getByRole('button', { name: '전환빌 대상별 임대 조건·보증금 전환 보기' }))
+      expect(screen.getByRole('article', { name: '전환빌 101호' })).toHaveTextContent(
+        '1순위보증금 100만원월세 200,000원예상 월 부담 200,000원이자 없음최대 보증금 1,200만원 · 월세 150,000원예상 월 부담 160,000원부족한 보증금 200만원 · 월 이자 10,000원보증금 0원 · 월세 204,000원예상 월 부담 204,000원이자 없음')
     })
 
     function renderPurchased(changes: Partial<HousingAnnouncementDetailData> = {}, props: Partial<Parameters<typeof HousingAnnouncementDetailPanel>[0]> = {}) {
@@ -1181,6 +1209,18 @@ describe('HousingAnnouncementDetailPanel', () => {
     renderDetail({ rentalTypeLabel: '장기전세' })
     expect(columns()).not.toContain('월세')
     for (const card of cards()) expect(card).not.toHaveTextContent('월세')
+  })
+
+  it('장기전세의 월 부담은 보증금 이자뿐이다', () => {
+    saveBudget({ cash: 0, loanRate: 6 })
+    renderDetail({ rentalTypeLabel: '장기전세', supplyRows: [supplyRow({ targets: [target('a', '청년', { deposit: 100_000_000, monthlyRent: null })] })] })
+    expect(screen.getByRole('row', { name: /예상 월 부담/ })).toHaveTextContent('500,000원부족한 보증금 1억원의 월 이자')
+    expect(screen.getByRole('button', { name: /^월 부담 계산/ }).parentElement).not.toHaveTextContent('월세')
+  })
+
+  it('금액을 모르는 공고에는 월 부담 계산을 두지 않는다', () => {
+    renderDetail({ supplyRows: [supplyRow({ targets: [target('a', '청년', { deposit: null, monthlyRent: 90_000 })] })] })
+    expect(screen.queryByRole('button', { name: /월 부담 계산/ })).not.toBeInTheDocument()
   })
 
   it('공고문을 정리하기 전에는 아는 단지 수만 말하고, 정리했는데 비었으면 공고문으로 보낸다', () => {
