@@ -40,11 +40,20 @@ public class ExternalDataIngestConfiguration {
 
     @Bean
     RestClient lhAnnouncementPageRestClient(RestClient.Builder clientBuilder) {
+        return withoutRedirects(clientBuilder);
+    }
+
+    private static RestClient withoutRedirects(RestClient.Builder clientBuilder) {
         HttpClient httpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10))
                 .followRedirects(HttpClient.Redirect.NEVER).build();
         JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(httpClient);
         factory.setReadTimeout(Duration.ofSeconds(30));
         return clientBuilder.clone().requestFactory(factory).build();
+    }
+
+    @Bean
+    RestClient lhRecruitmentResultRestClient(RestClient.Builder clientBuilder) {
+        return withoutRedirects(clientBuilder);
     }
 
     @Bean

@@ -11,6 +11,7 @@ export type DataPipelineType =
   | 'SH_ANNOUNCEMENT_COLLECTION'
   | 'GH_ANNOUNCEMENT_COLLECTION'
   | 'FLOOR_PLAN_COLLECTION'
+  | 'RECRUITMENT_RESULT_COLLECTION'
 
 export type DataPipelineExecutionStatus =
   | 'IDLE'
@@ -335,6 +336,7 @@ function isDataPipelineType(value: unknown): value is DataPipelineType {
     || value === 'SH_ANNOUNCEMENT_COLLECTION'
     || value === 'GH_ANNOUNCEMENT_COLLECTION'
     || value === 'FLOOR_PLAN_COLLECTION'
+    || value === 'RECRUITMENT_RESULT_COLLECTION'
 }
 
 function isExecutionStatus(value: unknown): value is DataPipelineExecutionStatus {
@@ -364,6 +366,7 @@ function pipelinePath(type: DataPipelineType): string {
     SH_ANNOUNCEMENT_COLLECTION: 'sh-announcement-collection',
     GH_ANNOUNCEMENT_COLLECTION: 'gh-announcement-collection',
     FLOOR_PLAN_COLLECTION: 'floor-plan-collection',
+    RECRUITMENT_RESULT_COLLECTION: 'recruitment-result-collection',
   }
   return `/api/admin/ingest/pipelines/${paths[type]}`
 }
