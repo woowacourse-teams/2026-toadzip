@@ -5,7 +5,7 @@
 .summary dd { margin: 0; overflow-wrap: anywhere; }
 .actions { display: flex; flex-wrap: wrap; gap: var(--ds-space-2); }
 .candidates { display: grid; align-content: start; gap: var(--ds-space-1); margin: 0; padding: 0; list-style: none; }
-.candidates button { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--ds-space-2); width: 100%; height: auto; padding: var(--ds-space-3); border-color: transparent; background: transparent; text-align: left; white-space: normal; }
+.candidates button { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 2px var(--ds-space-2); width: 100%; height: auto; padding: var(--ds-space-3); border-color: transparent; background: transparent; text-align: left; white-space: normal; }
 .candidates button:hover:not(:disabled) { background: var(--ds-color-surface-subtle); }
 .candidates button[aria-pressed="true"] { background: var(--ds-color-action-soft); }
 .candidates strong { overflow-wrap: anywhere; }

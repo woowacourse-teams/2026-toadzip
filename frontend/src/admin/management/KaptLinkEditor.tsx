@@ -50,8 +50,8 @@ export function KaptLinkEditor({ complexId, readOnly, onSaved, onBusyChange }: {
       {link.candidates.length ? <ul className={styles.candidates} aria-label="K-apt 단지">{link.candidates.map(candidate => {
         const linked = candidate.kaptCode === link.linkedKaptCode
         return <li key={candidate.kaptCode}>
-          <button type="button" aria-pressed={linked} disabled={busy || readOnly || (linked && link.decidedByAdmin)}
-            onClick={() => void save(() => decideKaptLink(complexId, link.version, candidate.kaptCode))}>
+          <button type="button" aria-pressed={linked} disabled={busy || readOnly}
+            onClick={() => { if (!linked || !link.decidedByAdmin) void save(() => decideKaptLink(complexId, link.version, candidate.kaptCode)) }}>
             <strong>{candidate.name}</strong>{linked ? <span className="admin-status">연결됨</span> : null}
             <small>{placeOf(candidate.roadAddress, candidate.householdCount)}</small>
           </button></li>
