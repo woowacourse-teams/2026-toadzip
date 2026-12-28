@@ -7,15 +7,16 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.jayway.jsonpath.JsonPath;
 import com.toadzip.backend.global.config.IntegrationTest;
 import com.toadzip.backend.global.config.TestClock;
 import com.toadzip.backend.ingest.collection.repository.external.ExternalDataRequestException;
@@ -44,7 +45,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.ResultActions;
 
 @IntegrationTest
 class MaintenanceFeeCollectionIntegrationTest {
@@ -91,9 +91,7 @@ class MaintenanceFeeCollectionIntegrationTest {
     void K_apt가_공개한_관리비를_주소가_같은_단지의_주택형에_보인다() throws Exception {
         assertThat(run()).isEqualTo(DataPipelineExecutionStatus.COMPLETED);
 
-        detail().andExpect(jsonPath("$.data.maintenance.month").value("2026-10"))
-                .andExpect(jsonPath("$.data.maintenance.averageUsageFee.electricity").value(19_900))
-                .andExpect(jsonPath("$.data.housingTypes[0].maintenanceFee").value(89_100));
+        assertThat(shownFee()).isEqualTo(89_100);
         verify(kapt, never()).fetchBasicInfo("A00000001");
     }
 
@@ -110,8 +108,7 @@ class MaintenanceFeeCollectionIntegrationTest {
         clock.advance(Duration.ofDays(5));
         publish(OCTOBER.plusMonths(1), 50_000_000);
         run();
-        detail().andExpect(jsonPath("$.data.maintenance.month").value("2026-11"))
-                .andExpect(jsonPath("$.data.housingTypes[0].maintenanceFee").value(109_100));
+        assertThat(shownFee()).isEqualTo(109_100);
     }
 
     @Test
@@ -122,34 +119,34 @@ class MaintenanceFeeCollectionIntegrationTest {
         publish(november, 0);
 
         run();
-        detail().andExpect(jsonPath("$.data.maintenance.month").value("2026-10"));
+        assertThat(shownFee()).isEqualTo(89_100);
 
         publish(november, 50_000_000);
         clock.advance(Duration.ofDays(6));
         run();
-        detail().andExpect(jsonPath("$.data.maintenance.month").value("2026-10"));
+        assertThat(shownFee()).isEqualTo(89_100);
         clock.advance(Duration.ofDays(1));
         run();
-        detail().andExpect(jsonPath("$.data.maintenance.month").value("2026-11"));
+        assertThat(shownFee()).isEqualTo(109_100);
     }
 
     @Test
     void 한_항목이라도_받지_못하면_저장하지_않고_하루_뒤에_다시_받는다() throws Exception {
         doThrow(new ExternalDataRequestException("원천 오류")).when(kapt)
-                .fetchFee(CODE, OCTOBER, KaptFeeItem.WATER);
+                .fetchFee(CODE, OCTOBER, KaptFeeItem.CLEANING);
 
         assertThat(run()).isEqualTo(DataPipelineExecutionStatus.FAILED);
-        detail().andExpect(jsonPath("$.data.maintenance").doesNotExist());
+        assertThat(shownFee()).isNull();
         assertThat(pendingFailures()).containsExactly(
-                "kaptCode=A78090101, searchDate=2026-10, 항목=WATER");
+                "kaptCode=A78090101, searchDate=2026-10, 항목=CLEANING");
 
         run();
-        verify(kapt, times(1)).fetchFee(CODE, OCTOBER, KaptFeeItem.WATER);
+        verify(kapt, times(1)).fetchFee(CODE, OCTOBER, KaptFeeItem.CLEANING);
 
         clock.advance(Duration.ofDays(1));
         publish(OCTOBER, 40_863_900);
         run();
-        detail().andExpect(jsonPath("$.data.maintenance.month").value("2026-10"));
+        assertThat(shownFee()).isEqualTo(89_100);
         assertThat(pendingFailures()).isEmpty();
     }
 
@@ -175,7 +172,7 @@ class MaintenanceFeeCollectionIntegrationTest {
 
         run();
 
-        detail().andExpect(jsonPath("$.data.maintenance").doesNotExist());
+        assertThat(shownFee()).isNull();
         assertThat(count("kapt_maintenance_fees")).isEqualTo(1);
     }
 
@@ -186,7 +183,7 @@ class MaintenanceFeeCollectionIntegrationTest {
 
         run();
 
-        detail().andExpect(jsonPath("$.data.maintenance").doesNotExist());
+        assertThat(shownFee()).isNull();
     }
 
     private DataPipelineExecutionStatus run() {
@@ -199,21 +196,16 @@ class MaintenanceFeeCollectionIntegrationTest {
         when(kapt.fetchListings(1)).thenReturn(new KaptListingPage(listings.length, List.of(listings)));
     }
 
-    /** 인건비가 공용관리비 전체이고, 개별사용료는 전기와 수도만 있는 단지. */
+    /** 인건비가 공용관리비 전체인 단지. */
     private void publish(YearMonth month, long common) {
-        doAnswer(invocation -> {
-            KaptFeeItem item = invocation.getArgument(2);
-            return switch (item) {
-                case LABOR -> Map.of("pay", common);
-                case ELECTRICITY -> Map.of("electC", 467_255L, "electP", 8_337_305L);
-                case WATER -> Map.of("waterCoolC", 40_320L, "waterCoolP", 4_327_660L);
-                default -> Map.of("amount", 0L);
-            };
-        }).when(kapt).fetchFee(anyString(), eq(month), any());
+        doReturn(Map.of("amount", 0L)).when(kapt).fetchFee(anyString(), eq(month), any());
+        doReturn(Map.of("pay", common)).when(kapt).fetchFee(anyString(), eq(month), eq(KaptFeeItem.LABOR));
     }
 
-    private ResultActions detail() throws Exception {
-        return mockMvc.perform(get("/api/v1/complexes/" + complexId)).andExpect(status().isOk());
+    /** 단지 상세가 39.72㎡ 주택형에 보이는 공용관리비. 모르면 null이다. */
+    private Integer shownFee() throws Exception {
+        return JsonPath.read(mockMvc.perform(get("/api/v1/complexes/" + complexId)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(), "$.data.housingTypes[0].maintenanceFee");
     }
 
     private List<String> pendingFailures() {

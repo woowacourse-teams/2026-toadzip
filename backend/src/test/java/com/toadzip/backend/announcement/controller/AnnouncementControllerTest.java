@@ -419,7 +419,6 @@ class AnnouncementControllerTest {
                         new BigDecimal("37.566000"),
                         new BigDecimal("126.978000"),
                         100,
-                        null,
                         null
                 ),
                 new HousingTypeResponse(

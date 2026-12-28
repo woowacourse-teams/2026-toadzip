@@ -40,18 +40,14 @@ class ComplexMaintenanceIntegrationTest {
     }
 
     @Test
-    void 관리비가_공개된_단지는_주택형마다_공용관리비를_기준_월과_함께_보인다() throws Exception {
+    void 관리비가_공개된_단지는_주택형마다_공용관리비를_보인다() throws Exception {
         jdbc.sql("""
                 INSERT INTO housing_complex_maintenance_fees (housing_complex_id, fee_month, common_total,
-                    electricity_total, water_total, heating_total, other_usage_total, exclusive_area_total,
-                    household_count, source_key)
-                VALUES (:id, '2026-10-01', 40863900, 8804560, 4367980, 0, 240000, 18209.93, 443, 'A78090101')""")
+                    exclusive_area_total, source_key)
+                VALUES (:id, '2026-10-01', 40863900, 18209.93, 'A78090101')""")
                 .param("id", complexId).update();
 
         mockMvc.perform(get("/api/v1/complexes/" + complexId)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.maintenance.month").value("2026-10"))
-                .andExpect(jsonPath("$.data.maintenance.averageUsageFee.total").value(30_300))
-                .andExpect(jsonPath("$.data.maintenance.averageUsageFee.heating").isEmpty())
                 .andExpect(jsonPath("$.data.housingTypes[0].maintenanceFee").value(89_100))
                 .andExpect(jsonPath("$.data.housingTypes[1].maintenanceFee").value(105_200));
     }
@@ -59,7 +55,6 @@ class ComplexMaintenanceIntegrationTest {
     @Test
     void 관리비가_공개되지_않은_단지는_관리비를_내지_않는다() throws Exception {
         mockMvc.perform(get("/api/v1/complexes/" + complexId)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.maintenance").doesNotExist())
                 .andExpect(jsonPath("$.data.housingTypes[0].maintenanceFee").isEmpty());
     }
 

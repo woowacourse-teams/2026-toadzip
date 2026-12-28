@@ -41,23 +41,8 @@ public class ComplexMaintenanceFee {
     @Column(nullable = false)
     private long commonTotal;
 
-    @Column(nullable = false)
-    private long electricityTotal;
-
-    @Column(nullable = false)
-    private long waterTotal;
-
-    @Column(nullable = false)
-    private long heatingTotal;
-
-    @Column(nullable = false)
-    private long otherUsageTotal;
-
     @Column(nullable = false, precision = 14, scale = 4)
     private BigDecimal exclusiveAreaTotal;
-
-    @Column(nullable = false)
-    private int householdCount;
 
     @Column(nullable = false, length = 20)
     private String sourceKey;
@@ -72,12 +57,7 @@ public class ComplexMaintenanceFee {
     public void change(MaintenanceFee fee) {
         feeMonth = fee.month().atDay(1);
         commonTotal = fee.commonTotal();
-        electricityTotal = fee.usage().electricity();
-        waterTotal = fee.usage().water();
-        heatingTotal = fee.usage().heating();
-        otherUsageTotal = fee.usage().other();
         exclusiveAreaTotal = fee.exclusiveAreaTotal();
-        householdCount = fee.householdCount();
         sourceKey = fee.sourceKey();
     }
 
@@ -86,8 +66,6 @@ public class ComplexMaintenanceFee {
     }
 
     public MaintenanceFee toMaintenanceFee() {
-        return new MaintenanceFee(YearMonth.from(feeMonth), commonTotal,
-                new UsageFees(electricityTotal, waterTotal, heatingTotal, otherUsageTotal), exclusiveAreaTotal,
-                householdCount, sourceKey);
+        return new MaintenanceFee(YearMonth.from(feeMonth), commonTotal, exclusiveAreaTotal, sourceKey);
     }
 }

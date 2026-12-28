@@ -116,7 +116,6 @@ export function toComplexDetail(raw: RawComplexDetail): ComplexDetail {
     images: raw.images,
     overviewImageUrl: raw.overviewImageUrl,
     housingTypes: raw.housingTypes.map(toComplexHousingType),
-    ...(raw.maintenance ? { maintenance: raw.maintenance } : {}),
     currentAnnouncements: raw.currentAnnouncements.map(
       toComplexCurrentAnnouncement,
     ),
@@ -241,7 +240,6 @@ function toAnnouncementSupplyComplex(raw: RawAnnouncementSupplyComplex): Announc
     longitude: raw.longitude,
     totalHouseholdCount: raw.totalHouseholdCount,
     overviewImageUrl: raw.overviewImageUrl,
-    ...(raw.maintenance ? { maintenance: raw.maintenance } : {}),
   }
 }
 

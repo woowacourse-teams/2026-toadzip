@@ -61,7 +61,7 @@ const BASE_DETAIL: HousingComplexDetailData = {
       exclusiveArea: 44.87,
       supplyArea: 60.12,
       isDuplex: true,
-      maintenanceFee: 123_456,
+      maintenanceFee: null,
       basicRentalCondition: null,
       currentSupplyConditions: [],
     },
@@ -473,27 +473,24 @@ describe('HousingComplexDetailPanel', () => {
       expect(screen.queryByText(/평면도 제공 여부|평면도 확인 중/)).toBeNull()
     })
   })
-})
 
-vi.mock('../../privacy/usePrivacy', () => {
-  const notices = [{ key: 'NOTIFICATION_NOTICE', version: 'notification-2026-10-09-v1' }]
-  return { usePrivacyNotices: () => ({ notices, error: false, retry: vi.fn() }) }
-
-  it('관리비는 공용관리비를 면적마다, 개별사용료를 세대 평균으로 나눠 보이고 기준 월을 밝힌다', () => {
+  it('관리비는 면적마다 공용관리비를 보이고 출처를 밝힌다', () => {
     const { panel } = renderPanel(detailWith({
-      maintenance: { month: '2026-10', averageUsageFee: { total: 30_300, electricity: 19_900, water: 9_900, heating: null } },
       housingTypes: BASE_DETAIL.housingTypes.map((type, index) => ({ ...type, maintenanceFee: [75_100, 94_200][index]! })),
     }))
 
     const fees = within(panel).getByRole('table', { name: '전용면적별 공용관리비' })
     expect(within(fees).getAllByRole('row').slice(1).map((row) => row.textContent)).toEqual(['36㎡75,100원', '44㎡94,200원'])
-    expect(within(panel).getByText('30,300원')).toBeVisible()
-    expect(within(panel).getByText('전기 19,900원 · 수도 9,900원 · 난방 미포함')).toBeVisible()
-    expect(within(panel).getByText(/^2026년 10월 K-apt 기준/)).toBeVisible()
+    expect(within(panel).getByText('출처 K-apt')).toBeVisible()
   })
 
   it('관리비를 모르는 단지에는 관리비를 두지 않는다', () => {
     const { panel } = renderPanel()
     expect(within(panel).queryByRole('heading', { name: '관리비' })).not.toBeInTheDocument()
   })
+})
+
+vi.mock('../../privacy/usePrivacy', () => {
+  const notices = [{ key: 'NOTIFICATION_NOTICE', version: 'notification-2026-10-09-v1' }]
+  return { usePrivacyNotices: () => ({ notices, error: false, retry: vi.fn() }) }
 })

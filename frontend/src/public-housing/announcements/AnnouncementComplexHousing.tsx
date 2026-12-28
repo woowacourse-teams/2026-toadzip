@@ -9,7 +9,7 @@ import { typeNameBesideArea } from '../detail/housingTypeName.ts'
 import { FloorPlanButton } from '../floor-plans/FloorPlanButton'
 import { useFloorPlans, type HousingTypeFloorPlans } from '../floor-plans/useFloorPlans'
 import { useNearScreen } from '../floor-plans/useNearScreen'
-import { feeMonths, feeRange } from '../maintenance/maintenanceLabel.ts'
+import { feeRange } from '../maintenance/maintenanceLabel.ts'
 import type { AnnouncementHome, AnnouncementSupplyTarget, SharedTargetCount } from '../../housing/publicHousing.ts'
 import type { HousingAnnouncementSupplyComplexGroup, HousingAnnouncementSupplyUnit } from './announcementDetailPresentation.ts'
 import { formatHousingArea as formatArea } from '../../housing/housingArea'
@@ -130,7 +130,7 @@ export function AnnouncementComplexHousing({ groups, rentalTypeLabel, waitlistOn
   const comparable = pastResults != null && isComparable(units, pastResults)
   const comparing = comparable && district === null
   const notes = [(countsWaitlist || waitsForHome) && '예비입주자는 공실이 생기면 순번에 따라 입주해요.', !showsCount && !recruitsHomes && '모집 규모는 공고문에서 확인해 주세요.', mixesTargets && "'공통'은 여러 신청 대상·주택형의 합계예요.", targetNames.length <= 1 && lowestNote].filter(Boolean).join(' ')
-  const maintenanceMonths = feeMonths(cards.flatMap(({ group, rows }) => rows.some(({ row }) => row.maintenanceFee != null) ? group.maintenanceMonth ?? [] : []))
+  const showsMaintenanceFee = cards.some(({ rows }) => rows.some(({ row }) => row.maintenanceFee != null))
   function chooseDistrict(name: string | null) {
     onDistrictChange(name, name === null ? null : countedGroups.flatMap((group) => districtName(group) === name && group.complexId !== null ? [group.complexId] : []))
   }
@@ -204,7 +204,7 @@ export function AnnouncementComplexHousing({ groups, rentalTypeLabel, waitlistOn
         </button>}
         {showsUncertain && complexCards(uncertain)}
         {notes && <p className={tableStyles.note}>{notes}</p>}
-        {maintenanceMonths && <p className={tableStyles.note}>공용관리비는 {maintenanceMonths} K-apt 기준 어림값이에요. 전기·수도 같은 개별사용료는 따로 내요.</p>}
+        {showsMaintenanceFee && <p className={tableStyles.note}>공용관리비 출처 K-apt</p>}
     </section>
   )
 }

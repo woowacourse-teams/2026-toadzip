@@ -233,14 +233,12 @@ describe('HousingAnnouncementDetailPanel', () => {
     expect(within(core()).queryByText('월세')).not.toBeInTheDocument()
   })
 
-  it('관리비를 아는 단지에는 공용관리비를 적고, 표 아래에서 기준 월과 개별사용료가 빠졌다고 밝힌다', () => {
-    const maintenance = { month: '2026-10', averageUsageFee: null }
-    const complex = { ...supplyRow().complex!, maintenance }
+  it('관리비를 아는 단지에는 공용관리비를 적고 출처를 밝힌다', () => {
     const { rerender } = renderDetail({ supplyRows: [
-      supplyRow({ supplyRowId: 'small', complex, maintenanceFee: 75_100 }), supplyRow({ supplyRowId: 'large', complex, maintenanceFee: 116_600 }),
+      supplyRow({ supplyRowId: 'small', maintenanceFee: 75_100 }), supplyRow({ supplyRowId: 'large', maintenanceFee: 116_600 }),
     ] })
     expect(cards()[0]).toHaveTextContent('공용관리비 약 75,100~116,600원')
-    expect(amounts()).toHaveTextContent('공용관리비는 2026년 10월 K-apt 기준 어림값이에요. 전기·수도 같은 개별사용료는 따로 내요.')
+    expect(amounts()).toHaveTextContent('공용관리비 출처 K-apt')
 
     rerender(<HousingAnnouncementDetailPanel onClose={vi.fn()} detail={detail({ supplyRows: [supplyRow()] })} />)
     expect(amounts()).not.toHaveTextContent('공용관리비')
