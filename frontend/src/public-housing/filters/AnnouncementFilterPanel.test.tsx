@@ -42,7 +42,7 @@ describe('AnnouncementFilterPanel', () => {
     render(<AnnouncementFilterPanel filters={{ sort: 'LATEST' }} onApply={vi.fn()} />)
     fireEvent.click(screen.getByRole('button', { name: '공고 필터 열기' }))
     expect(screen.queryByRole('group', { name: '정렬' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('radio', { name: '최근 올라온 순' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('radio', { name: '최신순' })).not.toBeInTheDocument()
   })
 
   it('공고 보기를 누르면 목록이 고른 조건으로 바뀔 때 함께 닫는다', () => {

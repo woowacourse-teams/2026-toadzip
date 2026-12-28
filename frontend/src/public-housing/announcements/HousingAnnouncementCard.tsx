@@ -81,10 +81,10 @@ export function HousingAnnouncementCard({
       {place && <p className={styles.place}>{place}</p>}
       <dl className={styles.dates}>
         {winnerAnnouncement && <div><dt>당첨 발표</dt><dd>{winnerAnnouncement}</dd></div>}
-        <div><dt>접수기간</dt><dd>{applicationPeriod ?? '공고문에서 확인'}</dd></div>
+        <div><dt>접수 기간</dt><dd>{applicationPeriod ?? '공고문에서 확인'}</dd></div>
       </dl>
       <p className={styles.foot}>
-        <span>{recruitmentLabel ?? '모집 수는 공고문에서 확인'}</span>
+        <span>{recruitmentLabel ?? '모집 규모는 공고문에서 확인'}</span>
         <small>조회 {viewCount.toLocaleString('ko-KR')}</small>
       </p>
       {conditionLine && <p className={styles.conditionLine} data-condition-status={conditionLine.status}>

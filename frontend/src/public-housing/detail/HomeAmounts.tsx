@@ -23,7 +23,7 @@ export function HomeAmountTable({ caption, homes }: { readonly caption: string, 
   const shown = showsAll || homes.length <= FIRST_HOMES + 1 ? homes : homes.slice(0, FIRST_HOMES)
   return <table className={`${styles.table} ${styles.homes}`}>
     <caption className={styles.visuallyHidden}>{caption}</caption>
-    <thead><tr><th scope="col">집</th><th scope="col">보증금</th><th scope="col">월세</th></tr></thead>
+    <thead><tr><th scope="col">호실</th><th scope="col">보증금</th><th scope="col">월세</th></tr></thead>
     <tbody>
       {shown.map(({ key, home, amounts }) => {
         const note = homeNote(home)
@@ -41,7 +41,7 @@ export function HomeAmountTable({ caption, homes }: { readonly caption: string, 
       })}
       {shown.length < homes.length && <tr><td colSpan={3} className={styles.moreCell}>
         <button type="button" className={styles.more} onClick={() => setShowsAll(true)}>
-          집 {(homes.length - shown.length).toLocaleString('ko-KR')}채 더 보기<Icon name="down" size={16} />
+          {(homes.length - shown.length).toLocaleString('ko-KR')}호 더 보기<Icon name="down" size={16} />
         </button>
       </td></tr>}
     </tbody>
@@ -57,7 +57,7 @@ export function HomeLeaseDisclosure({ buildingName, homes, chosen = null }: {
 }) {
   const explained = homes.filter(({ leases }) => leases.length > 1 || leases.some((lease) => conversionNote(lease) !== null))
   if (explained.length === 0) return null
-  const label = explained.some(({ leases }) => leases.length > 1) ? '대상별 금액과 보증금 전환' : '보증금 전환'
+  const label = explained.some(({ leases }) => leases.length > 1) ? '대상별 임대 조건·보증금 전환' : '보증금 전환'
   return <AmountDisclosure label={label} accessibleLabel={`${buildingName} ${label}`}>
     {explained.map((home) => <article key={`${home.buildingDong ?? ''}-${home.unitNumber}`} className={styles.housingType}
       aria-label={`${buildingName} ${homeName(home)}`}>
@@ -71,5 +71,5 @@ export function HomeLeaseDisclosure({ buildingName, homes, chosen = null }: {
 }
 
 function areaLabel(area: number | null) {
-  return area === null ? '면적은 공고문에서 확인' : formatAreaWithPyeong(area)
+  return area === null ? '전용면적은 공고문에서 확인' : formatAreaWithPyeong(area)
 }
