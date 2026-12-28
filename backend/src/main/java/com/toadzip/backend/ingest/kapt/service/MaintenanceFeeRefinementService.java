@@ -47,8 +47,7 @@ public class MaintenanceFeeRefinementService {
     private static Optional<MaintenanceFee> latest(KaptComplex complex, Map<YearMonth, KaptFeeAmounts> published) {
         return published.entrySet().stream()
                 .map(entry -> new MaintenanceFee(entry.getKey(), entry.getValue().commonTotal(),
-                        entry.getValue().usage(), complex.getExclusiveAreaTotal(), complex.getHouseholdCount(),
-                        complex.getKaptCode()))
+                        complex.getExclusiveAreaTotal(), complex.getKaptCode()))
                 .filter(MaintenanceFee::isPlausible).findFirst();
     }
 }

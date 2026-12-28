@@ -67,14 +67,14 @@ class KaptClientTest {
                 .andExpect(queryParam("searchDate", "202610"))
                 .andRespond(json("{\"kaptCode\":\"A1\",\"kaptName\":\"가\",\"pay\":14226460,\"bonus\":0}"));
         server.expect(requestTo(Matchers.startsWith(
-                        "https://kapt.example/AptIndvdlzManageCostServiceV3/getHsmpElectricityCostInfoV3?")))
+                        "https://kapt.example/AptCmnuseManageCostServiceV3/getHsmpCleaningCostInfoV3?")))
                 .andRespond(json("""
-                        {"kaptCode":"A1","kaptName":"가","electC":"467255","electP":"-8337305"}"""));
+                        {"kaptCode":"A1","kaptName":"가","cleanC":"467255","etc":"-8337305"}"""));
 
         assertThat(client.fetchFee("A1", OCTOBER, KaptFeeItem.LABOR))
                 .isEqualTo(Map.of("pay", 14_226_460L, "bonus", 0L));
-        assertThat(client.fetchFee("A1", OCTOBER, KaptFeeItem.ELECTRICITY))
-                .isEqualTo(Map.of("electC", 467_255L, "electP", -8_337_305L));
+        assertThat(client.fetchFee("A1", OCTOBER, KaptFeeItem.CLEANING))
+                .isEqualTo(Map.of("cleanC", 467_255L, "etc", -8_337_305L));
     }
 
     @ParameterizedTest
