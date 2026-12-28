@@ -13,7 +13,7 @@ import {
 import type { ReactElement } from 'react'
 import type { AnnouncementHomeLease } from '../../housing/publicHousing'
 import { captureProductEvent } from '../../analytics/productAnalytics'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi, onTestFinished } from 'vitest'
 import {
   HousingAnnouncementDetailPanel,
   type HousingAnnouncementDetailData,
@@ -1003,6 +1003,68 @@ describe('HousingAnnouncementDetailPanel', () => {
       expect(fact('모집하는 집')).toBe('건물 3곳 · 집 4채')
       expect(screen.getByText("집 하나가 아니라 '신청할 곳' 하나를 골라 신청해요.")).toBeVisible()
       expect([fact('보증금'), fact('월세')]).toEqual(['100만원부터', '90,000원부터'])
+    })
+
+    it('신청할 곳마다 지난 모집 결과를 보이고, 견주는 목록에서 누르면 그곳만 남긴다', async () => {
+      const pastUnit = (unitName: string, applicantCount: number) => ({ unitName, districtName: '전북특별자치도', rounds: [{ announcementDate: '2026-06-25', recruitCount: 10, applicantCount,
+        results: [{ unitName, announcementDate: '2026-06-25', recruitCount: 10, applicantCount }] }] })
+      const fetcher = vi.fn(async (input: RequestInfo | URL) => String(input).endsWith('/past-results')
+        ? new Response(JSON.stringify({ data: { program: 'YOUTH', dataDate: '2026-11-10', sourceUrl: 'https://www.data.go.kr/data/15179716/fileData.do', districts: [], units: [pastUnit('전주시 덕진구', 75), pastUnit('김제시', 8)] } }))
+        : new Response(null, { status: 404 }))
+      vi.stubGlobal('fetch', fetcher)
+      onTestFinished(() => { vi.unstubAllGlobals() })
+      renderPurchased()
+
+      const compared = await screen.findByRole('list', { name: /지난 경쟁률/ })
+      expect(screen.getByRole('link', { name: 'LH 매입임대 모집 결과, 새 창' })).toBeVisible()
+      // 견주는 목록과 같은 값을 곳마다 되풀이하지 않는다.
+      expect(screen.queryByRole('button', { name: /^지난 모집/ })).toBeNull()
+
+      fireEvent.click(within(compared).getByRole('button', { name: /김제시/ }))
+
+      expect(screen.getByRole('combobox', { name: '신청할 곳' })).toHaveValue('김제시')
+      expect(screen.getByRole('combobox', { name: '신청할 곳' })).toHaveFocus()
+      expect(buildings()).toHaveLength(1)
+      expect(screen.queryByRole('list', { name: /지난 경쟁률/ })).toBeNull()
+      const past = () => screen.getByRole('button', { name: /^지난 모집/ })
+      expect(past()).toHaveTextContent('지난 모집2026년 6월 · 10명 모집에 8명 신청미달')
+      expect(past()).toHaveAttribute('aria-expanded', 'true')
+
+      fireEvent.change(screen.getByRole('combobox', { name: '신청할 곳' }), { target: { value: '전주시 덕진구' } })
+      expect(past()).toHaveTextContent('7.5 대 1')
+      expect(past()).toHaveAttribute('aria-expanded', 'true')
+
+      fireEvent.click(screen.getByRole('button', { name: '신청할 곳 모두 비교' }))
+      expect(screen.getByRole('list', { name: /지난 경쟁률/ })).toBeVisible()
+      expect(buildings()).toHaveLength(3)
+    })
+
+    it.each([
+      ['결과가 없으면', () => new Response(JSON.stringify({ data: { program: null, dataDate: null, sourceUrl: 'https://www.data.go.kr', units: [], districts: [] } }))],
+      ['요청이 실패하면', () => new Response(null, { status: 500 })],
+      ['응답을 읽을 수 없으면', () => new Response('<html>점검 중</html>')],
+    ])('지난 결과를 받는 동안 견주는 목록만큼 자리를 잡고, %s 치운다', async (_, response) => {
+      let respond!: (response: Response) => void
+      vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL) => String(input).endsWith('/past-results')
+        ? new Promise<Response>((resolve) => { respond = resolve }) : Promise.resolve(new Response(null, { status: 404 }))))
+      onTestFinished(() => { vi.unstubAllGlobals() })
+      renderPurchased()
+      expect(screen.getByText('신청할 곳별 지난 경쟁률')).toBeInTheDocument()
+      expect(screen.queryByRole('list', { name: /지난 경쟁률/ })).toBeNull()
+
+      respond(response())
+
+      await waitFor(() => expect(screen.queryByText('신청할 곳별 지난 경쟁률')).toBeNull())
+      expect(buildings()).toHaveLength(3)
+    })
+
+    it('결과 자료가 없는 기관의 매입임대는 지난 결과를 묻지 않는다', () => {
+      const request = vi.fn(async (_input: RequestInfo | URL) => new Response(null, { status: 404 }))
+      vi.stubGlobal('fetch', request)
+      onTestFinished(() => { vi.unstubAllGlobals() })
+      renderPurchased({ agencyCode: 'GH' })
+      expect(screen.queryByText('신청할 곳별 지난 경쟁률')).toBeNull()
+      expect(request.mock.calls.filter(([url]) => String(url).endsWith('/past-results'))).toEqual([])
     })
 
     it('모집 수를 모르는 곳이 있으면 그곳과 공고 전체의 수를 공고문에서 확인하라고 적는다', () => {

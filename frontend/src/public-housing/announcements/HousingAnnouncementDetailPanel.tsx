@@ -29,6 +29,7 @@ import { AnnouncementCoreSection } from './AnnouncementCoreSection'
 import { AnnouncementComplexHousing } from './AnnouncementComplexHousing'
 import { isComparisonUnavailable, isEligibilityUnread } from './supplyEligibility'
 import { useEligibilityGuide } from './useEligibilityGuide'
+import { usePastResults } from './usePastResults'
 import { AnnouncementReceptionSection } from './AnnouncementReceptionSection'
 import { AnnouncementScheduleSection } from './AnnouncementScheduleSection'
 import { CorrectionBadge } from './CorrectionBadge'
@@ -168,6 +169,7 @@ export function HousingAnnouncementDetailPanel({
       ?? initialPosition?.district ?? null)
   const eligibilityUnread = isEligibilityUnread(groups)
   const { guide, failed: guideFailed } = useEligibilityGuide(detail.announcementId)
+  const pastResults = usePastResults(detail.announcementId, detail.agencyCode === 'LH' && detail.supplyRows.some(({ homes }) => (homes?.length ?? 0) > 0))
   // 안내를 받았으면 회원의 비교와 같은 값으로, 비교할 수 있는 공고인지 안다.
   const notComparable = guide === undefined ? isComparisonUnavailable(groups) : guide === null
   const [attachmentAnnouncementId, setAttachmentAnnouncementId] = useState<string | null>(null)
@@ -258,6 +260,7 @@ export function HousingAnnouncementDetailPanel({
           onShowAll={() => setShowsAll(true)}
           ranked={detail.schedules.some(({ name }) => name?.includes('순위'))}
           guide={guide} guideFailed={guideFailed}
+          pastResults={pastResults}
           onOpenDocument={primaryAttachment && ((page) => page === undefined ? setAttachmentAnnouncementId(detail.announcementId)
             : openEvidence({ evidence: { page, location: null, fileName: null }, label: '' }))}
           onComplexHover={onComplexHover}

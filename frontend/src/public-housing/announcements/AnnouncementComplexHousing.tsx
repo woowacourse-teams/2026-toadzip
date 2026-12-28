@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { AmountCell } from '../detail/AmountCell'
 import { HomeAmountTable, HomeLeaseDisclosure } from '../detail/HomeAmounts'
 import { AmountDisclosure, HousingAreaLabel, TargetAmounts } from '../detail/HousingAmountTable'
@@ -22,6 +22,8 @@ import type { HousingAnnouncementDetailSupplyRow } from './HousingAnnouncementDe
 import { incomeSuffix } from './applicationCondition'
 import { applicantsFor, type EligibilityGuide } from './eligibilityGuide'
 import { CodeNames, EligibilitySection } from './EligibilitySection'
+import { isComparable, PastRecruitmentComparison, PastRecruitmentDisclosure, PastRecruitmentPlaceholder } from './PastRecruitment.tsx'
+import type { PastResults } from './pastResults.ts'
 import { complexRecruitmentCount, recruitmentCount, recruitsOnlyWaitlist, type RecruitmentCount } from './recruitmentCount'
 import { supplyCountLabel } from './supplyCountLabel'
 import { EVERY_TARGET, hasUnknownTarget, hasUnreadTargets, isCodeName, sharedCondition, targetEligibility, targetsNamed } from './supplyEligibility'
@@ -52,6 +54,8 @@ interface AnnouncementComplexHousingProps {
   /** 공고의 신청자격 안내. 정리한 자격이 없으면 null, 받는 중이거나 받지 못했으면 undefined */
   readonly guide?: EligibilityGuide | null
   readonly guideFailed?: boolean
+  /** 신청할 곳마다의 지난 모집 결과. 매입임대에만 있고, 받는 중이면 undefined */
+  readonly pastResults: PastResults | null | undefined
   /** 공고문을 바로 여는 버튼. 자격이 적힌 쪽을 알면 그 쪽을 연다. 열 파일이 없으면 두지 않는다. */
   readonly onOpenDocument?: (page?: number) => void
   readonly onComplexHover?: (complexId: string | null) => void
@@ -60,7 +64,7 @@ interface AnnouncementComplexHousingProps {
 
 /** 단지마다 주택형 금액을(매입임대는 건물마다 집별 금액을) 바로 보이고, 신청 대상을 고르면 모든 단지의 금액을 그 대상 기준으로 바꾼다. */
 export function AnnouncementComplexHousing({ groups, rentalTypeLabel, waitlistOnly = false, supplyConfirmed = true, sourceUrl, linkedComplexCount,
-  target, onTargetChange, district: districtChoice, onDistrictChange, showsAll, onShowAll, ranked = false, guide, guideFailed = false, onOpenDocument, onComplexHover, onOpenComplex }: AnnouncementComplexHousingProps) {
+  target, onTargetChange, district: districtChoice, onDistrictChange, showsAll, onShowAll, ranked = false, guide, guideFailed = false, pastResults, onOpenDocument, onComplexHover, onOpenComplex }: AnnouncementComplexHousingProps) {
   // 단지 대부분의 신청 대상을 읽지 못했으면, 읽은 몇 곳의 대상이 공고 전체의 대상처럼 보이지 않게 고르기를 두지 않는다.
   const targetsUnread = hasUnreadTargets(groups)
   const targetNames = targetsUnread ? [] : distinctTargetNames(groups)
@@ -76,6 +80,9 @@ export function AnnouncementComplexHousing({ groups, rentalTypeLabel, waitlistOn
   // 고른 대상을 모집하는지 공고에서 읽지 못한 단지만, 모집하는 단지가 묻히지 않게 뒤로 보내 접어 둔다.
   const uncertainCount = picked.filter(({ uncertain }) => uncertain).length
   const [uncertainOpenFor, setUncertainOpenFor] = useState<string | null>(null)
+  const pickerRef = useRef<HTMLSelectElement>(null)
+  // 견주다가 고른 곳은 지난 회차를 펼친 채로 보이고, 다른 곳으로 바꿔도 펼친 상태를 잇는다.
+  const [pastOpen, setPastOpen] = useState(false)
   const recruitsHomes = groups.some(isHomeGroup)
   const place = recruitsHomes ? '건물' : '단지'
   // 접어 둔 단지는 지역별 수에도 넣지 않아, 고른 대상과 숫자가 맞게 한다.
@@ -115,11 +122,19 @@ export function AnnouncementComplexHousing({ groups, rentalTypeLabel, waitlistOn
   const mixesTargets = cards.some(({ rows }) => rows.some(({ row, targets }) => row.sharedRecruitment || recruitmentCount(row, targets)?.shared))
   const lowestNote = !lowestOnly ? null
     : targetNames.length > 1 && chosen === null ? '가장 낮은 금액이에요. 대상을 고르면 금액이 바뀌어요.' : '신청 대상별 금액 중 가장 낮은 금액이에요.'
-  const units = districts.flatMap(({ unit }) => unit ? [unit.name] : [])
-  const unitNote = units.length > 1 ? "집 하나가 아니라 '신청할 곳' 하나를 골라 신청해요." : recruitmentUnitNote(units)
+  const units = districts.flatMap(({ unit }) => unit ? [unit] : [])
+  const unitNote = units.length > 1 ? "집 하나가 아니라 '신청할 곳' 하나를 골라 신청해요." : recruitmentUnitNote(units.map(({ name }) => name))
+  const comparable = pastResults != null && isComparable(units, pastResults)
+  const comparing = comparable && district === null
   const notes = [countsWaitlist && '예비는 빈집이 나면 순번대로 입주해요.', !showsCount && !recruitsHomes && '모집 수는 공고문에서 확인해 주세요.', waitsForHome && '예비입주자는 빈집이 나면 순번대로 입주해요.', mixesTargets && "'공통'은 다른 신청 대상이나 주택형과 합쳐서 뽑는 수예요.", targetNames.length <= 1 && lowestNote].filter(Boolean).join(' ')
   function chooseDistrict(name: string | null) {
     onDistrictChange(name, name === null ? null : countedGroups.flatMap((group) => districtName(group) === name && group.complexId !== null ? [group.complexId] : []))
+  }
+  /** 누른 줄이 사라지므로 초점을 고른 곳이 적힌 고르기로 옮긴다. */
+  function chooseCompared(name: string | null) {
+    chooseDistrict(name)
+    if (name !== null) setPastOpen(true)
+    pickerRef.current?.focus()
   }
   const pools = new Map<number, Set<string>>()
   for (const group of groups) for (const { sharedRecruitment } of group.rows) {
@@ -131,9 +146,14 @@ export function AnnouncementComplexHousing({ groups, rentalTypeLabel, waitlistOn
   // 단지가 많으면 몇 곳만 먼저 보여, 아래의 내 조건 비교와 신청 방법까지 멀지 않게 한다.
   const ordered = byDistrict(certain, districts).flatMap((group) => group.cards)
   const previews = districts.length > 0 && district === null && !showsAll && ordered.length > PREVIEW_COUNT
-  const complexCards = (shown: typeof picked, total = shown) => byDistrict(shown, districts).map(({ name, unit, cards: inDistrict }) => (
-    <div key={name ?? 'all'}>
+  const complexCards = (shown: typeof picked, total = shown) => byDistrict(shown, districts).map(({ name, unit, cards: inDistrict }) => {
+    // 견주는 목록이 같은 값을 보이는 동안은 곳마다 되풀이하지 않는다.
+    const past = unit && !comparing ? pastResults?.units.get(unit.name) : undefined
+    return <div key={name ?? 'all'}>
       {name !== null && <h4 className={styles.district}>{name} <small>{unit ? unitSummary(unit) : `${total.filter(({ group }) => districtName(group) === name).length}곳`}</small></h4>}
+      {past && <PastRecruitmentDisclosure key={String(district === null)} unitName={unit!.name} recruitment={past} results={pastResults!}
+        defaultOpen={district !== null && pastOpen} onToggle={district === null ? undefined : setPastOpen} />}
+      {unit && pastResults === undefined && (district !== null || units.length === 1) && <PastRecruitmentPlaceholder unitCount={1} />}
       <ul className={styles.cards} aria-label={name === null ? `모집 ${place}` : `${name} 모집 ${place}`}>
         {inDistrict.map(({ group, rows, uncertain: unread }) => (
           <ComplexCard key={group.key} sourceUrl={sourceUrl} group={group} rows={rows} uncertain={unread} chosen={chosen} waitlistOnly={waitlistOnly}
@@ -142,7 +162,7 @@ export function AnnouncementComplexHousing({ groups, rentalTypeLabel, waitlistOn
         ))}
       </ul>
     </div>
-  ))
+  })
   return (
     <section className={tableStyles.section}>
         <h3>{recruitsHomes ? '모집하는 집' : '단지·주택형'}</h3>
@@ -161,12 +181,15 @@ export function AnnouncementComplexHousing({ groups, rentalTypeLabel, waitlistOn
         </div>
         {districts.length > 1 && <label className={styles.districtPicker}>
           <span>{districts.some(({ unit }) => unit) ? '신청할 곳' : '지역'}</span>
-          <select value={district ?? ''} onChange={(event) => chooseDistrict(event.currentTarget.value || null)}>
+          <select ref={pickerRef} value={district ?? ''} onChange={(event) => chooseDistrict(event.currentTarget.value || null)}>
             <option value="">전체{districts.some(({ unit }) => unit) ? ` ${districts.length}곳` : ` ${countedGroups.length}곳`}</option>
             {districts.filter(({ name, count }) => count > 0 || name === district).map(({ name, count, unit }) => <option key={name} value={name}>{name}{unit ? ` · 집 ${unit.homeCount}채` : ` ${count}곳`}</option>)}
           </select>
           <Icon name="down" size={18} />
         </label>}
+        {pastResults === undefined && units.length > 1 && district === null && <PastRecruitmentPlaceholder unitCount={units.length} />}
+        {comparing && <PastRecruitmentComparison units={units} results={pastResults} onChoose={chooseCompared} />}
+        {comparable && !comparing && <button type="button" className={tableStyles.more} onClick={() => chooseCompared(null)}><Icon name="left" size={16} />신청할 곳 모두 비교</button>}
         {complexCards(previews ? ordered.slice(0, PREVIEW_COUNT) : certain, certain)}
         {previews && <Button size="lg" variant="secondary" className={styles.showAll} onClick={onShowAll}>{place} {ordered.length.toLocaleString('ko-KR')}곳 모두 보기</Button>}
         {nearby.length > 0 && cards.length === 0 && <p className={tableStyles.note}>{district}에는 {chosen} 대상 모집이 확인된 {place}{recruitsHomes ? '이' : '가'} 없어요</p>}
