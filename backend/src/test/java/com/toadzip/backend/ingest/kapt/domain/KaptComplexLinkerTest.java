@@ -71,6 +71,16 @@ class KaptComplexLinkerTest {
     }
 
     @Test
+    void 주소_없이_같은_K_apt_단지를_고른_단지가_여럿이면_어느_쪽인지_몰라_잇지_않는다() {
+        Complex first = complex(1, "가 단지", "경기도 의정부시 용민로 10", 996);
+        Complex second = complex(2, "나 단지", "경기도 의정부시 용민로 20", 995);
+        KaptComplex kapt = kapt("K1", "다 단지", "경기도 의정부시 용민로 30", 996);
+
+        assertThat(link(List.of(first), kapt)).containsEntry(1L, "K1");
+        assertThat(link(List.of(first, second), kapt)).isEmpty();
+    }
+
+    @Test
     void 작은_단지는_세대수가_우연히_같을_수_있어_주소_없이는_잇지_않는다() {
         assertThat(link(List.of(complex(1, "작은 단지", "경기도 의정부시 용민로 10", 60)),
                 kapt("K1", "작은 단지", "경기도 의정부시 용민로 12", 60))).isEmpty();

@@ -24,7 +24,8 @@ import java.util.function.Predicate;
  *     <li>도로명주소가 같은 K-apt 단지가 한 곳이면 잇는다. 세대수 합이 K-apt보다 많으면 다른 단지로 본다. 일부 동만 임대인 단지가 있어 적은
  *     것은 괜찮다.</li>
  *     <li>여러 곳이면 세대수가 같은 곳을 고른다.</li>
- *     <li>주소가 다르면 세대수가 같고 길이나 단지 이름도 같은 곳에 잇는다. 출입구마다 건물번호가 달라 서로 다른 번호를 적은 단지가 있다.</li>
+ *     <li>주소가 다르면 세대수가 같고 길이나 단지 이름도 같은 곳에 잇는다. 출입구마다 건물번호가 달라 서로 다른 번호를 적은 단지가 있다.
+ *     같은 곳을 고른 두꺼비집 단지가 여럿이면 어느 쪽인지 모르므로 잇지 않는다.</li>
  * </ol>
  */
 public final class KaptComplexLinker {
@@ -62,9 +63,16 @@ public final class KaptComplexLinker {
                 linked.add(candidate.kaptCode());
             }, () -> left.add(site));
         }
+        Map<Candidate, List<Site>> chosen = new LinkedHashMap<>();
         for (Site site : left) {
-            withoutAddress(site, linked).ifPresent(candidate -> site.linkTo(candidate, links));
+            withoutAddress(site, linked).ifPresent(candidate -> chosen
+                    .computeIfAbsent(candidate, ignored -> new ArrayList<>()).add(site));
         }
+        chosen.forEach((candidate, choosers) -> {
+            if (choosers.size() == 1) {
+                choosers.getFirst().linkTo(candidate, links);
+            }
+        });
         return links;
     }
 

@@ -79,7 +79,8 @@ class KaptClientTest {
 
     @ParameterizedTest
     @ValueSource(strings = {
-            "{\"kaptCode\":\"A1\",\"kaptName\":\"가\"}", "{\"kaptCode\":\"A1\",\"pay\":\"비공개\"}", "null", "\"\""
+            "{\"kaptCode\":\"A1\",\"kaptName\":\"가\"}", "{\"kaptCode\":\"A1\",\"pay\":\"비공개\"}", "null", "\"\"",
+            "{\"kaptCode\":\"A1\",\"pay\":1234.5}", "{\"kaptCode\":\"A1\",\"pay\":\"99999999999999999999\"}"
     })
     void 금액을_읽을_수_없는_응답은_0원으로_보지_않는다(String item) {
         respond(item);

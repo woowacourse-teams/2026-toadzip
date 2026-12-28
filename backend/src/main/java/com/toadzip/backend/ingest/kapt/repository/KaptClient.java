@@ -15,6 +15,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.stereotype.Component;
@@ -50,7 +51,7 @@ public class KaptClient {
         params.add("pageNo", String.valueOf(page));
         params.add("numOfRows", String.valueOf(LISTING_PAGE_SIZE));
         JsonNode body = api.get("AptListService4/getTotalAptList4", params).at(BODY);
-        return new KaptListingPage(number(body.path("totalCount")).intValueExact(),
+        return new KaptListingPage(exact(body.path("totalCount"), BigDecimal::intValueExact),
                 listingRows(body.path("items")).stream().map(KaptClient::listing).toList());
     }
 
@@ -58,7 +59,7 @@ public class KaptClient {
         MultiValueMap<String, String> params = params();
         params.add("kaptCode", kaptCode);
         JsonNode item = item(api.get("AptBasisInfoServiceV6/getAphusBassInfoV6", params));
-        return new KaptBasicInfo(text(item.path("doroJuso")), number(item.path("hoCnt")).intValueExact(),
+        return new KaptBasicInfo(text(item.path("doroJuso")), exact(item.path("hoCnt"), BigDecimal::intValueExact),
                 number(item.path("privArea")));
     }
 
@@ -71,7 +72,7 @@ public class KaptClient {
         Map<String, Long> amounts = new LinkedHashMap<>();
         for (Map.Entry<String, JsonNode> property : item.properties()) {
             if (!NOT_AMOUNTS.contains(property.getKey())) {
-                amounts.put(property.getKey(), number(property.getValue()).longValueExact());
+                amounts.put(property.getKey(), exact(property.getValue(), BigDecimal::longValueExact));
             }
         }
         if (amounts.isEmpty()) {
@@ -128,6 +129,16 @@ public class KaptClient {
 
     private static String text(JsonNode value) {
         return value.asString("").strip();
+    }
+
+    /** 정수여야 하는 값. 소수이거나 너무 크면 그 단지만 실패로 남기고 다음 단지로 넘어가게 요청 실패로 알린다. */
+    private static <T> T exact(JsonNode value, Function<BigDecimal, T> toWhole) {
+        try {
+            return toWhole.apply(number(value));
+        }
+        catch (ArithmeticException exception) {
+            throw new ExternalDataRequestException("K-apt 응답의 숫자가 정수가 아닙니다: " + text(value));
+        }
     }
 
     /** 숫자를 수로 주는 API와 문자열로 주는 API가 섞여 있다. 비어 있으면 0이다. */
