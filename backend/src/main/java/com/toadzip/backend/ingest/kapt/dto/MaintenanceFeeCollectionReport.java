@@ -19,9 +19,13 @@ public record MaintenanceFeeCollectionReport(
         return complexes.stepRateLimitedFailureCount() + fees.stepRateLimitedFailureCount();
     }
 
-    /** 받을 단지가 하나뿐인 실행에서 그 단지를 못 받은 것을 원천 장애로 세지 않는다. */
+    /**
+     * 받을 단지가 하나뿐인 실행에서 그 단지를 못 받은 것을 원천 장애로 세지 않는다. 이어진 단지가 아직 없으면 첫 목록부터 받지 못한
+     * 것(수집 키 거부 등)이라 한 건만 실패해도 통째 실패다.
+     */
     @Override
     public boolean stepFailedEntirely() {
-        return stepFailureCount() > 1 && complexes.storedRowCount() + fees.storedRowCount() == 0;
+        return stepFailureCount() > 0 && complexes.storedRowCount() + fees.storedRowCount() == 0
+                && (stepFailureCount() > 1 || refinement.linkedComplexCount() == 0);
     }
 }

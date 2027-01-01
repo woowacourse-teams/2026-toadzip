@@ -202,6 +202,20 @@ class MaintenanceFeeCollectionIntegrationTest {
     }
 
     @Test
+    void 첫_목록부터_거부되면_전체_실패이고_받아_둔_단지가_있으면_한_곳의_실패는_일부_실패다() {
+        when(kapt.fetchListings(1)).thenThrow(new ExternalDataRequestException("서버 수집 키를 거부했습니다(HTTP 403)."));
+
+        assertThat(runToFailure()).isEqualTo("ALL_TARGETS_FAILED");
+
+        doReturn(new KaptListingPage(1, List.of(new KaptListing(CODE, "건천휴먼시아", DONG)))).when(kapt).fetchListings(1);
+        doThrow(new ExternalDataRequestException("원천 오류")).when(kapt).fetchFee(CODE, OCTOBER, KaptFeeItem.CLEANING);
+        run();
+        clock.advance(Duration.ofDays(1));
+
+        assertThat(runToFailure()).isEqualTo("PARTIAL");
+    }
+
+    @Test
     void 면적에_견줘_금액이_말이_안_되는_단지는_관리비를_보이지_않는다() throws Exception {
         publish(OCTOBER, 1_000_000);
 
@@ -302,6 +316,12 @@ class MaintenanceFeeCollectionIntegrationTest {
         var accepted = executions.start(DataPipelineType.MAINTENANCE_FEE_COLLECTION);
         task.get().run();
         return query.find(accepted.executionId()).status();
+    }
+
+    private String runToFailure() {
+        var accepted = executions.start(DataPipelineType.MAINTENANCE_FEE_COLLECTION);
+        task.get().run();
+        return query.find(accepted.executionId()).failure().cause();
     }
 
     private void listings(KaptListing... listings) {
