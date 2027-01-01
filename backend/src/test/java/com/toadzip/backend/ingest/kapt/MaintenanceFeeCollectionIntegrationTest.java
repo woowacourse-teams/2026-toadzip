@@ -25,6 +25,8 @@ import com.jayway.jsonpath.JsonPath;
 import com.toadzip.backend.global.config.IntegrationTest;
 import com.toadzip.backend.global.config.TestClock;
 import com.toadzip.backend.ingest.collection.repository.external.ExternalDataRequestException;
+import com.toadzip.backend.ingest.collection.domain.ExternalDataSource;
+import com.toadzip.backend.ingest.failure.service.ExternalDataFailureRecorder;
 import com.toadzip.backend.ingest.kapt.domain.KaptBasicInfo;
 import com.toadzip.backend.ingest.kapt.domain.KaptFeeItem;
 import com.toadzip.backend.ingest.kapt.domain.KaptListing;
@@ -35,9 +37,11 @@ import com.toadzip.backend.ingest.pipeline.domain.DataPipelineType;
 import com.toadzip.backend.ingest.pipeline.service.DataPipelineExecutionQueryService;
 import com.toadzip.backend.ingest.pipeline.service.DataPipelineExecutionService;
 import java.math.BigDecimal;
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.YearMonth;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -47,6 +51,9 @@ import org.hamcrest.Matchers;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.MediaType;
@@ -68,6 +75,7 @@ class MaintenanceFeeCollectionIntegrationTest {
     @Autowired private DataPipelineExecutionService executions;
     @Autowired private DataPipelineExecutionQueryService query;
     @Autowired private KaptClient kapt;
+    @Autowired private ExternalDataFailureRecorder failures;
     @Autowired private JdbcClient jdbc;
     @Autowired private MockMvc mockMvc;
     @Autowired private TestClock clock;
@@ -183,6 +191,128 @@ class MaintenanceFeeCollectionIntegrationTest {
         run();
         assertThat(shownFee()).isEqualTo(89_100);
         assertThat(pendingFailures()).isEmpty();
+    }
+
+    /** 포털은 짧은 시간에 이어 부르면 한동안 모든 단지에 일시 오류를 보낸다. 단지마다 하루씩 쉬면 회복된 뒤에도 받지 못한다. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void 포털의_일시_오류나_호출_제한으로_받지_못한_단지는_쉬지_않고_다음_실행에서_이어_받는다(boolean rateLimited) throws Exception {
+        ExternalDataRequestException unavailable = ExternalDataRequestException.retryable("resultCode=04, HTTP_ERROR");
+        if (rateLimited) {
+            unavailable = ExternalDataRequestException.rateLimited("resultCode=22");
+        }
+        doThrow(unavailable).when(kapt).fetchBasicInfo(CODE);
+        run();
+        assertThat(pendingFailures()).containsExactly("kaptCode=A78090101");
+
+        doReturn(new KaptBasicInfo(ADDRESS, 443, new BigDecimal("18209.93"))).when(kapt).fetchBasicInfo(CODE);
+        doThrow(unavailable).when(kapt).fetchFee(CODE, OCTOBER, KaptFeeItem.CLEANING);
+        run();
+        assertThat(shownFee()).isNull();
+        assertThat(pendingFailures()).containsExactly("kaptCode=A78090101, searchDate=2026-10, 항목=CLEANING");
+
+        publish(OCTOBER, 40_863_900);
+        run();
+        assertThat(shownFee()).isEqualTo(89_100);
+        assertThat(pendingFailures()).isEmpty();
+    }
+
+    /** 이어서 다섯 번 실패하면 실행을 멈추므로, 늘 실패하는 단지가 앞에 모이면 뒤의 단지에 닿지 못한다. */
+    @Test
+    void 기본정보를_늘_받지_못하는_단지가_앞에_다섯_곳_있어도_뒤의_단지를_돌아가며_받는다() throws Exception {
+        List<String> broken = brokenComplexes();
+        ExternalDataRequestException failure = new ExternalDataRequestException("원천 오류");
+        broken.forEach(code -> doThrow(failure).when(kapt).fetchBasicInfo(code));
+        doThrow(failure).when(kapt).fetchBasicInfo(CODE);
+        run();
+        verify(kapt, never()).fetchBasicInfo(CODE);
+        clock.advance(Duration.ofDays(1));
+        run();
+        verify(kapt).fetchBasicInfo(CODE);
+
+        doReturn(new KaptBasicInfo(ADDRESS, 443, new BigDecimal("18209.93"))).when(kapt).fetchBasicInfo(CODE);
+        for (int day = 1; day <= 2; day++) {
+            clock.advance(Duration.ofDays(1));
+            run();
+        }
+
+        assertThat(shownFee()).isEqualTo(89_100);
+    }
+
+    @Test
+    void 관리비를_늘_받지_못하는_단지가_앞에_다섯_곳_있어도_뒤의_단지를_받는다() throws Exception {
+        for (String code : brokenComplexes()) {
+            String address = "경상북도 경주시 건천읍 다른길 " + code.substring(8);
+            complex("건천 " + code, address, 200);
+            doReturn(new KaptBasicInfo(address, 200, new BigDecimal("9104.97"))).when(kapt).fetchBasicInfo(code);
+            doThrow(new ExternalDataRequestException("원천 오류")).when(kapt).fetchFee(eq(code), eq(OCTOBER), any());
+        }
+        run();
+        assertThat(shownFee()).isNull();
+
+        clock.advance(Duration.ofDays(1));
+        run();
+
+        assertThat(shownFee()).isEqualTo(89_100);
+    }
+
+    @Test
+    void 저장된_관리비가_없으면_엑셀로_채우고_엑셀에_없는_달만_API로_받는다() throws Exception {
+        long filled = excelComplex(1, 443);
+        long partlyFilled = excelComplex(2, 300);
+        listings(new KaptListing("A90000001", "엑셀 하나", DONG), new KaptListing("A90000002", "엑셀 둘", DONG));
+        doThrow(new ExternalDataRequestException("원천 오류")).when(kapt).fetchFee(eq("A90000002"), any(), any());
+        failedBefore(ExternalDataSource.KAPT_COMPLEX, "kaptCode=A90000001");
+        failedBefore(ExternalDataSource.KAPT_MAINTENANCE_FEE, "kaptCode=A90000001, searchDate=2026-10, 항목=LABOR");
+
+        run();
+
+        assertThat(pendingFailures()).containsExactly("kaptCode=A90000002, searchDate=2026-10, 항목=LABOR");
+        assertThat(shownFee(filled)).isEqualTo(89_100);
+        assertThat(shownFee(partlyFilled)).isEqualTo(85_100);
+        verify(kapt, never()).fetchBasicInfo(anyString());
+        verify(kapt, never()).fetchFee(eq("A90000001"), any(), any());
+        verify(kapt, never()).fetchFee(anyString(), eq(OCTOBER.minusMonths(1)), any());
+
+        clock.advance(Duration.ofDays(1));
+        publish(OCTOBER, 50_000_000);
+        run();
+        assertThat(shownFee(partlyFilled)).isEqualTo(109_100);
+        assertThat(shownFee(filled)).isEqualTo(89_100);
+    }
+
+    @Test
+    void API로_받은_값은_엑셀로_덮지_않고_나중에_보인_단지는_엑셀로_채운다() throws Exception {
+        long received = excelComplex(1, 443);
+        receivedFromApi("A90000001", "경상북도 경주시 엑셀로 1", 443, new BigDecimal("36419.86"), 50_000_000);
+        long added = excelComplex(2, 300);
+        long unpublished = excelComplex(3, 443);
+        receivedFromApi("A90000003", "경상북도 경주시 엑셀로 3", 443, new BigDecimal("18209.93"), 0);
+        listings(new KaptListing("A90000001", "엑셀 하나", DONG), new KaptListing("A90000002", "엑셀 둘", DONG),
+                new KaptListing("A90000003", "엑셀 셋", DONG));
+        doThrow(new ExternalDataRequestException("원천 오류")).when(kapt).fetchFee(eq("A90000002"), any(), any());
+
+        run();
+
+        assertThat(shownFee(received)).isEqualTo(54_500);
+        assertThat(shownFee(added)).isEqualTo(85_100);
+        assertThat(shownFee(unpublished)).isEqualTo(89_100);
+        verify(kapt, never()).fetchFee(eq("A90000003"), any(), any());
+    }
+
+    @Test
+    void 값을_받기_전의_실패만_해결로_바꾼다() {
+        excelComplex(1, 443);
+        listings(new KaptListing("A90000001", "엑셀 하나", DONG));
+        receivedFromApi("A90000001", "경상북도 경주시 엑셀로 1", 443, new BigDecimal("36419.86"), 50_000_000);
+        clock.fixAt(NOW.minus(Duration.ofDays(8)));
+        failedBefore(ExternalDataSource.KAPT_MAINTENANCE_FEE, "kaptCode=A90000001, searchDate=2026-10, 항목=LABOR");
+        clock.fixAt(NOW);
+        failedBefore(ExternalDataSource.KAPT_COMPLEX, "kaptCode=A90000001");
+
+        run();
+
+        assertThat(pendingFailures()).containsExactly("kaptCode=A90000001");
     }
 
     @Test
@@ -326,6 +456,39 @@ class MaintenanceFeeCollectionIntegrationTest {
 
     private void listings(KaptListing... listings) {
         when(kapt.fetchListings(1)).thenReturn(new KaptListingPage(listings.length, List.of(listings)));
+    }
+
+    private void receivedFromApi(String kaptCode, String address, int households, BigDecimal area, long octoberFee) {
+        Timestamp lastWeek = Timestamp.from(NOW.minus(Duration.ofDays(7)));
+        jdbc.sql("""
+                INSERT INTO kapt_complexes (kapt_code, name, legal_dong_code, listed_at, road_address, household_count,
+                    exclusive_area_total, info_collected_at)
+                VALUES (:code, 'API 단지', :dong, :at, :address, :households, :area, :at)""")
+                .param("code", kaptCode).param("dong", DONG).param("at", lastWeek).param("address", address)
+                .param("households", households).param("area", area).update();
+        jdbc.sql("""
+                INSERT INTO kapt_maintenance_fees (kapt_code, fee_month, items, published, collected_at)
+                VALUES (:code, '2026-10-01', :items, :published, :at)""")
+                .param("code", kaptCode).param("items", "{\"LABOR\":{\"pay\":" + octoberFee + "}}")
+                .param("published", octoberFee > 0).param("at", lastWeek).update();
+    }
+
+    private void failedBefore(ExternalDataSource source, String request) {
+        failures.record(source, request, new ExternalDataRequestException("원천 오류"), LoggerFactory.getLogger(getClass()),
+                "앞선 실행의 실패");
+    }
+
+    private long excelComplex(int number, int households) {
+        return complex("엑셀 단지 " + number, "경상북도 경주시 엑셀로 " + number, households);
+    }
+
+    /** 단지 코드 순서로 CODE보다 앞에 오는 K-apt 단지 다섯 곳을 목록에 더한다. */
+    private List<String> brokenComplexes() {
+        List<String> codes = List.of("A00000011", "A00000012", "A00000013", "A00000014", "A00000015");
+        List<KaptListing> listings = new ArrayList<>(List.of(new KaptListing(CODE, "건천휴먼시아", DONG)));
+        codes.forEach(code -> listings.add(new KaptListing(code, "건천 " + code, DONG)));
+        listings(listings.toArray(KaptListing[]::new));
+        return codes;
     }
 
     /** 인건비가 공용관리비 전체인 단지. */

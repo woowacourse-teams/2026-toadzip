@@ -64,6 +64,7 @@ ingest:
     request-interval: 0s
   kapt:
     request-interval: 0s
+    initial-data: classpath:kapt/initial-test.tsv
 
 announcement:
   pdf-auto-extraction:

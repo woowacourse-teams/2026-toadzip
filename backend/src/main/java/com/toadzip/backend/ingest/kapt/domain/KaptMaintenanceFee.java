@@ -16,7 +16,7 @@ import java.time.YearMonth;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
-/** K-apt가 공개한 단지 한 곳의 한 달 관리비 원천. 항목을 모두 받았을 때만 저장한다. */
+/** K-apt가 공개한 단지 한 곳의 한 달 관리비 원천. API로는 항목을 모두 받았을 때만 저장한다. */
 @Getter
 @Entity
 @Table(name = "kapt_maintenance_fees", uniqueConstraints = @UniqueConstraint(
@@ -38,7 +38,7 @@ public class KaptMaintenanceFee {
     @Column(nullable = false)
     private LocalDate feeMonth;
 
-    /** 항목({@link KaptFeeItem})마다 받은 세부 금액의 JSON. */
+    /** 항목({@link KaptFeeItem})마다 받은 세부 금액의 JSON. 엑셀로 채운 달은 합계 하나뿐이라 항목별 금액으로 쓸 수 없다. */
     @Column(nullable = false, columnDefinition = "text")
     private String items;
 

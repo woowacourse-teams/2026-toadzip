@@ -37,7 +37,7 @@ class KaptClientTest {
     private final MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
     private final KaptClient client = new KaptClient(builder.build(), JsonMapper.builder().build(),
             new ExternalDataIngestProperties("test-key", new ExternalDataIngestProperties.BaseUrl("", "", "")),
-            new KaptProperties("https://kapt.example", 600, 35, Duration.ZERO));
+            new KaptProperties("https://kapt.example", 600, 35, Duration.ZERO, null));
 
     @Test
     void 기본정보에서_주소와_세대수와_전용면적_합계를_읽는다() {

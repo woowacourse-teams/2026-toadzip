@@ -25,7 +25,7 @@ public class KaptComplex {
     private static final Duration INCOMPLETE_INFO_AGE = Duration.ofDays(30);
     /** K-apt가 세대수나 면적을 고칠 수 있어, 모두 받은 단지도 이만큼 지나면 다시 묻는다. */
     private static final Duration INFO_AGE = Duration.ofDays(90);
-    /** 받지 못한 단지는 하루를 쉬어, 늘 실패하는 단지가 하루 호출 한도를 쓰지 않게 한다. */
+    /** 값을 읽지 못한 단지는 하루를 쉬어, 늘 실패하는 단지가 하루 호출 한도를 쓰지 않게 한다. 연결 장애·호출 제한은 세지 않는다. */
     private static final Duration REST_AFTER_FAILURE = Duration.ofDays(1);
 
     @Id
@@ -56,7 +56,7 @@ public class KaptComplex {
     /** 기본정보를 받은 시각. 받기 전에는 비어 있다. */
     private Instant infoCollectedAt;
 
-    /** 마지막 요청이 실패한 시각. 그 뒤 성공했으면 비어 있다. */
+    /** 연결 장애·호출 제한이 아닌 이유로 마지막 요청이 실패한 시각. 그 뒤 성공했으면 비어 있다. */
     private Instant failedAt;
 
     public static KaptComplex listed(KaptListing listing, Instant now) {
