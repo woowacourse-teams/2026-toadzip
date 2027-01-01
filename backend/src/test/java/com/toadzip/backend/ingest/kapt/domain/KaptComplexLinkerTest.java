@@ -71,6 +71,15 @@ class KaptComplexLinkerTest {
     }
 
     @Test
+    void 길과_세대수가_같아도_읍_면이_다르면_다른_단지로_본다() {
+        assertThat(link(List.of(complex(1, "홍천북방 고령자복지", "강원특별자치도 홍천군 북방면 홍천로 211", 128)),
+                kapt("K1", "태림아파트", "강원특별자치도 홍천군 홍천읍 홍천로 462", 128))).isEmpty();
+        // 면이 읍으로 바뀐 곳은 같은 곳이다.
+        assertThat(link(List.of(complex(1, "대구국가산단", "대구광역시 달성군 구지면 과학마을로 70", 500)),
+                kapt("K1", "과학마을", "대구광역시 달성군 구지읍 과학마을로 72", 500))).containsEntry(1L, "K1");
+    }
+
+    @Test
     void 주소_없이_같은_K_apt_단지를_고른_단지가_여럿이면_어느_쪽인지_몰라_잇지_않는다() {
         Complex first = complex(1, "가 단지", "경기도 의정부시 용민로 10", 996);
         Complex second = complex(2, "나 단지", "경기도 의정부시 용민로 20", 995);

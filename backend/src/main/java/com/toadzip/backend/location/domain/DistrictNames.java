@@ -36,6 +36,18 @@ public final class DistrictNames {
         return !cities.isEmpty() && !others.isEmpty() && Collections.disjoint(cities, others);
     }
 
+    /** 두 주소에 적힌 읍·면이 서로 다른지. 한쪽이라도 읍·면이 없으면 다르다고 하지 않는다. 면이 읍으로 바뀐 곳(구지면·구지읍)은 같은 곳이다. */
+    public static boolean differInTown(String one, String other) {
+        Set<String> towns = towns(one);
+        Set<String> others = towns(other);
+        return !towns.isEmpty() && !others.isEmpty() && Collections.disjoint(towns, others);
+    }
+
+    private static Set<String> towns(String address) {
+        return in(address).stream().filter(name -> name.matches("[가-힣]+[읍면]"))
+                .map(name -> name.substring(0, name.length() - 1)).collect(Collectors.toUnmodifiableSet());
+    }
+
     private static Set<String> cities(String address) {
         return in(address).stream().filter(name -> name.matches("[가-힣]+[시군]"))
                 .map(name -> name.substring(0, name.length() - 1)).collect(Collectors.toUnmodifiableSet());
