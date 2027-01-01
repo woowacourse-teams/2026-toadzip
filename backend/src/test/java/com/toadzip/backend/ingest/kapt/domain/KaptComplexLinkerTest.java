@@ -74,6 +74,9 @@ class KaptComplexLinkerTest {
     void 길과_세대수가_같아도_읍_면이_다르면_다른_단지로_본다() {
         assertThat(link(List.of(complex(1, "홍천북방 고령자복지", "강원특별자치도 홍천군 북방면 홍천로 211", 128)),
                 kapt("K1", "태림아파트", "강원특별자치도 홍천군 홍천읍 홍천로 462", 128))).isEmpty();
+        // 한쪽이 읍·면을 빼고 적었으면 다르다고 하지 않는다.
+        assertThat(link(List.of(complex(1, "홍천북방 고령자복지", "강원특별자치도 홍천군 홍천로 211", 128)),
+                kapt("K1", "북방 단지", "강원특별자치도 홍천군 북방면 홍천로 213", 128))).containsEntry(1L, "K1");
         // 면이 읍으로 바뀐 곳은 같은 곳이다.
         assertThat(link(List.of(complex(1, "대구국가산단", "대구광역시 달성군 구지면 과학마을로 70", 500)),
                 kapt("K1", "과학마을", "대구광역시 달성군 구지읍 과학마을로 72", 500))).containsEntry(1L, "K1");
