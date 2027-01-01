@@ -79,6 +79,7 @@ public class RecruitedHomeService {
         }
         HomeList list = request.list();
         requireConsistent(request);
+        boolean wasPublished = announcement.isPublished();
         List<HomeResponse> before = remove(announcementId);
         List<HousingComplex> places = buildings.resolve(announcement, request.buildings());
         requireDistinctHomes(list, places);
@@ -91,7 +92,7 @@ public class RecruitedHomeService {
             publishing.publish(announcement);
         }
         announcements.flush();
-        record(announcementId, "REPLACE_HOMES", actor, before);
+        record(announcement, "REPLACE_HOMES", actor, wasPublished, before);
         return summary(announcement, homes.findAllByAnnouncementId(announcementId));
     }
 
@@ -105,7 +106,7 @@ public class RecruitedHomeService {
         }
         announcement.recordAdminChange(clock.instant());
         announcements.flush();
-        record(announcementId, "CLEAR_HOMES", actor, before);
+        record(announcement, "CLEAR_HOMES", actor, announcement.isPublished(), before);
         return summary(announcement, List.of());
     }
 
@@ -215,10 +216,13 @@ public class RecruitedHomeService {
         return removed;
     }
 
-    private void record(long announcementId, String action, String actor, List<HomeResponse> before) {
-        changes.save(new AdminDataChange("ANNOUNCEMENT", announcementId, action, actor,
-                json.writeValueAsString(Map.of("homes", before)),
-                json.writeValueAsString(Map.of("homes", responses(announcementId)))));
+    /** 저장하면서 공개도 하므로 공개 여부를 함께 남긴다. */
+    private void record(Announcement announcement, String action, String actor, boolean wasPublished,
+            List<HomeResponse> before) {
+        changes.save(new AdminDataChange("ANNOUNCEMENT", announcement.getId(), action, actor,
+                json.writeValueAsString(Map.of("published", wasPublished, "homes", before)),
+                json.writeValueAsString(Map.of("published", announcement.isPublished(), "homes",
+                        responses(announcement.getId())))));
     }
 
     private static RecruitedHomesSummary summary(Announcement announcement, List<RecruitedHome> saved) {

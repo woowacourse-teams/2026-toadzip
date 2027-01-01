@@ -7,7 +7,7 @@ import chipStyles from '../detail/ChoiceChips.module.css'
 import tableStyles from '../detail/HousingAmountTable.module.css'
 import { typeNameBesideArea } from '../detail/housingTypeName.ts'
 import { FloorPlanButton } from '../floor-plans/FloorPlanButton'
-import { useFloorPlans, type HousingTypeFloorPlans } from '../floor-plans/useFloorPlans'
+import { drawsHousingType, useFloorPlans, type HousingTypeFloorPlans } from '../floor-plans/useFloorPlans'
 import { useNearScreen } from '../floor-plans/useNearScreen'
 import { feeRange } from '../maintenance/maintenanceLabel.ts'
 import type { AnnouncementHome, AnnouncementSupplyTarget, SharedTargetCount } from '../../housing/publicHousing.ts'
@@ -295,14 +295,14 @@ function ComplexCard({ sourceUrl, group, rows, uncertain, count, chosen, targetS
   const countLabel = count?.shared ? (waitlistRows === rows.length ? '공통 예비' : '공통 모집') : waitlistRows === 0 ? '공급 세대' : waitlistRows === rows.length ? '예비입주자' : '예비 포함'
   const showsTable = homes.length === 0 && rows.length > 0
   const { ref, near } = useNearScreen<HTMLLIElement>()
-  const recruitedTypeIds = group.rows.flatMap(({ housingType }) => housingType?.housingTypeId ?? [])
+  const recruitedTypes = group.rows.flatMap((row) => row.housingType ? [{ housingTypeId: row.housingType.housingTypeId, noticeName: noticeTypeName(row) }] : [])
   const floorPlans = useFloorPlans({
     // 단지가 많은 공고에서 한꺼번에 부르지 않게 화면에 가까워진 단지만 받는다.
     complexId: near && showsTable ? group.complexId : null,
     complexName: group.name,
-    housingTypes: rows.flatMap(({ row }) => row.housingType ? [{ housingTypeId: row.housingType.housingTypeId, exclusiveArea: exclusiveArea(row) }] : []),
+    housingTypes: rows.flatMap(({ row }) => row.housingType ? [{ housingTypeId: row.housingType.housingTypeId, exclusiveArea: exclusiveArea(row), noticeName: noticeTypeName(row) }] : []),
     // 지난 공고에만 실린 평면도는 이번에 모집하지 않는 집일 수 있다.
-    belongs: ({ source, housingTypeIds }) => source.url === sourceUrl || housingTypeIds.some((id) => recruitedTypeIds.includes(id)),
+    belongs: (plan) => plan.source.url === sourceUrl || recruitedTypes.some((type) => drawsHousingType(plan, type)),
     target: chosen,
   })
   const floorPlanButton = floorPlans.open && <FloorPlanButton placement="row" name={group.name} onOpen={floorPlans.open} />
@@ -368,7 +368,7 @@ function ComplexCard({ sourceUrl, group, rows, uncertain, count, chosen, targetS
     {showsTable && commonFee && <p className={styles.commonFee}>공용관리비 <span>약 {commonFee}</span></p>}
     {canExplain && <AmountDisclosure label={moreLabel} accessibleLabel={`${group.name} ${moreLabel}`} beside={floorPlanButton}>
       {group.rows.map((row) => <HousingTypeDetail key={row.supplyRowId} complexName={group.name} row={row} chosen={chosen} waitlistOnly={waitlistOnly} showsRent={showsRent}
-        floorPlans={floorPlans.ofType(row.housingType?.housingTypeId)} />)}
+        floorPlans={floorPlans.ofType(row.housingType?.housingTypeId, noticeTypeName(row))} />)}
     </AmountDisclosure>}
     {!canExplain && floorPlanButton}
   </li>{floorPlans.viewer}</>
@@ -546,6 +546,12 @@ function exclusiveArea(row: HousingAnnouncementDetailSupplyRow) {
 function housingTypeLabel(row: HousingAnnouncementDetailSupplyRow) {
   // 공고 표시명 → 단지 주택형명 → 원천 순서는 서버가 정한다.
   return row.displayHousingTypeName ?? row.housingType?.name ?? row.sourceHousingTypeName ?? MISSING_DATA_LABEL
+}
+
+/** 공고가 단지와 다르게 적은 주택형 이름. 같으면 서버가 이은 평면도를 그대로 따른다. */
+function noticeTypeName(row: HousingAnnouncementDetailSupplyRow) {
+  const name = housingTypeLabel(row)
+  return name === row.housingType?.name ? undefined : name
 }
 
 function variesByTarget(targets: readonly AnnouncementSupplyTarget[]) {

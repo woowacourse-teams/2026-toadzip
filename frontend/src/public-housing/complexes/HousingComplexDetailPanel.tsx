@@ -446,8 +446,9 @@ function parkingLabel(parking: number | null, households: number | null) {
   return ratio !== null && ratio <= 5 ? `${total} (세대당 ${ratio.toFixed(1)}대)` : total
 }
 
-/** '1111-11-11'처럼 빈칸을 채우려고 넣은 날짜는 모르는 값이다. 첫 공공 아파트는 1960년대에 지었다. */
+/** '1111-11-11'이나 '9999-12-31'처럼 빈칸을 채우려고 넣은 날짜는 모르는 값이다. 첫 공공 아파트는 1960년대에 지었고, 짓는 중인 집도 10년 안에는 준공한다. */
 function formatYearMonth(value: string | null) {
   const match = /^(\d{4})-(\d{2})/.exec(value ?? '')
-  return match && Number(match[1]) >= 1960 && `${match[1]}년 ${Number(match[2])}월`
+  const year = Number(match?.[1])
+  return match && year >= 1960 && year <= new Date().getFullYear() + 10 && `${match[1]}년 ${Number(match[2])}월`
 }

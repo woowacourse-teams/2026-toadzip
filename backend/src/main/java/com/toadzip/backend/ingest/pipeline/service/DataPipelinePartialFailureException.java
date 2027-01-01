@@ -17,10 +17,17 @@ class DataPipelinePartialFailureException extends RuntimeException {
     }
 
     DataPipelinePartialFailureException(DataPipelineStep step, String serverResponse, boolean failedEntirely) {
-        super(step.displayName() + " 단계가 일부 실패했습니다.");
+        super(message(step, failedEntirely));
         this.step = step;
         this.serverResponse = serverResponse;
         this.failedEntirely = failedEntirely;
+    }
+
+    private static String message(DataPipelineStep step, boolean failedEntirely) {
+        if (failedEntirely) {
+            return step.displayName() + " 단계의 대상이 모두 실패했습니다.";
+        }
+        return step.displayName() + " 단계가 일부 실패했습니다.";
     }
 
     /** 실패 원인. 대상이 모두 실패한 단계가 있으면 일부 실패와 구별한다. */

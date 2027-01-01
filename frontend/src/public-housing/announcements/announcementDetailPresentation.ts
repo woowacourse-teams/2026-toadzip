@@ -61,7 +61,9 @@ export function toHousingAnnouncementDetailData(
     applicationSchedules: detail.applicationSchedules ?? [],
     supplyComplexCount: detail.supplyComplexCount,
     supplyHouseholdCount: detail.supplyHouseholdCount,
-    waitlistOnly: (isWaitlistOnly(detail.recruitmentType) && !recruitsBeyondWaitlist(detail.supplyRows)) || recruitsOnlyWaitlist(detail.supplyRows) || countsOnlyWaitlist(detail.supplyRows),
+    waitlistOnly: (isWaitlistOnly(detail.recruitmentType) && !recruitsBeyondWaitlist(detail.supplyRows)) || recruitsOnlyWaitlist(detail.supplyRows)
+      // 모집 수가 적힌 신규 모집 공고는 목록 카드(서버)가 공급 세대로 세므로 상세도 그렇게 센다.
+      || (detail.supplyRows.every((row) => row.totalSupplyHouseholdCount === null) && countsOnlyWaitlist(detail.supplyRows)),
     supplyRows: detail.supplyRows.map(toSupplyRow),
     supplyConfirmed: detail.supplyConfirmed,
     targets: detail.targets,

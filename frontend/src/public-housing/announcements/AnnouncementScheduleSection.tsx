@@ -19,7 +19,7 @@ interface ScheduleRow {
   readonly sourceUrl?: string | null
   readonly sourcePage?: number | null
   readonly application?: boolean
-  /** 캘린더에 넣지 않는 줄. 이미 지난 공고일과, 순위별 접수가 모두 말해 주는 합친 기간이다. */
+  /** 캘린더에 넣지 않는 줄. 이미 지난 게시일과, 순위별 접수가 모두 말해 주는 합친 기간이다. */
   readonly reference?: boolean
 }
 
@@ -116,18 +116,18 @@ function scheduleGroups(detail: HousingAnnouncementDetailData, complexes: readon
   const announcementGroups = groupAnnouncementSchedules(schedules, complexes)
   const anyComplexKnown = complexes.length > 0 || [...applicationGroups, ...announcementGroups]
     .some(({ targets }) => targets.some((target) => target.scope === 'complex'))
-  const title = (targets: readonly ScheduleTarget[]) => anyComplexKnown ? groupTitle(targets, complexCount) : null
+  const title = (targets: readonly ScheduleTarget[], groups: readonly Scheduled[]) => anyComplexKnown ? groupTitle(targets, complexCount, groups) : null
   const groups: RowGroup[] = [
     ...applicationGroups.map((group) => ({
-      key: `application:${group.key}`, title: title(group.targets), rows: group.schedules.map(applicationRow),
+      key: `application:${group.key}`, title: title(group.targets, applicationGroups), rows: group.schedules.map(applicationRow),
     })),
     ...announcementGroups.map((group) => ({
-      key: `schedule:${group.key}`, title: title(group.targets), rows: scheduleRows(group.schedules),
+      key: `schedule:${group.key}`, title: title(group.targets, announcementGroups), rows: scheduleRows(group.schedules),
     })),
   ]
   const common = groups.filter((group) => group.title === null).flatMap((group) => group.rows)
   const published: ScheduleRow[] = detail.publishedAt
-    ? [{ key: 'published', term: '공고일', startAt: detail.publishedAt, endAt: null, reference: true }] : []
+    ? [{ key: 'published', term: '게시일', startAt: detail.publishedAt, endAt: null, reference: true }] : []
   const first = [...published, ...common]
   return [
     ...(first.length > 0 ? [{ key: 'common', title: null, rows: first }] : []),
@@ -148,10 +148,18 @@ function missingSchedules(detail: HousingAnnouncementDetailData, schedules: read
   return missing
 }
 
-/** 모든 단지의 일정이면 제목이 없다. 대상을 모르는 일정은 공통으로 짐작하지 않고 모른다고 밝힌다. */
-function groupTitle(targets: readonly ScheduleTarget[], complexCount: number) {
+interface Scheduled {
+  readonly targets: readonly ScheduleTarget[]
+}
+
+/**
+ * 모든 단지의 일정이면 제목이 없다. 대상을 모르는 일정은 공통으로 짐작하지 않고 모른다고 밝힌다.
+ * 우리 단지와 이어지지 않은 단지도 일정에는 이름이 나오므로, 공급 단지 수를 채워도 다른 일정에만 나온 단지가 있으면 공통이 아니다.
+ */
+function groupTitle(targets: readonly ScheduleTarget[], complexCount: number, groups: readonly Scheduled[]) {
   if (targets.some((target) => target.scope === 'common')) return null
-  if (complexCount > 0 && targets.every((target) => target.scope === 'complex') && targets.length >= complexCount) return null
+  const scheduled = new Set(groups.flatMap((group) => group.targets.flatMap(({ scope, key }) => scope === 'complex' ? [key] : [])))
+  if (complexCount > 0 && targets.every((target) => target.scope === 'complex') && targets.length >= Math.max(complexCount, scheduled.size)) return null
   if (targets.some((target) => target.scope === 'unknown')) return '대상 단지는 공고문에서 확인'
   return targets.map((target) => target.name).join(' · ')
 }

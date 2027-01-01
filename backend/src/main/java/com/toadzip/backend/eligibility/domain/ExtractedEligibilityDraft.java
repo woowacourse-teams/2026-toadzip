@@ -48,6 +48,7 @@ import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 /**
@@ -62,6 +63,7 @@ import java.util.stream.Stream;
  * 가산을 받을 수 있는 사람을 기본 기준을 넘어도 충족으로 보고, 알아볼 입력이 없는 가산(장애인 등)은 기본 기준으로 판정한다.
  * 계산하지 못한 가산만 목록에 알린다.
  * 공급표가 대상을 나누지 않은 공급행(대상이 없거나 "전체"뿐)에는 모든 경로를 잇는다. 워커가 경로에 맞출 대상 이름이 없기 때문이다.
+ * 면적마다 다른 요건({@link AreaBand})이 있으면 경로를 면적으로 나누고, 공급행에는 그 면적의 요건만 건다.
  * 이어지는 경로가 없는 공급대상(표기 '일반' 등)은 공통 요건만 담은 경로를 받아, 그 대상의 사용자도 무주택 등 공통 요건으로 판정된다.
  */
 public final class ExtractedEligibilityDraft {
@@ -69,6 +71,7 @@ public final class ExtractedEligibilityDraft {
     static final String MEMBERSHIP_CHECK = "신청 대상 '";
     /** 어느 공급대상과도 잇지 못한 경로의 항목. 공고 전체 목록에 경로 이름을 앞에 붙여 둔다. */
     static final Pattern UNLINKED_ITEM = Pattern.compile("^'(?<route>.+?)' 대상 · (?<item>.+)$", Pattern.DOTALL);
+    private static final String UNCOVERED_AREA = "이 면적의 주택에 적용되는 기준(공고문에서 확인)";
     private static final String DOCUMENT_ID = "pdf";
     private static final String SCOPE_NOTE = "공고문의 신청자격 장을 바탕으로 구조화했어요. 우선순위·배점·제출서류는 담지 않았어요.";
     private static final String EVERYONE = "전체";
@@ -198,9 +201,15 @@ public final class ExtractedEligibilityDraft {
      * source.units()는 쓰지 않는다. 저장하지 않으므로 공급행 연결 안내는 돌려주지 않는다.
      */
     public static EligibilityContent preview(Source source) {
-        Unit everyone = new Unit("0", "미리보기", null, null, null, null, null, List.of(),
-                List.of(new Target(EVERYONE, null)));
-        return build(new Source(source.referenceDate(), source.document(), List.of(everyone), source.eligibility(),
+        Stream<Requirement> requirements = Stream.concat(source.eligibility().common().requirements().stream(),
+                source.eligibility().routes().stream().flatMap(route -> route.group().requirements().stream()));
+        List<BigDecimal> areas = new ArrayList<>(AreaBand.samples(requirements));
+        if (areas.isEmpty()) {
+            areas.add(null);
+        }
+        List<Unit> units = IntStream.range(0, areas.size()).mapToObj(index -> new Unit(Integer.toString(index), "미리보기",
+                null, areas.get(index), null, null, null, List.of(), List.of(new Target(EVERYONE, null)))).toList();
+        return build(new Source(source.referenceDate(), source.document(), units, source.eligibility(),
                 source.incomeTables(), source.regionCodes())).content();
     }
 
@@ -224,7 +233,10 @@ public final class ExtractedEligibilityDraft {
         List<String> openOnly = new ArrayList<>(linked.openOnly());
         Scope common = new Scope("common", new GuidanceTarget(TargetScope.ANNOUNCEMENT, null, null),
                 source.eligibility().common().evidencePath(), List.of());
-        List<ProfileCheck> commonChecks = checks(source.eligibility().common().requirements(), null, common, List.of());
+        List<Requirement> commonRequirements = source.eligibility().common().requirements();
+        List<Requirement> commonByArea = commonRequirements.stream().filter(AreaBand::isScoped).toList();
+        List<ProfileCheck> commonChecks = checks(commonRequirements.stream()
+                .filter(requirement -> !AreaBand.isScoped(requirement)).toList(), null, common, List.of());
         List<String> commonQualifications = names(source.eligibility().common().qualifications());
         if (!routes.isEmpty() && !commonQualifications.isEmpty()) {
             common.direct.add("다음 자격 중 하나: " + String.join(", ", commonQualifications));
@@ -239,25 +251,38 @@ public final class ExtractedEligibilityDraft {
             Predicate<Target> wanted = target -> routeTargets.wants(route, target);
             List<String> unconnected = new ArrayList<>();
             for (Alternative alternative : alternatives(route, routes.size() == 1 && route.name() == null)) {
-                String pathId = "path-" + (paths.size() + 1);
-                List<ApplicationOption> connected = options(pathId, unit -> routeTargets.accepts(unit, route), wanted);
-                if (connected.isEmpty()) {
+                boolean linkedAny = false;
+                for (AreaBand band : AreaBand.split(acceptedUnits(route), Stream.concat(commonByArea.stream(),
+                        route.group().requirements().stream()).toList())) {
+                    String pathId = "path-" + (paths.size() + 1);
+                    List<ApplicationOption> connected = options(pathId, band.units()::contains, wanted);
+                    if (connected.isEmpty()) {
+                        continue;
+                    }
+                    linkedAny = true;
+                    Scope scope = new Scope(pathId, new GuidanceTarget(TargetScope.PATH, pathId, null),
+                            route.group().evidencePath(), common.listed);
+                    List<ProfileCheck> checks = new ArrayList<>(checks(route.group().requirements().stream()
+                            .filter(requirement -> !AreaBand.isScoped(requirement)
+                                    || band.requirements().contains(requirement)).toList(),
+                            route.name(), scope, commonChecks));
+                    if (route.name() != null && checks.isEmpty() && alternative.qualificationIds().isEmpty()
+                            && scope.direct.isEmpty()) {
+                        // 경로 이름이 곧 자격인데 요건을 하나도 못 뽑은 경로다. 공통 조건만으로 지원 가능이 되지 않게 직접 확인을 둔다.
+                        scope.direct.add(membershipCheck(route.name()));
+                    }
+                    Scope areaScope = areaScope(scope, common);
+                    checks.addAll(areaChecks(band, commonByArea, areaScope, commonChecks));
+                    paths.add(new EligibilityPath(pathId, limit(band.named(alternative.label()), 300),
+                            PathKind.APPLICATION, checks, alternative.qualificationIds()));
+                    fullLabels.add(limit(band.named(alternative.fullLabel()), 300));
+                    options.addAll(connected);
+                    scopes.add(scope);
+                    scopes.add(areaScope);
+                }
+                if (!linkedAny) {
                     unconnected.add(alternative.label());
-                    continue;
                 }
-                Scope scope = new Scope(pathId, new GuidanceTarget(TargetScope.PATH, pathId, null),
-                        route.group().evidencePath(), common.listed);
-                List<ProfileCheck> checks = checks(route.group().requirements(), route.name(), scope, commonChecks);
-                if (route.name() != null && checks.isEmpty() && alternative.qualificationIds().isEmpty()
-                        && scope.direct.isEmpty()) {
-                    // 경로 이름이 곧 자격인데 요건을 하나도 못 뽑은 경로다. 공통 조건만으로 지원 가능이 되지 않게 직접 확인을 둔다.
-                    scope.direct.add(membershipCheck(route.name()));
-                }
-                paths.add(new EligibilityPath(pathId, alternative.label(), PathKind.APPLICATION, checks,
-                        alternative.qualificationIds()));
-                fullLabels.add(alternative.fullLabel());
-                options.addAll(connected);
-                scopes.add(scope);
             }
             if (unconnected.isEmpty()) {
                 continue;
@@ -276,23 +301,27 @@ public final class ExtractedEligibilityDraft {
         for (Target target : uncovered) {
             // 이어지는 경로가 없는 대상(표기 '일반' 등)도 공고 전체의 공통 요건(무주택세대구성원·소득·자산 등)으로 판정한다.
             // 빠뜨리면 그 대상의 사용자는 다른 대상의 경로로만 판정되어 공고 전체가 미충족으로 보인다.
-            String pathId = "path-" + (paths.size() + 1);
-            List<ApplicationOption> connected = options(pathId, unit -> true,
-                    stored -> stored.key().equals(target.key()));
-            if (connected.isEmpty()) {
-                continue;
+            for (AreaBand band : AreaBand.split(source.units(), commonByArea)) {
+                String pathId = "path-" + (paths.size() + 1);
+                List<ApplicationOption> connected = options(pathId, band.units()::contains,
+                        stored -> stored.key().equals(target.key()));
+                if (connected.isEmpty()) {
+                    continue;
+                }
+                Scope scope = new Scope(pathId, new GuidanceTarget(TargetScope.PATH, pathId, null),
+                        source.eligibility().common().evidencePath(), common.listed);
+                if (!RouteTargets.general(target)) {
+                    scope.direct.add(membershipCheck(target.label()));
+                }
+                Scope areaScope = areaScope(scope, common);
+                paths.add(new EligibilityPath(pathId, limit(band.named(displayName(target.label())), 300),
+                        PathKind.APPLICATION, areaChecks(band, commonByArea, areaScope, commonChecks), List.of()));
+                fullLabels.add(limit(band.named(String.join(" · ", nonBlank(displayName(target.label()),
+                        target.applicationCondition()))), 300));
+                options.addAll(connected);
+                scopes.add(scope);
+                scopes.add(areaScope);
             }
-            Scope scope = new Scope(pathId, new GuidanceTarget(TargetScope.PATH, pathId, null),
-                    source.eligibility().common().evidencePath(), common.listed);
-            if (!RouteTargets.general(target)) {
-                scope.direct.add(membershipCheck(target.label()));
-            }
-            String label = limit(displayName(target.label()), 300);
-            paths.add(new EligibilityPath(pathId, label, PathKind.APPLICATION, List.of(), List.of()));
-            fullLabels.add(limit(String.join(" · ", nonBlank(displayName(target.label()),
-                    target.applicationCondition())), 300));
-            options.addAll(connected);
-            scopes.add(scope);
         }
         paths = distinctLabels(paths, fullLabels);
         if (paths.isEmpty()) {
@@ -344,6 +373,26 @@ public final class ExtractedEligibilityDraft {
                 evidences, units, paths, options, guidances, List.of(), List.of(), List.of(), commonChecks,
                 usedQualifications(paths));
         return new Draft(content, List.copyOf(notices));
+    }
+
+    private List<Unit> acceptedUnits(Route route) {
+        return source.units().stream().filter(unit -> routeTargets.accepts(unit, route)).toList();
+    }
+
+    /** 공통 요건 가운데 면적마다 다른 것은 경로마다 다르게 걸리므로 경로 안내로 둔다. 근거는 공통 요건의 것이다. */
+    private Scope areaScope(Scope path, Scope common) {
+        return new Scope(path.id + "-area", path.target, common.evidencePath, common.listed);
+    }
+
+    private List<ProfileCheck> areaChecks(AreaBand band, List<Requirement> commonByArea, Scope scope,
+            List<ProfileCheck> inherited) {
+        // 공급행의 면적을 모르면 어느 기준이 걸리는지 알 수 없다. 지원 가능으로 확정하지 않게 직접 확인으로 둔다.
+        band.undecided().forEach(requirement -> scope.direct.add(
+                firstText(requirement.asWritten(), writtenKind(requirement))));
+        if (band.uncovered()) {
+            scope.direct.add(UNCOVERED_AREA);
+        }
+        return checks(commonByArea.stream().filter(band.requirements()::contains).toList(), null, scope, inherited);
     }
 
     /** label은 사용자 탭에 보이는 짧은 이름, fullLabel은 같은 짧은 이름이 여러 경로에 생길 때 쓰는 '경로 · 자격' 이름이다. */

@@ -62,13 +62,11 @@ class SupplySheetReadTest {
         Announcement announcement = announcement();
         SupplyRow both = row(announcement, 0);
         SupplyRow reserveOnly = row(announcement, 1);
-        SupplyRow unknown = row(announcement, 2);
         writeSource(announcement, SupplyRowSeed.sourceRow(both, 16, List.of(target("청년", 16, 30, null, 0))),
                 SupplyRowSeed.sourceRow(reserveOnly, null, List.of(target("청년", null, 2, null, 0),
-                        target("고령자", null, 10, null, 1))),
-                SupplyRowSeed.sourceRow(unknown, null, List.of()));
+                        target("고령자", null, 10, null, 1))));
 
-        SupplySheet sheet = read(announcement, both, reserveOnly, unknown);
+        SupplySheet sheet = read(announcement, both, reserveOnly);
 
         assertThat(sheet.total(Kind.WINNER)).isEqualTo(16);
         assertThat(sheet.recruitmentTotal(true)).isEqualTo(28);
@@ -76,6 +74,21 @@ class SupplySheetReadTest {
         assertThat(sheet.waitlistCount(true, 28)).isEqualTo(12);
         assertThat(SupplySheet.empty().recruitmentTotal(true)).isNull();
         assertThat(SupplySheet.empty().recruitmentTotal(false)).isNull();
+    }
+
+    @Test
+    void 모집수도_예비자_수도_모르는_행이_있으면_아는_수만_더한_합계를_주지_않는다() {
+        Announcement announcement = announcement();
+        SupplyRow known = row(announcement, 0);
+        SupplyRow unknown = row(announcement, 1);
+        writeSource(announcement, SupplyRowSeed.sourceRow(known, 16, List.of(target("청년", 16, 30, null, 0))),
+                SupplyRowSeed.sourceRow(unknown, null, List.of()));
+
+        SupplySheet sheet = read(announcement, known, unknown);
+
+        assertThat(sheet.total(Kind.WINNER)).isEqualTo(16);
+        assertThat(sheet.recruitmentTotal(true)).isNull();
+        assertThat(sheet.recruitmentTotal(false)).isNull();
     }
 
     @Test

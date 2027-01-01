@@ -115,6 +115,10 @@ describe('toHousingAnnouncementCardData', () => {
 })
 
 describe('toHousingAnnouncementCardData의 달력 일정', () => {
+  // 해가 바뀌면 날짜 앞에 '내년', '작년'이 붙으므로 오늘을 고정한다.
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-08-28T03:00:00Z') }) })
+  afterEach(() => { vi.useRealTimers() })
+
   const schedules = (...events: Parameters<typeof toHousingAnnouncementCardData>[1] & object) => toHousingAnnouncementCardData(announcement(), events).schedules
 
   it('목록에서는 일정을 두지 않고, 달력에서는 고른 날짜의 일정을 이름과 기간으로 적는다', () => {

@@ -104,6 +104,29 @@ class BoardAnnouncementCollectionTest {
     }
 
     @Test
+    void 모집공고만_받고_같은_제목으로_올라오는_발표와_안내_사회주택_글은_받지_않는다() {
+        String seventh = "2026년 3차 청년안심주택(공공임대) 입주자 모집공고";
+        when(externalRepository.fetchList(1)).thenReturn(list(1, 9, 100, 101, 102, 103, 104, 105, 106, 107, 108)
+                .replace("공고 100</a>", seventh + "</a>")
+                .replace("공고 101</a>", "2026년 1차 행복주택 입주자 모집공고(2026.05.28.공고) 당첨자 및 예비자 발표</a>")
+                .replace("공고 102</a>", "제50차 장기전세주택 입주자 모집공고(2026.04.27.) 계약 안내</a>")
+                .replace("공고 103</a>", "2026년 재개발임대주택 입주자 모집(2026.9.9.공고) 심사서류 제출 안내</a>")
+                .replace("공고 104</a>", "2026년 재개발임대 모집공고(2026.9.9.공고) 1순위 청약접수 결과 및 2순위 청약접수 안내</a>")
+                .replace("공고 105</a>", "[토지임대부 사회주택] 옥류서원 입주자 모집 공고문</a>")
+                .replace("공고 106</a>", "2026년 2차 행복주택 입주자 모집(2026.08.28.공고) 최종 청약 경쟁률 게시</a>")
+                .replace("공고 107</a>", "2026년 2차 청년안심주택(공공임대) 입주자 모집공고(2026.7.31.) 최종 청약경쟁률 게시</a>")
+                .replace("공고 108</a>", "2026년 2차 행복주택 입주자 모집(2026.08.28.공고) 당첨자 계약 일정 연기 안내</a>"));
+        when(externalRepository.fetchDetail("100")).thenReturn(detail("100").replace("공고 100", seventh));
+
+        service.collect();
+
+        verify(externalRepository).fetchDetail("100");
+        for (String skipped : List.of("101", "102", "103", "104", "105", "106", "107", "108")) {
+            verify(externalRepository, never()).fetchDetail(skipped);
+        }
+    }
+
+    @Test
     void savesSelectedPostsOnEveryPageAndResolvesTheirFailures() {
         when(externalRepository.fetchList(1)).thenReturn(list(1, 11, 100));
         when(externalRepository.fetchList(2)).thenReturn(list(2, 11, 110));

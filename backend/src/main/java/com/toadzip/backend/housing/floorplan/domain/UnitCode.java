@@ -44,7 +44,12 @@ public record UnitCode(int area, String suffix) {
 
     /** 같은 형을 적은 것일 수 있는지. 면적이 같고 형 글자가 같거나 어느 한쪽에 없다. */
     boolean mayBeSameUnit(UnitCode other) {
-        return area == other.area && (suffix.equals(other.suffix) || suffix.isEmpty() || other.suffix.isEmpty());
+        return area == other.area && mayShareLetter(other);
+    }
+
+    /** 면적 숫자와 상관없이 형 글자가 같거나 어느 한쪽에 없는지. */
+    boolean mayShareLetter(UnitCode other) {
+        return suffix.equals(other.suffix) || suffix.isEmpty() || other.suffix.isEmpty();
     }
 
     /** 한쪽이 다른 쪽을 더 잘게 나눈 형일 수 있는지("36A"와 "36A1", "22A1"과 "22A-1"). */

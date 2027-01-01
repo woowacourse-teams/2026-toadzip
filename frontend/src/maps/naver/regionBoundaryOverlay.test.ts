@@ -1,6 +1,20 @@
 import { describe, expect, it } from 'vitest'
 import { createRegionBoundaryOverlay } from './regionBoundaryOverlay.ts'
 
+function fakeEvents() {
+  const listeners = new Map<object, () => void>()
+  return {
+    addListener: (_map: unknown, name: string, listener: () => void) => {
+      const handle = { name }
+      if (name === 'idle') listeners.set(handle, listener)
+      return handle
+    },
+    removeListener: (handle: object) => { listeners.delete(handle) },
+    emitIdle: () => { for (const listener of listeners.values()) listener() },
+    count: () => listeners.size,
+  }
+}
+
 describe('regionBoundaryOverlay', () => {
   it('하나의 클릭 투과 레이어에서 섬과 구멍을 별도 닫힌 경로로 그리고 이동 후 갱신·해제한다', () => {
     const pane = document.createElement('div')
@@ -16,7 +30,9 @@ describe('regionBoundaryOverlay', () => {
       getProjection() { return { fromCoordToOffset: (p: unknown) => p } }
       setMap(next: unknown) { this.map = next; if (next) { this.onAdd(); this.draw() } else this.onRemove() }
     }
+    const events = fakeEvents()
     const maps = {
+      Event: events,
       OverlayView,
       LatLng: class { x: number; y: number; constructor(lat: number, lng: number) { this.x = lng; this.y = lat } },
     } as unknown as typeof naver.maps
@@ -42,9 +58,15 @@ describe('regionBoundaryOverlay', () => {
     expect(svg.style.left).toBe('10px')
     expect(svg.style.top).toBe('10px')
     expect(path.getAttribute('d')).toContain('M-10,-10L0,-10')
+    // 이동이 끝나도 SDK가 다시 그리지 않는 경우
+    center = { x: 500, y: 400 }
+    events.emitIdle()
+    expect([svg.style.left, svg.style.top]).toEqual(['400px', '320px'])
+    expect(path.getAttribute('d')).toContain('M-400,-320L-390,-320')
     expect(pane.childElementCount).toBe(1)
     expect(boundary).toEqual(original)
     overlay.setMap(null)
     expect(pane.childElementCount).toBe(0)
+    expect(events.count()).toBe(0)
   })
 })

@@ -1,7 +1,8 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
+import type { ReactElement } from 'react'
 import { expect, it, vi } from 'vitest'
 import type { HousingAnnouncementSupplyUnit } from './announcementDetailPresentation.ts'
-import { isComparable, PastRecruitmentComparison, PastRecruitmentDisclosure } from './PastRecruitment.tsx'
+import { isComparable, PastRecruitmentComparison, PastRecruitmentDisclosure, PastRecruitmentPlaceholder } from './PastRecruitment.tsx'
 import type { PastRecruitment, PastResults, PastRound } from './pastResults.ts'
 
 const round = (announcementDate: string, recruitCount: number, applicantCount: number, waitlistCutline: string | null = null): PastRound => ({ announcementDate, recruitCount, applicantCount, waitlistCutline })
@@ -68,4 +69,18 @@ it('모집단위가 많으면 다섯 곳만 먼저 보인다', () => {
   expect(screen.getAllByRole('listitem')).toHaveLength(5)
   fireEvent.click(screen.getByRole('button', { name: '3곳 더 보기' }))
   expect(screen.getAllByRole('listitem')).toHaveLength(8)
+})
+
+it.each([[6, null], [8, '3곳 더 보기']])('모집단위 %i곳의 결과를 기다리는 자리도 더 보기와 출처 줄까지 결과와 같은 줄로 잡는다', (count, more) => {
+  const names = Array.from({ length: count }, (_, index) => `${index + 1}번`)
+  const results = resultsOf(Object.fromEntries(names.map((name) => [name, own(round('2026-06-25', 1, 2, '2순위 3점'))])))
+  const lines = (ui: ReactElement) => {
+    const { container, unmount } = render(ui)
+    const found = { items: container.querySelectorAll('li').length, more: screen.queryByText(/더 보기$/)?.textContent ?? null, source: container.querySelector('p')?.textContent.replace(/\d+년 \d+월 \d+일/, '') }
+    unmount()
+    return found
+  }
+  const shown = lines(<PastRecruitmentComparison units={names.map((name) => unit(name))} results={results} onChoose={vi.fn()} />)
+  expect(shown.more).toBe(more)
+  expect(lines(<PastRecruitmentPlaceholder unitCount={count} />)).toEqual(shown)
 })

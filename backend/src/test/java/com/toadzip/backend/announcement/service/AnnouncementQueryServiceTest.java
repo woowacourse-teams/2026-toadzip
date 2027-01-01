@@ -277,7 +277,7 @@ class AnnouncementQueryServiceTest {
                 withId(createSupplyRow(applying, null, null, "all-null", 0)),
                 withId(createSupplyRow(beforeApplication, null, null, "known-zero", 0))
         );
-        List<Integer> counts = Arrays.asList(null, 0, 7, 3, null, null, null, 0);
+        List<Integer> counts = Arrays.asList(0, 0, 7, 3, 0, 0, null, 0);
         for (int index = 0; index < supplyRows.size(); index++) {
             sheet.row(supplyRows.get(index), counts.get(index));
         }
@@ -771,7 +771,8 @@ class AnnouncementQueryServiceTest {
         assertEquals(12L, response.viewCount());
         assertEquals(List.of("신혼부부", "청년"), response.targets());
         assertEquals(1, response.supplyComplexCount());
-        assertEquals(5, response.supplyHouseholdCount());
+        // 모집수를 모르는 공급행이 있어, 아는 5세대만 더해 전체처럼 보이지 않게 비운다.
+        assertNull(response.supplyHouseholdCount());
         assertEquals("https://example.com/announcements/detail", response.documentLinkUrl());
 
         assertEquals(1, response.receptionPlaces().size());

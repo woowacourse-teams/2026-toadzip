@@ -749,8 +749,9 @@ a {
 .housing-map-credits {
   position: absolute;
   z-index: 5;
-  right: 56px;
-  bottom: 6px;
+  /* 지도 오른쪽 아래의 네이버 로고·축척 줄(약 20px)과 확대·축소 버튼 사이에 둔다. */
+  right: var(--map-controls-right);
+  bottom: 26px;
   padding: 1px 4px;
   border-radius: 2px;
   background: rgb(255 255 255 / 90%);

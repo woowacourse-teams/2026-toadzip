@@ -55,9 +55,26 @@ function withReceptionPlaces(value: unknown): unknown {
   const { receptionPlace, ...rest } = value
   return { ...rest, receptionPlaces: isRecord(receptionPlace) ? [receptionPlace] : [] }
 }
+/** 단순 값 목록은 몇 번째 칸인지가 아니라 빠진 값과 더한 값으로 비교한다. 하나만 빠져도 뒤가 모두 바뀐 것처럼 밀리지 않게 한다. */
+function withoutKeptItems(before: unknown, after: unknown): readonly [unknown, unknown] {
+  if (Array.isArray(before) && Array.isArray(after)) {
+    if ([...before, ...after].some(item => typeof item === 'object' && item !== null)) return [before, after]
+    const added = [...after]
+    const removed = before.filter(item => {
+      const kept = added.indexOf(item)
+      if (kept >= 0) added.splice(kept, 1)
+      return kept < 0
+    })
+    return [[...removed, ...added.map(() => undefined)], [...removed.map(() => undefined), ...added]]
+  }
+  if (!isRecord(before) || !isRecord(after)) return [before, after]
+  const shared = Object.keys(before).filter(key => key in after).map(key => [key, withoutKeptItems(before[key], after[key])] as const)
+  return [{ ...before, ...Object.fromEntries(shared.map(([key, [item]]) => [key, item])) }, { ...after, ...Object.fromEntries(shared.map(([key, [, item]]) => [key, item])) }]
+}
 function ChangedValues({ before, after }: { before: unknown; after: unknown }) {
-  const previous = new Map(storedDataRows(withReceptionPlaces(before)).map(row => [row.path, row.value]))
-  const next = new Map(storedDataRows(withReceptionPlaces(after)).map(row => [row.path, row.value]))
+  const [earlier, later] = withoutKeptItems(withReceptionPlaces(before), withReceptionPlaces(after))
+  const previous = new Map(storedDataRows(earlier).map(row => [row.path, row.value]))
+  const next = new Map(storedDataRows(later).map(row => [row.path, row.value]))
   const paths = [...new Set([...previous.keys(), ...next.keys()])].filter(path => path !== 'version' && !path.startsWith('documentEvidence') && !path.startsWith('comparisonEvidence')
     && (previous.has(path) !== next.has(path) || JSON.stringify(previous.get(path)) !== JSON.stringify(next.get(path))))
   return <div className="admin-history-summary">

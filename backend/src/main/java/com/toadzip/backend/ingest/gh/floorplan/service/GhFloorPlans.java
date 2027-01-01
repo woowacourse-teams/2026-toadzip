@@ -6,6 +6,7 @@ import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.floorplan.domain.FloorPlan;
 import com.toadzip.backend.housing.floorplan.domain.FloorPlanSource;
 import com.toadzip.backend.housing.floorplan.domain.UnitCode;
+import com.toadzip.backend.housing.floorplan.repository.HiddenFloorPlanRepository;
 import com.toadzip.backend.ingest.floorplan.domain.AgencyFloorPlans;
 import com.toadzip.backend.ingest.floorplan.domain.CollectedFloorPlans;
 import com.toadzip.backend.ingest.gh.collection.domain.GhAnnouncementSource;
@@ -26,7 +27,7 @@ import tools.jackson.databind.ObjectMapper;
 /**
  * 저장한 GH 공고 원천의 평면도를 제품 단지에 잇는다. 공고 수집이 지구 JSON에 그림 주소를 이미 담아 두어 따로 받지 않는다.
  * 주택형 상세의 그림은 평면도(`atchFlag=gp`)와 단지 조감도(`tdp`)가 섞여 있어 평면도만 쓴다. 이번에 모집하지 않는 형은 주택형 상세가
- * 없으므로, 지구 그림 가운데 이름에 형과 '평면도'가 함께 적힌 것으로 채운다.
+ * 없으므로, 지구 그림 가운데 이름에 형과 '평면도'가 함께 적힌 것으로 채운다. GH가 주택형 상세의 그림을 지워 관리자가 숨긴 형도 같다.
  */
 @Component
 @RequiredArgsConstructor
@@ -38,12 +39,14 @@ class GhFloorPlans implements AgencyFloorPlans {
 
     private final GhAnnouncementSourceRepository sources;
     private final AgencyComplexRepository agencyComplexes;
+    private final HiddenFloorPlanRepository hiddenFloorPlans;
     private final ObjectMapper mapper;
 
     @Override
     public void addTo(CollectedFloorPlans collected) {
         Map<String, List<LinkedAgencyComplex>> links = agencyComplexes.findAllLinked(AgencyCode.GH).stream()
                 .collect(Collectors.groupingBy(LinkedAgencyComplex::announcementKey));
+        Map<Long, Set<String>> hidden = hiddenFloorPlans.findImageUrlsByComplex();
         for (GhAnnouncementSource source : sources.findAll()) {
             if (source.getDistricts() == null) {
                 continue;
@@ -51,8 +54,9 @@ class GhFloorPlans implements AgencyFloorPlans {
             FloorPlanSource origin = FloorPlanSource.announcement(AgencyCode.GH, source.getSourceKey(),
                     source.getTitle(), source.getPostedDate(), source.getOriginalUrl());
             for (JsonNode district : mapper.readTree(source.getDistricts())) {
-                collected.add(complexId(links.getOrDefault(source.getSourceKey(), List.of()), district),
-                        floorPlans(district, origin));
+                Optional<Long> complexId = complexId(links.getOrDefault(source.getSourceKey(), List.of()), district);
+                Set<String> hiddenImages = complexId.map(hidden::get).orElse(Set.of());
+                collected.add(complexId, floorPlans(district, origin, hiddenImages));
             }
         }
     }
@@ -63,15 +67,15 @@ class GhFloorPlans implements AgencyFloorPlans {
                 .map(LinkedAgencyComplex::housingComplexId).findFirst();
     }
 
-    private List<FloorPlan> floorPlans(JsonNode district, FloorPlanSource origin) {
+    private List<FloorPlan> floorPlans(JsonNode district, FloorPlanSource origin, Set<String> hiddenImages) {
         List<FloorPlan> plans = new ArrayList<>();
         for (JsonNode housingType : district.path("housingTypes")) {
             // "36B 청년(주거약자)"처럼 형 코드 뒤에 신청 대상이 붙는다.
             String typeName = housingType.path("name").asString("");
             for (JsonNode image : housingType.path("detail").path("images")) {
-                if (!typeName.isBlank() && image.asString("").contains(FLOOR_PLAN_FLAG)) {
-                    plans.add(new FloorPlan(typeName, exclusiveArea(housingType), image.asString(), null,
-                            origin));
+                String url = image.asString("");
+                if (!typeName.isBlank() && url.contains(FLOOR_PLAN_FLAG) && !hiddenImages.contains(url)) {
+                    plans.add(new FloorPlan(typeName, exclusiveArea(housingType), url, null, origin));
                 }
             }
         }

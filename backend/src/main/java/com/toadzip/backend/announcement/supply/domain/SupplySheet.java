@@ -169,14 +169,17 @@ public final class SupplySheet {
 
     /**
      * 공고의 모집수 합계. 기관이 예비입주자 모집으로 분류하지 않았어도 공급표에 모집수가 하나도 없고 예비자 수만 있으면 예비입주자 모집이다.
+     * 모집수도 예비자 수도 모르는 공급행이 있으면, 아는 수만 더해 전체처럼 보이지 않게 null이다.
      */
     public Integer recruitmentTotal(boolean classifiedAsWaitlist) {
+        if (!countsEveryRow()) {
+            return null;
+        }
         Integer total = total(Kind.WINNER);
         return classifiedAsWaitlist || total == null ? waitlistTotal() : total;
     }
 
-    /** 모든 공급행에 모집수나 예비자 수가 있는지. 하나라도 모르면 {@link #recruitmentTotal}은 실제보다 적다. */
-    public boolean countsEveryRow() {
+    private boolean countsEveryRow() {
         return rows.stream().allMatch(row -> cells(row.id()).stream().anyMatch(cell -> quotasByCell.containsKey(cell.id())));
     }
 

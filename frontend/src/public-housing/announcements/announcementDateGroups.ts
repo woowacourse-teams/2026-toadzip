@@ -71,7 +71,7 @@ export function dayHeading(value: string | null, what: string): Omit<DateHeading
 
 function publishedHeading(item: AnnouncementListItem): DateHeading {
   const date = parseLocalDate(item.publishedAt)
-  return { urgent: false, title: date ? `${dayLabel(date)} 공고` : '공고일은 공고문에서 확인', note: date && weekday(date) }
+  return { urgent: false, title: date ? `${dayLabel(date)} 게시` : '게시일은 공고문에서 확인', note: date && weekday(date) }
 }
 
 export function parseLocalDate(value: string | null) {

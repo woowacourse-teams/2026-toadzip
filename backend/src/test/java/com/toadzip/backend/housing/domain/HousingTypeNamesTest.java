@@ -44,6 +44,8 @@ class HousingTypeNamesTest {
         assertThat(HousingTypeNames.applicant("26A-1형[고령자(주거약자용)]")).isEqualTo("고령자(주거약자용)");
         assertThat(HousingTypeNames.applicant("84.9600A")).isEmpty();
         assertThat(HousingTypeNames.applicant("(주거약자)")).isEqualTo("주거약자");
+        // 남원노암 50년 공공임대는 형명 뒤에 평수를 적는다. 신청자로 읽으면 신청 대상이 '14평 · 15평'이 된다.
+        assertThat(HousingTypeNames.applicant("35.28 (14평)")).isEmpty();
     }
 
     @Test

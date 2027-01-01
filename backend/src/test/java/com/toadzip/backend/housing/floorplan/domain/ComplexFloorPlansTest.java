@@ -167,6 +167,13 @@ class ComplexFloorPlansTest {
     }
 
     @Test
+    void 평면도_이름에_공급면적을_적었어도_전용면적이_같은_주택형에_잇는다() {
+        var plan = planOfArea("36.4000", "26.37");
+
+        assertThat(ComplexFloorPlans.of(List.of(plan)).unitsOf(plan, List.of(unit(1, "26.37", "26.37")))).containsExactly(1L);
+    }
+
+    @Test
     void 적힌_전용면적이_같아도_주택형이_둘이거나_형_글자가_다르면_잇지_않는다() {
         var first = planOfArea("59A", "59.81");
 

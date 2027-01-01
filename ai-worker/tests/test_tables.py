@@ -877,6 +877,31 @@ def test_schedule_table_is_not_sent_as_a_supply_table(applied, announced):
     assert announced in found.notice_tables[0].text
 
 
+@pytest.mark.parametrize("schedule", [
+    # 제천장락1 50년 공공임대: 마지막 열 '예비입주자 당첨발표'를 예비자 수 열로 읽었다.
+    pytest.param([["단지명", "주택형", "신청순위", "신청접수", "예비입주자 당첨발표"],
+                  ["제천장락1", "49", "1순위", "2026.11.24", "2027.02.02"], [None, None, "2순위", "2026.11.25", None]], id="순위마다 다른 접수일"),
+    # 충주 국민(매입)임대: 단지마다 하루씩 접수한다.
+    pytest.param([["단지명", "주택형", "신청일시", "신청장소"], ["더푸른", "28㎡", "2026.12.29", "101동"],
+                  ["호암부강", "26,27㎡", "2026.11.25", "101동"]], id="단지마다 다른 신청일"),
+    pytest.param([["단지명", "주택형", "신청접수", "당첨자 발표"], ["가람", "26A", "2026.11.24", "2027.02.02"],
+                  ["나래", "36A", "2026.11.25", "2027.02.02"]], id="당첨자 발표일"),
+])
+def test_schedule_table_per_housing_type_reaches_the_notice_stage(schedule):
+    found = tables.page_tables(_stacked_page(schedule), 4, None)
+
+    assert found.supply_tables == []
+    assert "2026.11.25" in found.notice_tables[0].text
+
+
+@pytest.mark.parametrize("supply", [
+    [["단지명", "주택형", "모집가구", "신청접수"], ["가람", "26A", "20", "2026.11.24"]],
+    [["단지명", "주택형", "모집호수", None, "신청접수"], [None, None, "남", "여", None], ["가람", "26A", "12", "8", "2026.11.24"]],
+])
+def test_a_supply_table_with_an_application_date_column_stays_in_the_supply_stage(supply):
+    assert len(tables.page_tables(_stacked_page(supply), 4, None).supply_tables) == 1
+
+
 def test_a_continued_supply_table_whose_common_area_looks_like_a_date_is_still_a_supply_table():
     head = ["단지명", "주택형", "공급대상", "모집호수", "주거전용", "주거공용"]
     selected = _notice(([head, ["가람", "26A", "청년", "20", "26.73", "13.07"]],), ([["가람", "36A", "고령자", "3", "36.92", "12.10"]],))

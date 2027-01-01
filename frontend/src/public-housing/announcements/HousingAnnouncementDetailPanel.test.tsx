@@ -333,14 +333,14 @@ describe('HousingAnnouncementDetailPanel', () => {
 
   it('접수 일정이 없으면 공고의 접수 기간과 발표일로 채우고, 있으면 겹쳐 적지 않는다', () => {
     const { rerender } = renderDetail({ schedules: [] })
-    expect(scheduleRows()).toEqual([['공고일', '8월 20일'], ['접수', '8월 28일 ~ 30일접수 시각은 공고문에서 확인'], ['당첨 발표', '9월 10일']])
+    expect(scheduleRows()).toEqual([['게시일', '8월 20일'], ['접수', '8월 28일 ~ 30일접수 시각은 공고문에서 확인'], ['당첨 발표', '9월 10일']])
     rerender(<HousingAnnouncementDetailPanel onClose={vi.fn()} detail={detail({ schedules: [
       legacySchedule({ name: '인터넷 접수', startAt: '2026-08-28T09:00:00', endAt: '2026-08-28T18:00:00' }),
       legacySchedule({ scheduleId: 'b', name: '현장 접수', startAt: '2026-08-29T09:00:00', endAt: '2026-08-29T18:00:00' }),
       legacySchedule({ scheduleId: 'w', type: 'WINNER_ANNOUNCEMENT', typeLabel: '당첨자 발표', startAt: '2026-09-10', endAt: null }),
     ] })} />)
     expect(scheduleRows()).toEqual([
-      ['공고일', '8월 20일'],
+      ['게시일', '8월 20일'],
       ['인터넷 접수', '8월 28일 오전 9시 ~ 오후 6시'],
       ['현장 접수', '8월 29일 오전 9시 ~ 오후 6시'],
       ['당첨 발표', '9월 10일'],
@@ -356,9 +356,22 @@ describe('HousingAnnouncementDetailPanel', () => {
     const original = JSON.stringify(schedules)
     renderDetail({ schedules })
     expect(scheduleRows()).toEqual([
-      ['공고일', '8월 20일'], ['접수', '9월 28일 오전 10시 ~ 오후 4시 10분'], ['당첨 발표', '10월 22일'], ['계약', '공고문에서 확인'],
+      ['게시일', '8월 20일'], ['접수', '9월 28일 오전 10시 ~ 오후 4시 10분'], ['당첨 발표', '10월 22일'], ['계약', '공고문에서 확인'],
     ])
     expect(JSON.stringify(schedules)).toBe(original)
+  })
+
+  it('우리 단지보다 많은 단지가 일정에 나오면, 이름이 나온 단지 모두의 일정만 공통으로 적는다', () => {
+    const names = ['새솔마을', '봇들마을', '전주효자4-1']
+    renderDetail({ supplyComplexCount: 2, schedules: [
+      ...names.slice(0, 2).map((complexName) => legacySchedule({ scheduleId: `a:${complexName}`, complexName })),
+      legacySchedule({ scheduleId: 'later', complexName: names[2], startAt: '2026-09-30', endAt: '2026-09-30' }),
+      ...names.map((complexName) => legacySchedule({ scheduleId: `w:${complexName}`, complexName, type: 'WINNER_ANNOUNCEMENT', typeLabel: '당첨자 발표', startAt: '2026-10-22', endAt: null })),
+    ] })
+    const rowsUnder = (name: string) => scheduleRows(within(reception()).getByRole('heading', { name }).parentElement!)
+    expect(rowsUnder('봇들마을 · 새솔마을')).toEqual([['접수', '9월 28일 오전 10시 ~ 오후 4시 10분']])
+    expect(rowsUnder('전주효자4-1')).toEqual([['접수', '9월 30일접수 시각은 공고문에서 확인']])
+    expect(scheduleRows(within(reception()).getByText('게시일').closest('dl')!)).toEqual([['게시일', '8월 20일'], ['당첨 발표', '10월 22일']])
   })
 
   it('단지마다 접수일이 다르면 단지 이름 아래에 나눠 적고 순위·조건·출처를 함께 보인다', () => {
@@ -398,7 +411,7 @@ describe('HousingAnnouncementDetailPanel', () => {
 
   it.each([0, 2])('어느 단지를 모집하는지 모르는 공고(%i곳)의 일정은 단지마다 다른 일정처럼 나누지 않는다', (supplyComplexCount) => {
     renderDetail({ supplyRows: [], supplyComplexCount, winnerAnnouncementAt: '2026-10-22', schedules: [legacySchedule({ complexName: null })] })
-    expect(scheduleRows()).toEqual([['공고일', '8월 20일'], ['접수', '9월 28일 오전 10시 ~ 오후 4시 10분'], ['당첨 발표', '10월 22일']])
+    expect(scheduleRows()).toEqual([['게시일', '8월 20일'], ['접수', '9월 28일 오전 10시 ~ 오후 4시 10분'], ['당첨 발표', '10월 22일']])
     expect(within(reception()).queryByRole('heading', { name: /단지/ })).not.toBeInTheDocument()
   })
 
@@ -976,6 +989,25 @@ describe('HousingAnnouncementDetailPanel', () => {
 
       expect(within(screen.getByRole('group', { name: '주택형' })).getAllByRole('button').map((chip) => chip.textContent)).toEqual(['36A', '44A'])
       expect(screen.queryByRole('button', { name: '가람마을 평면도 보기' })).toBeNull()
+    })
+
+    it('단지에는 글자 없이 26만 있어도, 공고가 모집하는 26A에는 지난 공고의 26B 평면도를 잇지 않는다', async () => {
+      const past = { housingTypeIds: ['301'], source: { ...floorPlan('').source, url: 'https://apply.lh.or.kr/past' } }
+      const row = supplyRow({ displayHousingTypeName: '26A', housingType: { ...supplyRow().housingType!, name: '26' } })
+      const show = (...names: string[]) => render(
+        <ComplexFloorPlansContext value={createComplexFloorPlanStore(async () => names.map((name) => floorPlan(name, past)))}>
+          <HousingAnnouncementDetailPanel detail={detail({ supplyRows: [row] })} onClose={vi.fn()} />
+        </ComplexFloorPlansContext>,
+      )
+      const different = show('26B')
+      await act(async () => {})
+      expect(screen.queryByRole('button', { name: /평면도 보기/ })).toBeNull()
+      different.unmount()
+
+      show('26B', '26')
+      fireEvent.click(await screen.findByRole('button', { name: '새솔마을 평면도 보기' }))
+      expect(screen.getByRole('dialog', { name: '26형 평면도' })).toBeVisible()
+      expect(screen.queryByRole('group', { name: '주택형' })).toBeNull()
     })
 
     it('평면도 창이 카드를 덮으면 지도에서 그 단지의 강조를 푼다', async () => {

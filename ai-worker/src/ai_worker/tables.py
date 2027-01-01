@@ -307,10 +307,13 @@ def _table_field_columns(rows: list[list[str | None]], row_index: int | None = N
         # 공급대상 칸의 '예비신혼부부'는 예비자 수가 아니다(울산다운2 A-9블록: 데이터 행도 머리글 후보로 읽힌다).
         # '(예비) 신혼부부'처럼 괄호로 적은 열도 같다(SH 신정도시마을: 금회 공급호수 > 일반공급 | (예비) 신혼부부·한부모가족 우선공급).
         "reserveCount": lambda header: bool(re.search(r"예비(?!\)?(?:신혼|부부))(?:입주자)?", header))
-            and not re.search(r"잔여|기존|현재|대기|공고일기준", header),
+            # 일정표의 '예비입주자 당첨발표'는 날짜 열이다.
+            and not re.search(r"잔여|기존|현재|대기|공고일기준|발표", header),
         # 모집호수를 입주자·예비자로 나눈 표의 입주자 열도 당첨자 수다(예비입주자는 아니다). 모집수는 이 당첨자 수다(source_check).
         # 예비당첨자 열은 예비자 수다(경주·영천 국민임대: 당첨자·예비당첨자 열이 나란히 있다).
-        "supplyHouseholdCount": lambda header: bool(re.search(r"(?<!예비)당첨(?:자|인원|호수)|(?<!예비)입주자(?![가-힣])", header)),
+        "supplyHouseholdCount": lambda header: bool(re.search(r"(?<!예비)당첨(?:자|인원|호수)|(?<!예비)입주자(?![가-힣])", header)
+            # 일정표의 '당첨자 발표'는 날짜 열이다.
+            and not re.search(r"발표", header)),
         # 공급호수를 우선·일반 공급으로 나눈 표(행복주택)의 두 하위 열. 모집수는 둘의 합이다(source_check.recruitment_count).
         # 임대조건을 우선·일반 신청자 묶음으로 나눈 금액 열이나 '예비자 > 일반공급'처럼 다른 수량 아래의 구분은 아니다.
         # '공급호수' 아래 하위 머리글을 '우선'·'일반'으로만 적은 표(구리갈매 A-1BL)도 같다.
@@ -1182,6 +1185,17 @@ def _looks_like_supply_grid(cells: list[list[str | None]]) -> bool:
     return bool(_HOUSING_TYPE_HEAD.search(head)) or areas >= 2
 
 
+def _is_schedule(cells: list[list[str | None]]) -> bool:
+    """단지·주택형마다 신청·접수일이나 발표일을 적은 일정표인지(제천장락1, 충주 매입임대). 공급표와 머리글이 겹치지만 모집수·면적·금액 열이 없다.
+    공급표로 보면 본문 단계가 이 표를 받지 못해 접수·발표 날짜를 모두 비운다."""
+    head = " ".join(_compact(cell) for row in cells[:2] for cell in row)
+    columns = _table_field_columns(cells)
+    # '모집가구'나 남·여로 나뉜 모집호수 열은 필드로 읽지 못해도 공급표의 열이다.
+    counted = re.search(r"모집(?:호수|세대수|인원|가구)|공급(?:호수|세대)", head)
+    return bool(re.search(r"접수|발표|신청(?:일시|기간)", head)) and not counted and not columns.keys() & {
+        *COUNT_COLUMNS, "exclusiveArea", "commonArea", "supplyArea", "constructedHouseholdCount", "rentalDeposit", "monthlyRent", "convertedDeposit"}
+
+
 def _mark_supply_tables(tables: list[DetectedTable], page_number: int,
                         previous_supply: SupplyContinuation | None) -> list[DetectedTable]:
     """표 머리글을 우선 보고, 바로 앞 공급표와 열 수가 같은 머리글 없는 이어짐도 공급표로 분류한다.
@@ -1191,7 +1205,7 @@ def _mark_supply_tables(tables: list[DetectedTable], page_number: int,
     for table in tables:
         columns = max((len(row) for row in table.cells), default=0)
         head = " ".join(_compact(cell) for row in table.cells[:4] for cell in row)
-        explicit = bool(_SUPPLY_TABLE_HEADER.search(head)) and columns >= 3
+        explicit = bool(_SUPPLY_TABLE_HEADER.search(head)) and columns >= 3 and not _is_schedule(table.cells)
         # 공용면적은 날짜처럼 보이기도 한다(12.10). 그 줄에 날짜일 수 없는 면적이 있으면 함께 센다.
         area_values = sum(len(_LONE_AREA.findall(text)) for text in (" ".join(cell or "" for cell in row) for row in table.cells) if _areas(text))
         money_values = sum(len(_MONEY_CELL.findall(cell or "")) for row in table.cells for cell in row)
