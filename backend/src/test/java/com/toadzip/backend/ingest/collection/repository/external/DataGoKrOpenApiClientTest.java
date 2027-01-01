@@ -10,6 +10,7 @@ import java.net.URI;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -97,6 +98,26 @@ class DataGoKrOpenApiClientTest {
                 .isInstanceOfSatisfying(ExternalDataRequestException.class, failure -> {
                     assertThat(failure.getMessage()).startsWith("LH 공고 외부 API가 서버 수집 키를 거부했습니다(resultCode=30)");
                     assertThat(failure.toString()).doesNotContain("rejected-test-key");
+                    assertThat(failure.isRateLimited()).isFalse();
+                });
+        server.verify();
+    }
+
+    /** 포털은 원천 기관에 닿지 못한 것도 HTTP 200으로 알린다. 이유를 남기지 않으면 관리자가 무엇이 실패했는지 알 수 없다. */
+    @ParameterizedTest
+    @CsvSource({"01, APPLICATION_ERROR, true", "04, HTTP_ERROR, true", "05, SERVICETIMEOUT_ERROR, true", "12, NO_OPENAPI_SERVICE_ERROR, false"})
+    void HTTP_200으로_온_게이트웨이_오류는_이유를_남기고_일시_오류만_다시_시도한다(String code, String error, boolean retryable) {
+        RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        server.expect(request -> { }).andRespond(withSuccess(
+                "{\"OpenAPI_ServiceResponse\":{\"cmmMsgHeader\":{\"errMsg\":\"" + error
+                        + "\",\"returnAuthMsg\":\"오류\",\"returnReasonCode\":\"" + code + "\"}}}",
+                MediaType.APPLICATION_JSON));
+
+        assertThatThrownBy(() -> client(builder).get("list", new LinkedMultiValueMap<>()))
+                .isInstanceOfSatisfying(ExternalDataRequestException.class, failure -> {
+                    assertThat(failure).hasMessage("마이홈 단지 외부 API 게이트웨이 오류: resultCode=" + code + ", " + error);
+                    assertThat(failure.isRetryable()).isEqualTo(retryable);
                     assertThat(failure.isRateLimited()).isFalse();
                 });
         server.verify();

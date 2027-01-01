@@ -23,6 +23,8 @@ public class DataGoKrOpenApiClient {
 
     /** 공공데이터포털 게이트웨이가 키를 받지 않을 때의 사유 코드(접근 거부·미등록 키·기간 만료·미등록 IP). */
     private static final Set<String> SERVICE_KEY_REJECTED_CODES = Set.of("20", "30", "31", "32");
+    /** 포털 내부 오류(01), 기관 응답 처리 실패(04), 기관 연결 실패·시간 초과(05). 잠시 뒤에는 정상으로 돌아온다. */
+    private static final Set<String> TRANSIENT_GATEWAY_CODES = Set.of("01", "04", "05");
 
     private static final Pattern XML_REASON_CODE =
             Pattern.compile("<returnReasonCode>\\s*(\\d+)\\s*</returnReasonCode>");
@@ -163,6 +165,18 @@ public class DataGoKrOpenApiClient {
                     !DAILY_RATE_LIMIT_CODE.equals(code)
             );
         }
+        if (!code.isBlank()) {
+            throw gatewayFailure(code, header.path("errMsg").asString(""));
+        }
+    }
+
+    /** 포털은 기관 API에 닿지 못한 것도 HTTP 200으로 알린다. */
+    private ExternalDataRequestException gatewayFailure(String code, String error) {
+        String message = sourceName + " 외부 API 게이트웨이 오류: resultCode=" + code + ", " + error;
+        if (TRANSIENT_GATEWAY_CODES.contains(code)) {
+            return ExternalDataRequestException.retryable(message);
+        }
+        return new ExternalDataRequestException(message);
     }
 
     private String serviceKeyRejectedMessage(String reason) {

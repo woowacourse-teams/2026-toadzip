@@ -6,6 +6,7 @@ import com.toadzip.backend.ingest.collection.domain.ExternalDataSource;
 import com.toadzip.backend.ingest.collection.dto.ExternalDataCollectionReport;
 import com.toadzip.backend.ingest.collection.repository.external.ExternalDataRequestException;
 import com.toadzip.backend.ingest.collection.service.ExternalDataCallFailureException;
+import com.toadzip.backend.ingest.collection.service.ExternalDataOutage;
 import com.toadzip.backend.ingest.collection.service.ExternalDataRetryExecutor;
 import com.toadzip.backend.ingest.failure.service.ExternalDataFailureRecorder;
 import com.toadzip.backend.ingest.lh.collection.announcementcatalog.domain.LhAnnouncementCatalogSourceView;
@@ -122,7 +123,7 @@ public class LhAnnouncementPageCollectionService {
         catch (ExternalDataCallFailureException | ExternalDataRequestException exception) {
             failures.record(ExternalDataSource.LH_ANNOUNCEMENT_PAGE, request, exception, log,
                     "LH 공고 페이지의 평면도를 받지 못했습니다");
-            if (isUnreachable(exception)) {
+            if (ExternalDataOutage.causedBy(exception)) {
                 return Outcome.UNREACHABLE;
             }
             store.saveUnreadable(target.getPanId(), target.getChangedAt());
@@ -131,16 +132,6 @@ public class LhAnnouncementPageCollectionService {
         store.saveCollected(target.getPanId(), target.getChangedAt(), complexes);
         failures.resolve(ExternalDataSource.LH_ANNOUNCEMENT_PAGE, request);
         return Outcome.STORED;
-    }
-
-    /** 연결 장애·서버 오류·호출 제한은 그 공고의 문제가 아니므로 페이지에 남기지 않고 다음 실행에서 바로 다시 받는다. */
-    private static boolean isUnreachable(RuntimeException exception) {
-        Throwable cause = exception;
-        if (exception instanceof ExternalDataCallFailureException failure) {
-            cause = failure.getCause();
-        }
-        return cause instanceof ExternalDataRequestException request
-                && (request.isRetryable() || request.isRateLimited());
     }
 
     private enum Outcome {

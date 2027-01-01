@@ -5,8 +5,11 @@ import com.toadzip.backend.ingest.failure.domain.ExternalDataCollectionFailure;
 import com.toadzip.backend.ingest.failure.domain.ExternalDataFailureStatus;
 import java.time.Instant;
 import java.util.Collection;
+import java.util.Comparator;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.BinaryOperator;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -45,6 +48,14 @@ public class ExternalDataFailureStore {
         return failureRepository.findAllBySourceAndRequestDescriptionInAndStatus(
                 source, requestDescriptions, ExternalDataFailureStatus.PENDING
         ).stream().map(ExternalDataCollectionFailure::getRequestDescription).collect(Collectors.toUnmodifiableSet());
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, Instant> findPendingOccurrences(ExternalDataSource source, String requestDescriptionPrefix) {
+        return failureRepository.findAllBySourceAndStatusAndRequestDescriptionStartingWith(
+                source, ExternalDataFailureStatus.PENDING, requestDescriptionPrefix
+        ).stream().collect(Collectors.toUnmodifiableMap(ExternalDataCollectionFailure::getRequestDescription,
+                ExternalDataCollectionFailure::getLastOccurredAt, BinaryOperator.maxBy(Comparator.naturalOrder())));
     }
 
     @Transactional

@@ -7,6 +7,7 @@ import com.toadzip.backend.ingest.collection.domain.ExternalDataSource;
 import com.toadzip.backend.ingest.collection.dto.ExternalDataCollectionReport;
 import com.toadzip.backend.ingest.collection.repository.external.ExternalDataRequestException;
 import com.toadzip.backend.ingest.collection.service.ExternalDataCallFailureException;
+import com.toadzip.backend.ingest.collection.service.ExternalDataOutage;
 import com.toadzip.backend.ingest.collection.service.ExternalDataRetryExecutor;
 import com.toadzip.backend.ingest.failure.service.ExternalDataFailureRecorder;
 import com.toadzip.backend.ingest.kapt.domain.KaptComplex;
@@ -43,6 +44,8 @@ public class KaptComplexCollectionService {
     private final KaptClient client;
     private final KaptStore store;
     private final KaptComplexLinks links;
+    private final KaptTargets targets;
+    private final KaptInitialFill initialFill;
     private final ExternalDataRetryExecutor retryExecutor;
     private final ExternalDataFailureRecorder failures;
     private final KaptProperties properties;
@@ -50,7 +53,9 @@ public class KaptComplexCollectionService {
 
     public ExternalDataCollectionReport collect() {
         IngestExecutionScope.requireHeld();
-        return collectListings().plus(collectInfos());
+        ExternalDataCollectionReport listings = collectListings();
+        initialFill.fillMissing();
+        return listings.plus(collectInfos());
     }
 
     private ExternalDataCollectionReport collectListings() {
@@ -108,13 +113,13 @@ public class KaptComplexCollectionService {
 
     private ExternalDataCollectionReport collectInfos() {
         Instant now = clock.instant();
-        List<String> targets = store.findAllComplexes().stream().filter(complex -> complex.needsInfo(now))
-                .map(KaptComplex::getKaptCode).sorted().limit(properties.infosPerRun()).toList();
+        List<String> kaptCodes = targets.choose(ExternalDataSource.KAPT_COMPLEX, store.findAllComplexes().stream()
+                .filter(complex -> complex.needsInfo(now)).map(KaptComplex::getKaptCode), properties.infosPerRun());
         BoardRequests requests = requests();
-        IngestExecutionScope.beginWork("K-apt 단지 기본정보 수집", "단지", targets.size());
+        IngestExecutionScope.beginWork("K-apt 단지 기본정보 수집", "단지", kaptCodes.size());
         int stored = 0;
         int failed = 0;
-        for (String kaptCode : targets) {
+        for (String kaptCode : kaptCodes) {
             if (requests.halted()) {
                 break;
             }
@@ -126,18 +131,20 @@ public class KaptComplexCollectionService {
             }
             IngestExecutionScope.workCompleted();
         }
-        return report(stored, failed, requests, targets.size() - stored - failed);
+        return report(stored, failed, requests, kaptCodes.size() - stored - failed);
     }
 
     private boolean collectInfo(String kaptCode, BoardRequests requests) {
-        String request = "kaptCode=" + kaptCode;
+        String request = KaptTargets.request(kaptCode);
         try {
             store.saveInfo(kaptCode, requests.send(request, () -> client.fetchBasicInfo(kaptCode)));
         }
         catch (ExternalDataCallFailureException | ExternalDataRequestException exception) {
             failures.record(ExternalDataSource.KAPT_COMPLEX, request, exception, log,
                     "K-apt 단지 기본정보를 받지 못했습니다");
-            store.markFailed(kaptCode);
+            if (!ExternalDataOutage.causedBy(exception)) {
+                store.markFailed(kaptCode);
+            }
             return false;
         }
         failures.resolve(ExternalDataSource.KAPT_COMPLEX, request);

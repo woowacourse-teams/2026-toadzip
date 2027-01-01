@@ -7,6 +7,7 @@ import com.toadzip.backend.ingest.collection.domain.ExternalDataSource;
 import com.toadzip.backend.ingest.collection.dto.ExternalDataCollectionReport;
 import com.toadzip.backend.ingest.collection.repository.external.ExternalDataRequestException;
 import com.toadzip.backend.ingest.collection.service.ExternalDataCallFailureException;
+import com.toadzip.backend.ingest.collection.service.ExternalDataOutage;
 import com.toadzip.backend.ingest.collection.service.ExternalDataRetryExecutor;
 import com.toadzip.backend.ingest.failure.service.ExternalDataFailureRecorder;
 import com.toadzip.backend.ingest.kapt.domain.KaptComplex;
@@ -42,6 +43,7 @@ public class KaptMaintenanceFeeCollectionService {
     private final KaptClient client;
     private final KaptStore store;
     private final KaptComplexLinks links;
+    private final KaptTargets targets;
     private final ExternalDataRetryExecutor retryExecutor;
     private final ExternalDataFailureRecorder failures;
     private final KaptProperties properties;
@@ -77,33 +79,34 @@ public class KaptMaintenanceFeeCollectionService {
         Set<String> linked = new HashSet<>(links.findAll().values());
         Map<String, KaptMaintenanceFee> collected = store.findAllFeesOf(month).stream()
                 .collect(toMap(KaptMaintenanceFee::getKaptCode, Function.identity()));
-        return store.findAllComplexes().stream()
+        return targets.choose(ExternalDataSource.KAPT_MAINTENANCE_FEE, store.findAllComplexes().stream()
                 .filter(complex -> linked.contains(complex.getKaptCode()) && !complex.isResting(now))
                 .map(KaptComplex::getKaptCode)
                 .filter(kaptCode -> {
                     KaptMaintenanceFee fee = collected.get(kaptCode);
                     return fee == null || fee.needsCollection(now);
-                })
-                .sorted().limit(properties.feesPerRun()).toList();
+                }), properties.feesPerRun());
     }
 
     private boolean collect(String kaptCode, YearMonth month, BoardRequests requests) {
-        String request = "kaptCode=" + kaptCode + ", searchDate=" + month;
+        String request = KaptTargets.feeRequest(kaptCode, month);
         Map<KaptFeeItem, Map<String, Long>> items = new EnumMap<>(KaptFeeItem.class);
         try {
             for (KaptFeeItem item : KaptFeeItem.values()) {
-                items.put(item, requests.send(request + ", 항목=" + item,
+                items.put(item, requests.send(KaptTargets.feeItemRequest(kaptCode, month, item),
                         () -> client.fetchFee(kaptCode, month, item)));
             }
         }
         catch (ExternalDataCallFailureException | ExternalDataRequestException exception) {
             failures.record(ExternalDataSource.KAPT_MAINTENANCE_FEE, request, exception, log,
                     "K-apt 관리비를 받지 못했습니다");
-            store.markFailed(kaptCode);
+            if (!ExternalDataOutage.causedBy(exception)) {
+                store.markFailed(kaptCode);
+            }
             return false;
         }
         store.saveFee(kaptCode, month, new KaptFeeAmounts(items));
-        failures.resolveStartingWith(ExternalDataSource.KAPT_MAINTENANCE_FEE, "kaptCode=" + kaptCode + ",");
+        failures.resolveStartingWith(ExternalDataSource.KAPT_MAINTENANCE_FEE, KaptTargets.request(kaptCode) + ",");
         return true;
     }
 }

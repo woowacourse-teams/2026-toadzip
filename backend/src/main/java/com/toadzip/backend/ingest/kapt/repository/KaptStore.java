@@ -6,6 +6,7 @@ import com.toadzip.backend.ingest.kapt.domain.KaptBasicInfo;
 import com.toadzip.backend.ingest.kapt.domain.KaptComplex;
 import com.toadzip.backend.ingest.kapt.domain.KaptFeeAmounts;
 import com.toadzip.backend.ingest.kapt.domain.KaptFeeItem;
+import com.toadzip.backend.ingest.kapt.domain.KaptInitialComplex;
 import com.toadzip.backend.ingest.kapt.domain.KaptListing;
 import com.toadzip.backend.ingest.kapt.domain.KaptMaintenanceFee;
 import com.toadzip.backend.writeownership.service.WriteOwnershipGuard;
@@ -102,14 +103,58 @@ public class KaptStore {
         complexes.findByKaptCode(kaptCode).orElseThrow().describe(info, clock.instant());
     }
 
+    /** 기본정보를 받은 적 없는 단지만 채운다. @return 채운 단지 수 */
+    @Transactional
+    public int fillMissingInfos(Collection<KaptInitialComplex> initial) {
+        ownership.verifyWrite();
+        Instant now = clock.instant();
+        Map<String, KaptInitialComplex> byCode = initial.stream()
+                .collect(toMap(KaptInitialComplex::kaptCode, Function.identity()));
+        List<KaptComplex> blank = complexes.findAll().stream()
+                .filter(complex -> complex.getInfoCollectedAt() == null && byCode.containsKey(complex.getKaptCode()))
+                .toList();
+        blank.forEach(complex -> complex.describe(byCode.get(complex.getKaptCode()).info(), now));
+        return blank.size();
+    }
+
+    /** 저장된 금액이 없는 달만 채운다. @return 채운 관리비 수 */
+    @Transactional
+    public int fillMissingFees(Collection<KaptInitialComplex> initial) {
+        ownership.verifyWrite();
+        List<YearMonth> months = initial.stream().flatMap(complex -> complex.commonTotals().keySet().stream())
+                .distinct().toList();
+        return months.stream().mapToInt(month -> fillMissingFees(month, initial)).sum();
+    }
+
+    private int fillMissingFees(YearMonth month, Collection<KaptInitialComplex> initial) {
+        Map<String, KaptMaintenanceFee> stored = feesByCode(month);
+        List<KaptInitialComplex> missing = initial.stream()
+                .filter(complex -> complex.commonTotals().containsKey(month))
+                .filter(complex -> Optional.ofNullable(stored.get(complex.kaptCode()))
+                        .filter(KaptMaintenanceFee::isPublished).isEmpty())
+                .toList();
+        missing.forEach(complex -> collected(
+                stored.getOrDefault(complex.kaptCode(), KaptMaintenanceFee.of(complex.kaptCode(), month)),
+                KaptFeeAmounts.ofTotal(complex.commonTotals().get(month))));
+        return missing.size();
+    }
+
+    private Map<String, KaptMaintenanceFee> feesByCode(YearMonth month) {
+        return findAllFeesOf(month).stream().collect(toMap(KaptMaintenanceFee::getKaptCode, Function.identity()));
+    }
+
     @Transactional
     public void saveFee(String kaptCode, YearMonth month, KaptFeeAmounts amounts) {
         ownership.verifyWrite();
         KaptMaintenanceFee fee = fees.findByKaptCodeAndFeeMonth(kaptCode, month.atDay(1))
                 .orElseGet(() -> KaptMaintenanceFee.of(kaptCode, month));
+        collected(fee, amounts);
+        complexes.findByKaptCode(kaptCode).orElseThrow().recovered();
+    }
+
+    private void collected(KaptMaintenanceFee fee, KaptFeeAmounts amounts) {
         fee.collected(mapper.writeValueAsString(amounts.items()), amounts.isPublished(), clock.instant());
         fees.save(fee);
-        complexes.findByKaptCode(kaptCode).orElseThrow().recovered();
     }
 
     @Transactional
