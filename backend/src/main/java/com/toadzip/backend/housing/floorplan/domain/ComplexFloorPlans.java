@@ -161,7 +161,7 @@ public final class ComplexFloorPlans {
     /** 단지 주택형을 면적으로만 나눈 원천에서는 한 주택형이 여러 형("59AH", "59CH")을 품는다. 그 평면도를 모두 잇는다. */
     private static List<Long> soleUnitOfWrittenArea(FloorPlan plan, Set<UnitCode> codes, Collection<Unit> units) {
         List<Unit> sameArea = units.stream().filter(unit -> plan.hasArea(unit.exclusiveArea())).toList();
-        if (sameArea.size() != 1 || !mayBeSameUnit(codes, sameArea.getFirst())) {
+        if (sameArea.size() != 1 || lettersDiffer(codes, sameArea.getFirst())) {
             return List.of();
         }
         return List.of(sameArea.getFirst().housingTypeId());
@@ -181,6 +181,12 @@ public final class ComplexFloorPlans {
             return List.of();
         }
         return List.of(sameArea.getFirst().housingTypeId());
+    }
+
+    /** 전용면적이 같으면 이름의 면적 숫자는 보지 않는다. 이름에 공급면적("36.4000")을 적는 공고가 있다. */
+    private static boolean lettersDiffer(Set<UnitCode> codes, Unit unit) {
+        return !codes.isEmpty() && !unit.codes().isEmpty()
+                && codes.stream().noneMatch(code -> unit.codes().stream().anyMatch(code::mayShareLetter));
     }
 
     /** 형 글자가 서로 다르게 적힌 집은 면적이 같아도 다른 집이다. */

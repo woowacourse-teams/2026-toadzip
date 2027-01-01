@@ -348,9 +348,15 @@ describe('HousingComplexDetailPanel', () => {
     expect(panel).not.toHaveTextContent('월세 200,000원')
   })
 
-  it("빈칸을 채우려고 넣은 준공일 '1111-11-11'은 보이지 않는다", () => {
-    const { panel } = renderPanel(detailWith({ completionDate: '1111-11-11' }))
+  it.each(['1111-11-11', '9999-12-31'])('빈칸을 채우려고 넣은 준공일 %s은 보이지 않는다', (completionDate) => {
+    const { panel } = renderPanel(detailWith({ completionDate }))
     expect(factValue(panel, '준공')).toBeNull()
+  })
+
+  it('몇 년 뒤 준공할 단지의 준공 예정은 그대로 보인다', () => {
+    const year = new Date().getFullYear() + 5
+    const { panel } = renderPanel(detailWith({ completionDate: `${year}-12-31` }))
+    expect(factValue(panel, '준공')).toBe(`${year}년 12월`)
   })
 
   it('아는 단지 정보만 보이고 0과 없음은 값으로 다룬다', () => {

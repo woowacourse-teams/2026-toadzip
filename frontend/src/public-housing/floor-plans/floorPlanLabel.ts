@@ -8,9 +8,10 @@ export interface FloorPlanLabel {
 }
 
 /** 기관이 적은 이름을 주택형과 덧붙인 말로 나눈다. 숫자뿐인 이름은 면적이나 층으로 읽히므로 무엇인지 밝힌다. */
-export function floorPlanLabel({ typeName }: Pick<ComplexFloorPlan, 'typeName'>): FloorPlanLabel {
+export function floorPlanLabel({ typeName, exclusiveArea }: Pick<ComplexFloorPlan, 'typeName' | 'exclusiveArea'>): FloorPlanLabel {
   if (/^\d+$/.test(typeName)) return { name: `${typeName}형`, note: null }
-  if (/^\d+\.\d+$/.test(typeName)) return { name: `${typeName}㎡`, note: null }
+  // 형 이름에 공급면적을 적은 공고가 있어, 전용면적과 다르면 집의 면적으로 읽히지 않게 한다.
+  if (/^\d+\.\d+$/.test(typeName)) return { name: `${typeName}${exclusiveArea === null || Math.abs(Number(typeName) - exclusiveArea) < 0.01 ? '㎡' : '형'}`, note: null }
   const [, name, note] = /^([^([]*[^([\s])\s*[([](.+)[)\]]$/.exec(typeName) ?? []
   // '26A(청년) (주거약자용)'처럼 괄호가 이어지면 가운데에서 잘리므로 그대로 둔다.
   return name && note && closesInOrder(note) ? { name, note } : { name: typeName, note: null }

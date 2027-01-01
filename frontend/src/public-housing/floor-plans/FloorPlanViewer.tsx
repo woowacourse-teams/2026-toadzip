@@ -18,6 +18,8 @@ import styles from './FloorPlanViewer.module.css'
 export interface FloorPlanHousingType {
   readonly housingTypeId: string
   readonly exclusiveArea: number | null
+  /** 공고가 단지와 다르게 적은 주택형 이름. 단지에는 '26'만 있어도 공고는 '26A'를 모집한다. */
+  readonly noticeName?: string
 }
 
 const OPEN_DATA = 'OPEN_DATA'
