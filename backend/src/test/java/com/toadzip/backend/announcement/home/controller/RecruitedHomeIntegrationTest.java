@@ -261,6 +261,19 @@ class RecruitedHomeIntegrationTest {
     }
 
     @Test
+    void 주택목록을_저장하며_공개하면_공개한_것이_수정_이력에_남는다() throws Exception {
+        ObjectNode request = request(groupedList());
+        request.put("publish", true);
+
+        save(request).andExpect(status().isOk());
+
+        assertThat(jdbc.queryForMap("""
+                SELECT before_value::jsonb ->> 'published' AS before, after_value::jsonb ->> 'published' AS after
+                FROM admin_data_changes WHERE action = 'REPLACE_HOMES'
+                """)).containsEntry("before", "false").containsEntry("after", "true");
+    }
+
+    @Test
     void 주택군_하나라도_예비_모집인원을_비우면_아는_수만_더해_전체로_보이지_않고_다시_읽을_때_저장한_수를_알려_준다() throws Exception {
         byte[] twoGroups = XlsxFixture.sheet().row("주택군", "주소", "호", "임대보증금")
                 .row("서울 중구", "서울특별시 중구 세종대로 110 (태평로1가, 두꺼비빌)", 201, 1000000)

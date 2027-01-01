@@ -43,7 +43,7 @@ const fieldLabels: Record<SourceCategory, Record<string, string>> = {
   LH_ANNOUNCEMENT_CATALOG: {
     PAN_NM: '공고명', PAN_ID: '공고 식별자', PAN_SS: '공고 상태', CNP_CD_NM: '지역명',
     AIS_TP_CD_NM: '공고유형명', UPP_AIS_TP_NM: '상위 공고유형명',
-    PAN_NT_ST_DT: '공고일', PAN_DT: '게시일', CLSG_DT: '마감일',
+    PAN_NT_ST_DT: '게시일', PAN_DT: '공고일', CLSG_DT: '마감일',
     DTL_URL: '공고 원문 URL', DTL_URL_MOB: '모바일 공고 원문 URL',
     CCR_CNNT_SYS_DS_CD: '연계 시스템 구분코드', UPP_AIS_TP_CD: '상위 공고유형 코드',
     AIS_TP_CD: '공고유형 코드', SPL_INF_TP_CD: '공급정보 유형코드',
