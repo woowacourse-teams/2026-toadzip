@@ -63,9 +63,17 @@ public final class GhAnnouncementFixtures {
                         <tr><th scope="row">공고일</th><td colspan="3" class="txt_l">%s</td></tr>
                         <tr><th scope="row">공고문</th><td colspan="3" class="txt_l">
                             <p><a href="https://apply-cdn.gh.or.kr/sr/%s/selectFileDown.do?pbancNo=%s&atchFileSn=1604944&atchFileDtlSn=12&mode=1&v=1">
-                                모집공고문.hwp (821760 Byte) <img src="/images/sub/hwp.png" alt="hwp 파일"></a></p>
+                                모집공고문.hwp (821760 Byte) <img src="/images/sub/hwp.png" alt="hwp 파일"></a>
+                                <a href="https://apply-cdn.gh.or.kr/sr/%s/selectFileDown.do?pbancNo=%s&atchFileSn=1604944&atchFileDtlSn=12&mode=1&v=1">
+                                    <img src="/images/common/btn_atch_download.png" alt="첨부파일 다운로드 버튼"></a>
+                                <a href="https://apply.gh.or.kr/baoview/view/4b7824b31959429089324bce0aea596b" target="_blank" title="새 탭 열림">
+                                    <img src="/images/common/btn_atch_preview.png" alt="첨부파일 미리보기 버튼"></a></p>
                             <p><a href="https://apply-cdn.gh.or.kr/sr/%s/selectFileDown.do?pbancNo=%s&atchFileSn=1604944&atchFileDtlSn=13&mode=1&v=1">
-                                모집공고문.pdf (1207812 Byte) <img src="/images/sub/pdf.png" alt="pdf 파일"></a></p>
+                                모집공고문.pdf (1207812 Byte) <img src="/images/sub/pdf.png" alt="pdf 파일"></a>
+                                <a href="https://apply-cdn.gh.or.kr/sr/%s/selectFileDown.do?pbancNo=%s&atchFileSn=1604944&atchFileDtlSn=13&mode=1&v=1">
+                                    <img src="/images/common/btn_atch_download.png" alt="첨부파일 다운로드 버튼"></a>
+                                <a href="https://apply.gh.or.kr/baoview/view/44809ba4f80706228ac62d1d9a5d275b" target="_blank" title="새 탭 열림">
+                                    <img src="/images/common/btn_atch_preview.png" alt="첨부파일 미리보기 버튼"></a></p>
                         </td></tr>
                     </tbody></table>
                     <h5 class="subcont_title">공급정보</h5>
@@ -151,6 +159,7 @@ public final class GhAnnouncementFixtures {
                 </script>
                 </body></html>
                 """.formatted(row.title(), row.supplyType(), postedDate,
+                board.code(), row.pbancNo(), board.code(), row.pbancNo(),
                 board.code(), row.pbancNo(), board.code(), row.pbancNo(), board.code());
     }
 
