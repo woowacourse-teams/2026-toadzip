@@ -127,6 +127,12 @@ public class GhAnnouncementHtmlParser {
             attachment.put("fileSize", name.group(2));
             attachment.put("downloadUrl", url);
         }
+        // 한 파일만 이름을 잃어도 첨부 하나가 조용히 빠지지 않게, 아이콘 링크가 가리키는 파일도 이름 있는 첨부에 있어야 한다.
+        require(links.stream().filter(link -> !link.hasText())
+                        .map(link -> UriComponentsBuilder.fromUriString(link.attr("href")).build().getQueryParams())
+                        .filter(query -> query.containsKey("atchFileSn"))
+                        .allMatch(query -> fileKeys.contains(query.getFirst("atchFileSn") + ":" + query.getFirst("atchFileDtlSn"))),
+                "GH 공고문 파일 중 이름이 없는 것이 있습니다.");
         return JSON.writeValueAsString(result);
     }
 

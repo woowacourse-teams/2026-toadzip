@@ -211,6 +211,17 @@ class GhAnnouncementHtmlParserTest {
     }
 
     @Test
+    void 공고문_파일_가운데_하나만_이름이_없어도_남은_파일만_저장하지_않고_읽지_못한_첨부로_남긴다() {
+        var document = Jsoup.parse(detail(GhAnnouncementBoard.RENTAL_HOUSE, ROW));
+        document.select("a[href*=atchFileDtlSn=13]").stream().filter(Element::hasText).forEach(Element::remove);
+
+        var content = parser.parse(document.html(), GhAnnouncementBoard.RENTAL_HOUSE, entry(ROW));
+
+        assertThat(content.attachments()).isNull();
+        assertThat(content.unreadParts()).containsExactly("첨부");
+    }
+
+    @Test
     void 모두_읽은_상세는_읽지_못한_부분이_없다() {
         var content = parser.parse(detail(GhAnnouncementBoard.RENTAL_HOUSE, ROW), GhAnnouncementBoard.RENTAL_HOUSE,
                 entry(ROW));
