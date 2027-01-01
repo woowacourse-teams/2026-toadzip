@@ -35,12 +35,20 @@ describe('toHousingAnnouncementDetailData', () => {
   it('신규 모집으로 분류된 공고도 모집 수 없이 여러 대상이 함께 쓰는 예비입주자 수만 있으면 예비입주자 모집이다', () => {
     const row = announcementDetail().supplyRows[0]!
     const waitlistOnly = (sharedSupplyHouseholdCount: { count: number, targets: string[] } | null, sharedWaitlistCount: { count: number, targets: string[] } | null) =>
-      toHousingAnnouncementDetailData(announcementDetail({ recruitmentType: 'NEW', supplyRows: [{ ...row, targets: ['1순위', '2순위'].map((target) => ({
+      toHousingAnnouncementDetailData(announcementDetail({ recruitmentType: 'NEW', supplyRows: [{ ...row, totalSupplyHouseholdCount: null, targets: ['1순위', '2순위'].map((target) => ({
         ...row.targets[0]!, target, supplyHouseholdCount: null, waitlistCount: null, sharedSupplyHouseholdCount, sharedWaitlistCount })) }] })).waitlistOnly
     const shared = { count: 69, targets: ['1순위', '2순위'] }
     expect(waitlistOnly(null, shared)).toBe(true)
     expect(waitlistOnly(shared, shared)).toBe(false)
     expect(waitlistOnly(null, null)).toBe(false)
+  })
+
+  it.each([[19, false], [15, false], [null, true]])('신규 모집 공고의 여러 대상이 예비입주자 15명을 함께 쓰고 주택형 전체가 %s이면 예비입주자만 모집하는지: %s', (total, expected) => {
+    const row = announcementDetail().supplyRows[0]!
+    const sharedWaitlistCount = { count: 15, targets: ['가군', '나군'] }
+    const result = toHousingAnnouncementDetailData(announcementDetail({ recruitmentType: 'NEW', supplyHouseholdCount: total, supplyRows: [{ ...row, totalSupplyHouseholdCount: total,
+      targets: ['가군', '나군'].map((target) => ({ ...row.targets[0]!, target, supplyHouseholdCount: null, waitlistCount: null, sharedWaitlistCount })) }] }))
+    expect(result.waitlistOnly).toBe(expected)
   })
 
   it('공고 상세 DTO의 코드와 중첩 데이터를 시안 B 표시 모델로 변환한다', () => {

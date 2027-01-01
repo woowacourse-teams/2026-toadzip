@@ -71,7 +71,7 @@ describe('IntegratedSearch', () => {
     const [first, second] = within(await screen.findByRole('region', { name: '공고' })).getAllByRole('listitem')
     expect(first).toHaveTextContent('구미 행복주택 모집경북 구미시 · 행복주택 · LH접수 기간 12월 28일 ~ 30일')
     expect(first).toHaveTextContent('D-5')
-    expect(second).toHaveTextContent('접수 마감구미 마감 공고LH12월 4일 공고')
+    expect(second).toHaveTextContent('접수 마감구미 마감 공고LH12월 4일 게시')
   })
 
   it('지하철역의 이름과 주소를 표시하고 선택한 지하철역을 전달한다', async () => {
@@ -94,7 +94,7 @@ describe('IntegratedSearch', () => {
     const announcements = await screen.findByRole('region', { name: '공고' })
     const applying = await within(announcements).findByRole('button', { name: /서울 공고/ })
     expect(within(applying).getByText('접수중')).toBeVisible()
-    expect(within(applying).getByText('9월 1일 공고')).toHaveAttribute('dateTime', '2026-09-01')
+    expect(within(applying).getByText('9월 1일 게시')).toHaveAttribute('dateTime', '2026-09-01')
     expect(within(within(announcements).getByRole('button', { name: /마감된 공고/ })).getByText('접수 마감')).toBeVisible()
     expect(within(announcements).getByText('LH')).toBeVisible()
   })

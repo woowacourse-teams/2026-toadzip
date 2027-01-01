@@ -41,7 +41,7 @@ const SUPPORTER_WITH_LIMIT = /^(.*부양)(?:하는 사람으로|하며|하고)\s
 const PLAIN_WORDS: readonly (readonly [RegExp, string])[] = [
   [/^무주택\s?세대\s?구성원$/, '세대원 모두 무주택'],
   [/무주택\s?세대\s?구성원/g, '무주택 세대 구성원'],
-  [/성년자/g, '성인'],
+  [/(?<!미)성년자/g, '성인'],
   [/생계(?:급여)?(?:\s또는\s|·)의료급여\s?수급자/g, '생계·의료급여 수급자'],
   [/주거급여수급자/g, '주거급여 수급자'],
   [/장애인등록증 교부자/g, '등록 장애인'],
@@ -102,13 +102,17 @@ function tableNameOf(condition: string) {
 function anyCaseQualifies(clauses: readonly ConditionClause[]) {
   if (clauses.length < 2) return false
   // '청약저축 가입'과 '본인 청약저축 가입'처럼 적은 말만 다른 기준도 되풀이한 것으로 본다.
-  const criteria = clauses.map((clause) => new Set([...splitPeople(clause).common, ...clause.people.map(withoutCommonTerms).filter(Boolean), ...clause.limits.flatMap(limitNames)]))
+  const criteria = clauses.map((clause) => new Set([...clause.people.flatMap(commonTerms), ...clause.people.map(withoutCommonTerms).filter(Boolean), ...clause.limits.flatMap(limitNames)]))
   return [...criteria[0]].filter((criterion) => criteria.every((others) => others.has(criterion))).length >= 2
 }
 
-/** 그 경우에만 해당하는 사람과, 거의 모든 자격에 있는 무주택·거주지·성인을 가른다. own이 비면 common이 곧 신청할 수 있는 사람이다. */
+/**
+ * 그 경우에만 해당하는 사람과, 거의 모든 자격에 있는 무주택·거주지·성인을 가른다. own이 비면 common이 곧 신청할 수 있는 사람이다.
+ * 원문 그대로 둔 문장이 이미 말한 것은 common이 아니라 told에 담는다.
+ */
 export function splitPeople({ people }: ConditionClause) {
-  return { own: people.map(withoutCommonTerms).filter(Boolean).join(', '), common: people.flatMap(commonTerms) }
+  const told = people.filter(tellsCommonTerms).flatMap(commonTerms)
+  return { own: people.map(withoutCommonTerms).filter(Boolean).join(', '), common: people.flatMap(commonTerms).filter((name) => !told.includes(name)), told }
 }
 
 /** 누가 신청할 수 있는지와 함께 보는 기준의 이름만 남긴다. 사람을 가르지 못하는 무주택·거주지·성인은 기준 쪽으로 옮긴다. */
@@ -122,7 +126,10 @@ export function summarizeCondition(condition: string): EligibilitySummary {
   const described = cases.some(({ own }) => own)
   // '일반공급 신혼부부 요건과 주거약자 요건을 모두 갖춘 자'는 앞 경우의 기준을 물려받는다. 기준이 없는 경우로 세지 않는다.
   const stated = cases.filter(({ own }) => !/요건.*갖춘/.test(own))
-  const criteria = sortByPresence(sameHomelessName((stated.length > 0 ? stated : cases).map(({ common, limits }) => described ? [...common, ...limits] : limits)))
+  const counted = stated.length > 0 ? stated : cases
+  // 일부 경우의 문장만 말한 것은 나머지 경우에만 있는 기준으로 읽히지 않게 그대로 센다.
+  const told = counted.flatMap((each) => each.told).filter((name) => counted.every((other) => other.told.includes(name)))
+  const criteria = sortByPresence(sameHomelessName(counted.map((each) => described ? [...each.common, ...each.told.filter((name) => !told.includes(name)), ...each.limits] : each.limits)))
   return {
     anyCase: anyCaseQualifies(clauses),
     people: [...new Set(cases.map(({ own, common }) => described ? own : common.join(', ')).filter(Boolean))],
@@ -180,7 +187,9 @@ const ADULT = /(?:^|\s)성인인?(?=\s|$)/
 const HOMELESS_HOUSEHOLD = /^.*(?:모두|전원) 무주택$|(?:(?<=[자족])인\s)?무주택 세대 구성원(?:인|으로)?/
 /** '혼인세대 구성원 모두 무주택'. 예비신혼부부는 지금 함께 사는 세대가 아니라 결혼해서 꾸릴 세대를 본다. */
 const HOMELESS_FUTURE_HOUSEHOLD = /^(?:혼인|구성될).*(?:모두|전원) 무주택$/
-const HOMELESS_SELF = /^본인 무주택$|무주택자/
+const HOMELESS_SELF = /^본인 무주택$|무주택자인?/
+/** 공통 조건을 문장으로 이어 적은 말. '무주택 세대 구성원이며', '무주택 세대 구성원(…)으로', '성인 또는 …'에서 낱말만 지우면 뜻을 알 수 없다. */
+const COMMON_IN_SENTENCE = /무주택 세대 구성원(?!(?:인|으로)?(?:\s|$))|무주택자(?!인?(?:\s|$))|성인 또는/
 
 /** 거의 모든 자격에 있어 사람을 가르지 못하는 말의 이름 */
 function commonTerms(person: string) {
@@ -188,7 +197,15 @@ function commonTerms(person: string) {
     HOMELESS_SELF.test(person) && '본인 무주택'].filter((name): name is string => Boolean(name))
 }
 
+/** 공통 조건을 떼지 않고 원문 그대로 둘 문장인지 */
+function tellsCommonTerms(person: string) {
+  return COMMON_IN_SENTENCE.test(person)
+    // '…성년 무주택 세대 구성원으로 …에 거주'처럼 앞뒤에 다른 말이 있으면 '으로'가 둘을 잇고 있다.
+    || /\S\s무주택 세대 구성원으로\s/.test(person.replace(REGION, '').replace(ADULT, ' '))
+}
+
 function withoutCommonTerms(person: string) {
+  if (tellsCommonTerms(person)) return person
   return [REGION, HOMELESS_HOUSEHOLD, HOMELESS_SELF, ADULT].reduce((rest, pattern) => rest.replace(pattern, ' '), person).replace(/\s+/g, ' ').trim()
 }
 

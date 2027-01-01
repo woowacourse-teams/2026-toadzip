@@ -916,7 +916,7 @@ describe('ComplexFilterToolbar', () => {
 
   it('전용면적은 가격과 분리된 범위 팝오버에서 적용한다', () => {
     const onApply = vi.fn()
-    renderToolbar({ filters: BASE_FILTERS, onApply })
+    renderToolbar({ filters: { ...BASE_FILTERS, maxExclusiveArea: 66 }, onApply })
 
     fireEvent.click(screen.getByRole('button', {
       name: '전용면적 필터 열기',
@@ -944,14 +944,42 @@ describe('ComplexFilterToolbar', () => {
   })
 
   it.each([
-    ['30평대', 99, 128.7],
-    ['40평대', 132, 161.7],
+    ['30평대', 99, 132],
+    ['40평대', 132, 165],
     ['50평대', 165, 194.7],
   ] as const)('%s 빠른 선택은 해당 구간을 적용하고 다른 필터는 보존한다', (label, minimum, maximum) => {
     render(<StatefulToolbar initialFilters={{ agencyCodes: ['SH'] }} />)
     fireEvent.click(screen.getByRole('button', { name: '전용면적 필터 열기' }))
     fireEvent.click(screen.getByRole('button', { name: label }))
     expect(appliedFilters()).toEqual({ agencyCodes: ['SH'], minExclusiveArea: minimum, maxExclusiveArea: maximum })
+  })
+
+  it.each([[32, ['10평 미만']], [64.9, ['10평대']], [98, ['20평대']], [131, ['30평대']], [163, ['40평대']]])('두 평대 사이인 %s㎡도 면적 단추 하나로 찾는다', (area, expected) => {
+    render(<StatefulToolbar initialFilters={{}} />)
+    fireEvent.click(screen.getByRole('button', { name: '전용면적 필터 열기' }))
+    const presets = within(screen.getByRole('group', { name: '전용면적 빠른 선택' })).getAllByRole('button')
+    const finding = presets.filter((preset) => {
+      fireEvent.click(preset)
+      const { minExclusiveArea, maxExclusiveArea } = appliedFilters() as { minExclusiveArea?: number, maxExclusiveArea?: number }
+      fireEvent.click(preset)
+      return area >= (minExclusiveArea ?? 0) && area <= (maxExclusiveArea ?? Infinity)
+    })
+    expect(finding.map(({ textContent }) => textContent)).toEqual(expected)
+  })
+
+  it('이어진 면적 단추를 함께 고르면 한 범위로 합치고, 막대 끝 바로 앞의 50평대만 골라도 60평 이상은 켜지지 않는다', () => {
+    render(<StatefulToolbar initialFilters={{}} />)
+    fireEvent.click(screen.getByRole('button', { name: '전용면적 필터 열기' }))
+    const pressed = () => within(screen.getByRole('group', { name: '전용면적 빠른 선택' })).getAllByRole('button', { pressed: true }).map(({ textContent }) => textContent)
+    fireEvent.click(screen.getByRole('button', { name: '10평대' }))
+    expect(pressed()).toEqual(['10평대'])
+    fireEvent.click(screen.getByRole('button', { name: '20평대' }))
+    expect(appliedFilters()).toEqual({ minExclusiveArea: 33, maxExclusiveArea: 99 })
+    expect(pressed()).toEqual(['10평대', '20평대'])
+    fireEvent.click(screen.getByRole('button', { name: '10평대' }))
+    fireEvent.click(screen.getByRole('button', { name: '20평대' }))
+    fireEvent.click(screen.getByRole('button', { name: '50평대' }))
+    expect(pressed()).toEqual(['50평대'])
   })
 
   it.each(['전용면적', '전체', '모바일 전용면적'])('%s 필터의 60평 이상 버튼과 마지막 눈금은 같은 범위를 적용한다', (topic) => {

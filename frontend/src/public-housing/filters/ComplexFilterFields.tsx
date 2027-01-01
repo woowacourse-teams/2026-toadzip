@@ -26,12 +26,13 @@ const MONTHLY_RENT_PRESETS = [
   { label: '40~60만원', minimum: 400_000, maximum: 590_000 },
 ] as const satisfies readonly DualRangeFilterPreset[]
 
+/** 32㎡처럼 두 눈금 사이인 집이 빠지지 않게 다음 평대의 시작까지 잇는다. 막대 끝(198)은 제한 없음이라 50평대만 한 눈금 앞에서 멈춘다. */
 const AREA_PRESETS = [
-  { label: '10평 미만', minimum: null, maximum: 29.7 },
-  { label: '10평대', minimum: 33, maximum: 62.7 },
-  { label: '20평대', minimum: 66, maximum: 95.7 },
-  { label: '30평대', minimum: 99, maximum: 128.7 },
-  { label: '40평대', minimum: 132, maximum: 161.7 },
+  { label: '10평 미만', minimum: null, maximum: 33 },
+  { label: '10평대', minimum: 33, maximum: 66 },
+  { label: '20평대', minimum: 66, maximum: 99 },
+  { label: '30평대', minimum: 99, maximum: 132 },
+  { label: '40평대', minimum: 132, maximum: 165 },
   { label: '50평대', minimum: 165, maximum: 194.7 },
   { label: `${formatArea(AREA_SLIDER_MAXIMUM)} 이상`, minimum: AREA_SLIDER_MAXIMUM, maximum: null },
 ] as const satisfies readonly DualRangeFilterPreset[]

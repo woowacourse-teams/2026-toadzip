@@ -95,16 +95,22 @@ export function PastRecruitmentComparison({ units, results, onChoose }: {
   </div>
 }
 
-/** 결과를 받는 동안 견주는 목록만큼 자리를 잡아, 늦게 와도 읽던 집이 밀리지 않게 한다. */
+/**
+ * 결과를 받는 동안 견주는 목록만큼 자리를 잡아, 늦게 와도 읽던 집이 밀리지 않게 한다.
+ * 출처 줄은 몇 줄로 꺾일지 글이 정하므로 같은 글로 자리를 잡는다. 대부분의 결과에 순위가 있어 긴 쪽으로 둔다.
+ */
 export function PastRecruitmentPlaceholder({ unitCount }: { readonly unitCount: number }) {
   if (unitCount < 2) return <div className={`${styles.past} ${styles.pending}`} aria-hidden="true"><div className={styles.summary} /></div>
+  const count = firstCount(unitCount)
   return <div className={`${styles.comparison} ${styles.pending}`} aria-hidden="true">
     <h4>모집단위별 지난 경쟁률</h4>
-    <ol>{Array.from({ length: firstCount(unitCount) }, (_, index) => <li key={index} />)}</ol>
+    <ol>{Array.from({ length: count }, (_, index) => <li key={index} />)}</ol>
+    {count < unitCount && <span className={tableStyles.more}>{unitCount - count}곳 더 보기</span>}
+    <ResultsSource results={{ dataDate: new Date().toISOString(), sourceUrl: null }} ranked />
   </div>
 }
 
-function ResultsSource({ results: { dataDate, sourceUrl }, ranked }: { readonly results: PastResults, readonly ranked: boolean }) {
+function ResultsSource({ results: { dataDate, sourceUrl }, ranked }: { readonly results: Pick<PastResults, 'dataDate' | 'sourceUrl'>, readonly ranked: boolean }) {
   const label = 'LH 매입임대 모집 결과'
   return <p className={styles.source}>{ranked && '경쟁률은 전체 순위 합산 기준이에요. '}{formatRentalConditionDate(dataDate)} 기준{' '}
     {sourceUrl ? <a href={sourceUrl} target="_blank" rel="noopener noreferrer" aria-label={`${label}, 새 창`}>{label}</a> : label}</p>

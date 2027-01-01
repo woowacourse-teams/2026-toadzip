@@ -7,7 +7,7 @@ interface Moment {
   readonly year: number
   readonly month: number
   readonly day: number
-  /** 자정은 시각을 모르는 날짜로 본다. */
+  /** 자정과 23시 59분 59초는 시각을 모르는 날짜로 본다. */
   readonly time: string | null
 }
 
@@ -149,18 +149,19 @@ function withKnownTime(detail: HeadlineSource, edge: 'start' | 'end'): string | 
   return (edge === 'start' ? moments[0] : moments.at(-1)) ?? date
 }
 
-/** 자정은 시각을 모르는 날짜로 본다. */
+/** 자정과 23시 59분 59초는 시각을 모르는 날짜로 본다. */
 export function hasTime(value: string | null) {
   return Boolean(parseMoment(value)?.time)
 }
 
+/** 23시 59분 59초는 그날 끝이라고 채운 값이고, 23시 59분은 공고에 적힌 시각일 수 있다. */
 function parseMoment(value: string | null): Moment | null {
-  const match = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?/.exec(value ?? '')
+  const match = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2}))?)?/.exec(value ?? '')
   if (!match) return null
   const hour = match[4] === undefined ? 0 : Number(match[4])
   const minute = match[5] === undefined ? 0 : Number(match[5])
   return {
     year: Number(match[1]), month: Number(match[2]), day: Number(match[3]),
-    time: hour === 0 && minute === 0 ? null : clockLabel(`${hour}:${minute}`),
+    time: (hour === 0 && minute === 0) || (hour === 23 && minute === 59 && match[6] === '59') ? null : clockLabel(`${hour}:${minute}`),
   }
 }

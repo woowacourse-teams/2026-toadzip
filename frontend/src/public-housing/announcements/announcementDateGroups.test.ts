@@ -34,9 +34,9 @@ describe('groupAnnouncementsByDate', () => {
     expect(new Set(groups.map((group) => group.key)).size).toBe(3)
   })
 
-  it('최신순은 공고일로 묶고 날짜를 모르거나 틀리면 지어내지 않는다', () => {
+  it('최신순은 게시일로 묶고 날짜를 모르거나 틀리면 지어내지 않는다', () => {
     expect(groupAnnouncementsByDate([item('1'), item('2', { publishedAt: null })], 'published').map((group) => [group.title, group.note]))
-      .toEqual([['12월 15일 공고', '화요일'], ['공고일은 공고문에서 확인', null]])
+      .toEqual([['12월 15일 게시', '화요일'], ['게시일은 공고문에서 확인', null]])
     expect(groupAnnouncementsByDate([item('1', { applicationEndAt: '2026-02-30', dDay: null })], 'schedule')[0].title).toBe('마감일은 공고문에서 확인')
   })
 })

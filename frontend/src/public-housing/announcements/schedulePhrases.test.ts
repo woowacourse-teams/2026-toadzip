@@ -9,6 +9,8 @@ describe('날짜와 기간을 말하는 순서로 적기', () => {
     ['2027-04-29T12:00:00', '4월 29일 오후 12시'],
     ['2027-04-29T00:00:00', '4월 29일'],
     ['2027-04-29', '4월 29일'],
+    ['2027-04-29T23:59:59', '4월 29일'],
+    ['2027-04-29T23:59:00', '4월 29일 오후 11시 59분'],
     ['추후 안내', null],
     [null, null],
   ])('%s은 %s', (value, expected) => expect(momentLabel(value)).toBe(expected))
@@ -45,6 +47,11 @@ describe('applicationHeadline', () => {
     ] })).toEqual({ title: '오늘 오후 3시 접수 마감', countdown: { visible: 'D-DAY', accessible: '오늘 접수 마감' } })
   })
 
+  it('그날 끝으로 채운 마감은 시각 없이 말하고 D-day는 그대로 둔다', () => {
+    const schedules = [{ scheduleId: 'a', type: 'APPLICATION', typeLabel: '접수', name: null, startAt: null, endAt: '2026-12-23T23:59:59' }]
+    expect(applicationHeadline({ ...base, schedules, dDay: 3 })).toMatchObject({ title: '12월 23일 접수 마감', countdown: { visible: 'D-3' } })
+  })
+
   it('오늘 끝난 공고는 마감 시각을 함께 말하고, 지난 공고는 끝났다고만 한다', () => {
     const closed = { ...base, applicationStatus: 'CLOSED', dDay: null,
       schedules: [{ scheduleId: 'a', type: 'APPLICATION', typeLabel: '접수', name: null, startAt: null, endAt: '2026-12-23T15:00:00' }] }
@@ -76,6 +83,8 @@ describe('schedulePhase', () => {
     ['기간 안', '2026-12-22T10:00:00', '2026-12-23T17:00:00', 'now'],
     ['마감 시각이 지남', '2026-12-22T10:00:00', '2026-12-23T14:59:00', 'past'],
     ['시각을 모르는 마지막 날', '2026-12-22', '2026-12-23', 'now'],
+    ['그날 끝으로 채운 마지막 날', '2026-12-22', '2026-12-23T23:59:59', 'now'],
+    ['그날 끝으로 채운 어제', '2026-12-21', '2026-12-22T23:59:59', 'past'],
     ['하루짜리 일정의 당일', '2026-12-23', null, 'now'],
     ['어제 하루', '2026-12-22', null, 'past'],
     ['끝나는 날만 앎', null, '2026-12-30', 'upcoming'],

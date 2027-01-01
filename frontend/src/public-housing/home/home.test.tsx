@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AnnouncementListItem } from '../../housing/publicHousing.ts'
 import type { PublicHousingRepository } from '../../housing/publicHousingRepository.ts'
 import { RecruitingSummaryCard } from './RecruitingSummaryCard'
@@ -17,6 +17,10 @@ function repositoryWith(pageOf: (status: string) => Promise<Page>) {
 }
 
 describe('RecruitingSummaryCard', () => {
+  // 해가 바뀌면 날짜 앞에 '내년', '작년'이 붙으므로 오늘을 고정한다.
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-23T03:00:00Z') }) })
+  afterEach(() => { vi.useRealTimers() })
+
   it('모집중인 공고 수를 알리고 공고 목록을 연다', async () => {
     const onBrowse = vi.fn()
     render(<RecruitingSummaryCard onBrowse={onBrowse} repository={repositoryWith(async (status) => status === 'APPLYING'
