@@ -40,7 +40,8 @@ public class ShAnnouncementExternalRepository {
             form.add(name, "");
         }
         form.add("page", Integer.toString(page));
-        form.add("itm_seq_1", "1");
+        // 1은 SH가 '모집공고'로 표시한 글만 준다. 담당자가 표시를 빠뜨린 모집공고가 있어 모두 받고 제목으로 고른다.
+        form.add("itm_seq_1", "0");
         form.add("notType1", "0");
         form.add("annType1", "on");
         form.add("srchTp", "0");

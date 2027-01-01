@@ -8,7 +8,7 @@ public final class ShAnnouncementFixtures {
     public static String mainList() {
         return """
                 <form id="mainform">
-                    <input name="itm_seq_1" value="1"><input name="srchWord" value="모집">
+                    <input name="itm_seq_1" value="0"><input name="srchWord" value="모집">
                     <input name="multi_itm_seqsStr" value="2">
                     <div class="topTxt"><div class="mentcount">총 <strong>2</strong> 건 [1/1페이지]</div></div>
                 </form>
