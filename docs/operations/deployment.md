@@ -258,6 +258,41 @@ WHERE link.announcement_complex_id = complex.id AND complex.housing_complex_id I
 COMMIT;
 ```
 
+### 이전 백엔드가 멈춘 뒤 신청자격 값 다시 맞추기
+
+두 색상이 함께 떠 있는 동안 이전 백엔드는 예전 기준으로 회원 정보와 신청자격을 저장한다. 아래 두 마이그레이션을 처음 적용한 배포에서는 이전 백엔드가
+완전히 멈춘 직후 `backend/src/main/resources/db/migration/`의 두 파일을 한 번 더 실행한다. 예전 값이 남은 행만 고르므로 다시 실행해도 된다.
+
+| 파일 | 다시 맞추는 값 |
+|---|---|
+| `V20261222_01` | '미혼'만 받게 저장된 신청자격을 '미혼 또는 한부모'로 바꾼다 |
+| `V20261227_01` | 부부인데 가족 수가 1명인 답을 비워 그 회원을 다시 판정한다 |
+
+```shell
+psql --single-transaction -v ON_ERROR_STOP=1 -f <마이그레이션 파일>
+```
+
+### 새 수집과 알림을 쓴 뒤 이전 버전으로 되돌리기
+
+이전 버전은 평면도(`V20261228_03`)·지난 모집 결과(`V20261228_05`)·관리비(`V20261228_08`) 수집의 실행 유형을 모른다. 그 수집이 실행 중인 채
+되돌리면 이전 버전이 중단된 실행을 정리하지 못해 새 수집을 시작하지 못한다. `내 조건에 맞는 공고` 알림은 받을 회원이 정해져 있는데, 이전 버전은
+이를 읽지 못해 그 단지·지역을 구독한 회원 모두에게 새 공고 알림으로 보낸다.
+
+`자동 수집·추출`을 끄고 실행 중인 수집이 없는지 확인한 뒤, 되돌리기 직전에 아래를 한 번 실행한다.
+
+```sql
+BEGIN;
+DELETE FROM data_pipeline_executions
+WHERE type IN ('FLOOR_PLAN_COLLECTION', 'RECRUITMENT_RESULT_COLLECTION', 'MAINTENANCE_FEE_COLLECTION');
+DELETE FROM external_data_collection_failures
+WHERE source IN ('LH_ANNOUNCEMENT_PAGE', 'LH_RECRUITMENT_RESULT', 'KAPT_COMPLEX', 'KAPT_MAINTENANCE_FEE');
+UPDATE notification_outbox_events SET status = 'SKIPPED'
+WHERE status = 'PENDING' AND event_key LIKE 'ELIGIBLE_DISCOVERY:%';
+COMMIT;
+```
+
+받은 평면도·관리비·모집 결과는 지우지 않으며 이전 버전은 읽지 않는다. 매입임대 주택목록을 저장했다면 아래 절차도 함께 따른다.
+
 ### 매입임대를 저장한 뒤 이전 버전으로 되돌리기
 
 `V20261227_02` 이전의 백엔드는 공급유형 `PURCHASED_RENTAL`을 모른다. 매입임대 공고나 건물이 하나라도 있으면 그 행이 든 공고 목록, 단지 목록과
