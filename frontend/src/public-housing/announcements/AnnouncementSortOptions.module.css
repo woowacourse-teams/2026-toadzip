@@ -1,0 +1,51 @@
+.options {
+  display: flex;
+  gap: 16px;
+  margin-inline-start: auto;
+  font-family: var(--ds-font-family-ui);
+}
+
+.option {
+  position: relative;
+  z-index: 2;
+  min-height: var(--ds-control-height-md);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ds-color-label);
+  font: inherit;
+  font-size: var(--ds-text-body);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.option[aria-pressed='true'] {
+  color: var(--ds-color-text);
+  font-weight: 700;
+}
+
+/* 굵은 글자의 폭을 미리 잡아, 고른 순서가 바뀌어도 옆 글자가 움직이지 않는다. */
+.label {
+  display: grid;
+}
+
+.label::after {
+  height: 0;
+  overflow: hidden;
+  content: attr(data-label) / '';
+  font-weight: 700;
+  visibility: hidden;
+}
+
+@media (hover: hover) {
+  .option:hover {
+    color: var(--ds-color-text);
+  }
+}
+
+.option:focus-visible {
+  border-radius: 4px;
+  outline: 2px solid var(--ds-color-action);
+  outline-offset: 2px;
+}

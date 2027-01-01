@@ -1,9 +1,10 @@
 package com.toadzip.backend.announcement.repository;
 
 /**
- * 공고가 공고문 PDF 처리 흐름의 어디에 있는지(단계 값은 `AnnouncementProcessingStage`) 저장하지 않고 계산한다. 운영 홈 집계와 관리 목록 필터가 이 식 하나를 쓴다.
+ * 공고의 공급정보를 확정하기까지 어디에 있는지(단계 값은 `AnnouncementProcessingStage`) 저장하지 않고 계산한다. 운영 홈 집계와 관리 목록 필터가 이 식 하나를 쓴다.
  *
- * <p>위에서부터 처음 맞는 단계다. 공급표를 확정한 공고는 확정이고 추출 기록을 보지 않는다.
+ * <p>위에서부터 처음 맞는 단계다. 공급표를 확정한 공고는 확정이고 추출 기록을 보지 않는다. 매입임대는 주택목록으로 확정하므로 추출 기록과 PDF를
+ * 보지 않고, 그래서 자동 추출 대상(추출 전)에도 들지 않는다.
  * 확정 전 공고는 마지막 추출 작업의 상태로 정한다(진행 중인 작업은 공고마다 하나뿐이라 진행 중이면 마지막 작업이다). 추출한 적이
  * 없으면 PDF 보정 화면이 고를 수 있는 PDF 첨부가 있는지로 추출 전과 PDF 없음을 나눈다.
  */
@@ -29,6 +30,7 @@ final class AnnouncementProcessingStageSql {
     public static String stage(String alias) {
         return """
                 (CASE WHEN %1$s.supply_confirmed_at IS NOT NULL THEN 'CONFIRMED'
+                  WHEN %1$s.supply_type IN ('PURCHASED_RENTAL', '매입임대') THEN 'HOME_LIST_PENDING'
                   WHEN stage_job.status IN ('PENDING', 'RETRY', 'RUNNING') THEN 'EXTRACTING'
                   WHEN stage_job.status = 'SUCCEEDED' THEN 'REVIEW_PENDING'
                   WHEN stage_job.status = 'FAILED' THEN 'EXTRACTION_FAILED'

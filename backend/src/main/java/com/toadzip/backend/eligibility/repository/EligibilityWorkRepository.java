@@ -175,5 +175,9 @@ public class EligibilityWorkRepository {
 
     private record Names(String table, String id, String revision, String cursor) {}
     public record NoticeState(long generation, boolean retired, String observedBasis) {}
-    public record ProfileProgress(long requestedVersion, String state, long cursorAnnouncementId, int failedAttempts) {}
+    public record ProfileProgress(long requestedVersion, String state, long cursorAnnouncementId, int failedAttempts) {
+        public boolean completed(long profileVersion) {
+            return requestedVersion == profileVersion && "DONE".equals(state);
+        }
+    }
 }

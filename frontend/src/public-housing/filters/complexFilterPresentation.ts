@@ -1,3 +1,4 @@
+import { shortRegionName } from '../../housing/regionLabel.ts'
 import type { ComplexSearchFilters } from '../../housing/publicHousingRepository.ts'
 import { findCatalogRegion, provinceNameForRegionCode } from '../../housing/publicHousingRegion.ts'
 import { formatHousingMoney } from '../../housing/housingMoney.ts'
@@ -16,7 +17,7 @@ export function topicSummary(
       const label = filters.regionCode.length === 2
         ? name ?? '지역 선택됨'
         : resolvedRegionName ?? findCatalogRegion(filters.regionCode)?.displayName ?? '지역 선택됨'
-      return compactRegionLabel(label)
+      return shortRegionName(label)
     }
     case 'rentalType':
       return optionsSummary(filters.rentalTypes, RENTAL_TYPE_OPTIONS)
@@ -57,36 +58,6 @@ function optionsSummary(
   const labels = values.map((selected) =>
     options.find(([value]) => value === selected)?.[1] ?? selected)
   return labels.length > 1 ? `${labels[0]} 외 ${labels.length - 1}` : labels[0]
-}
-
-const COMPACT_PROVINCE_NAMES = new Map<string, string>([
-  ['서울특별시', '서울'],
-  ['전남광주통합특별시', '광주'],
-  ['부산광역시', '부산'],
-  ['대구광역시', '대구'],
-  ['인천광역시', '인천'],
-  ['대전광역시', '대전'],
-  ['울산광역시', '울산'],
-  ['세종특별자치시', '세종'],
-  ['경기도', '경기'],
-  ['충청북도', '충북'],
-  ['충청남도', '충남'],
-  ['경상북도', '경북'],
-  ['경상남도', '경남'],
-  ['제주특별자치도', '제주'],
-  ['강원특별자치도', '강원'],
-  ['전북특별자치도', '전북'],
-])
-
-function compactRegionLabel(label: string) {
-  const province = [...COMPACT_PROVINCE_NAMES.entries()].find(
-    ([fullName]) => label === fullName || label.startsWith(`${fullName} `),
-  )
-  if (province === undefined) {
-    return label
-  }
-  const [fullName, compactName] = province
-  return `${compactName}${label.slice(fullName.length)}`
 }
 
 function rangeSummary(

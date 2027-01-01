@@ -31,6 +31,7 @@ import java.time.ZoneId;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -78,16 +79,17 @@ public class AdminHousingComplexManagementService {
     }
 
     public AdminPage<AdminDataSummary> search(AdminSearch search, ComplexVerificationStatus verification) {
-        return search(search, verification, false, false);
+        return search(search, verification, false, false, null);
     }
 
+    /** @param within 이 단지들 안에서만 찾는다. null이면 모든 단지 */
     public AdminPage<AdminDataSummary> search(AdminSearch search, ComplexVerificationStatus verification,
-            boolean recruiting, boolean missingCoordinates) {
+            boolean recruiting, boolean missingCoordinates, Set<Long> within) {
         String verificationFilter = "";
         if (verification != null) {
             verificationFilter = verification.name();
         }
-        var page = adminQueries.searchAdmin(search, verificationFilter, recruiting, missingCoordinates,
+        var page = adminQueries.searchAdmin(search, verificationFilter, recruiting, missingCoordinates, within,
                 clock.instant().atZone(ZoneId.of("Asia/Seoul")).toLocalDate());
         var statuses = new HashMap<Long, HousingComplexReviewRepository.ReviewStatus>();
         if (!page.isEmpty()) {
@@ -144,7 +146,7 @@ public class AdminHousingComplexManagementService {
     @Transactional
     public void trash(long id, long version, boolean restore, String actor) {
         var complex = lock(id, version);
-        if (!restore && (announcementComplexes.existsByHousingComplexIdAndAnnouncementAdminDeletedFalse(id)
+        if (!restore && (announcementComplexes.existsByHousingComplexesIdAndAnnouncementAdminDeletedFalse(id)
                 || agencyComplexes.existsByHousingComplexIdAndAnnouncementAdminDeletedFalse(id))) {
             throw new AdminDataConflictException("연결된 공고가 있습니다. 공고 연결을 변경하거나 공고를 먼저 삭제해 주세요.");
         }

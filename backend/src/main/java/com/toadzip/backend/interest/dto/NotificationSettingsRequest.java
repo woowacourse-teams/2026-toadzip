@@ -19,7 +19,8 @@ public record NotificationSettingsRequest(
         @NotNull NotificationEventSource source,
         @NotNull NotificationTargetType targetType,
         @NotNull @Pattern(regexp = "[0-9]{1,19}") String targetId,
-        @Size(max = 100) String noticeVersion
+        @Size(max = 100) String noticeVersion,
+        Boolean eligibleOnly
 ) {
     @JsonAnySetter
     public void rejectUnknown(String name, Object value) {

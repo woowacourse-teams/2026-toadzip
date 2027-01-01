@@ -51,7 +51,7 @@
 .presets {
   display: flex;
   flex-wrap: wrap;
-  gap: 0 6px;
+  gap: 0 8px;
   margin-top: 8px;
   padding: 0;
 }
@@ -63,12 +63,12 @@
   flex: 0 0 auto;
   min-width: 44px;
   min-height: 44px;
-  padding: 0 12px;
+  padding: 0 14px;
   border: 0;
   background: transparent;
-  color: var(--ds-color-muted);
+  color: var(--ds-color-text);
   cursor: pointer;
-  font-size: var(--ds-text-caption);
+  font-size: var(--ds-text-body);
   font-weight: 500;
   line-height: 1;
   white-space: nowrap;
@@ -80,8 +80,8 @@
   right: 0;
   left: 0;
   z-index: -1;
-  height: 32px;
-  border: 1px solid var(--ds-color-table-line);
+  height: 36px;
+  border: 1px solid var(--ds-color-border-base);
   border-radius: 999px;
   background: var(--ds-color-surface);
   content: '';
@@ -91,13 +91,13 @@
 
 /* 빠른 선택도 그 외 선택지와 같은 알약: 고르면 먹색 2px 테두리·굵은 글자. */
 .preset:hover::before {
-  border-color: var(--ds-color-muted);
+  border-color: var(--ds-color-control-border);
 }
 
 .preset[aria-pressed='true']::before {
   border-color: var(--ds-color-text);
   background: var(--ds-color-surface);
-  box-shadow: inset 0 0 0 1px var(--ds-color-text);
+  box-shadow: inset 0 0 0 0.5px var(--ds-color-text);
 }
 
 .preset[aria-pressed='true'] {
@@ -127,7 +127,7 @@
   top: 50%;
   right: 22px;
   left: 22px;
-  height: 6px;
+  height: 4px;
   overflow: hidden;
   border-radius: 999px;
   background: var(--ds-color-divider);
@@ -142,7 +142,7 @@
   left: var(--range-start);
   right: calc(100% - var(--range-end));
   border-radius: inherit;
-  background: var(--ds-color-brand);
+  background: var(--ds-color-text);
 }
 
 .rangeInput {
@@ -191,7 +191,7 @@
   background: radial-gradient(
     circle,
     #ffffff 0 9px,
-    var(--ds-color-action) 10px 12px,
+    var(--ds-color-text) 10px 12px,
     transparent 13px
   );
   pointer-events: none;
@@ -215,7 +215,7 @@
   background: radial-gradient(
     circle,
     #ffffff 0 9px,
-    var(--ds-color-action) 10px 12px,
+    var(--ds-color-text) 10px 12px,
     transparent 13px
   );
   pointer-events: none;
@@ -272,13 +272,6 @@
 
 .tick:first-child::before {
   margin-left: 0;
-}
-
-/* 면적은 빠른 선택과 눈금의 상한을 같은 기준으로 읽을 수 있게 표시한다. */
-.filter:has([name='minExclusiveArea']) .label,
-.filter:has([name='minExclusiveArea']) .output,
-.filter:has([name='minExclusiveArea']) .preset {
-  font-size: max(1rem, var(--ds-text-body));
 }
 
 @media (prefers-reduced-motion: reduce) {

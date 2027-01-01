@@ -27,9 +27,12 @@ public final class SupplyCorrection {
             List<AnnouncementComplexView> announcementComplexes, List<AgencyComplexView> agencyComplexes,
             List<String> applicationTypeNames, List<String> warnings, boolean supplyConfirmed) { }
 
-    /** linkMethod는 AUTO·ADMIN·MIGRATED, 연결이 없으면(휴지통 단지 포함) null이다. rowCount는 이 공고 단지의 주택형 수다. */
+    /**
+     * linkMethod는 AUTO·ADMIN·MIGRATED, 연결이 없거나(휴지통 단지 포함) 여러 곳이면 null이다. rowCount는 이 공고 단지의 주택형 수다. homeCount는
+     * 주택목록으로 저장한 집 수이고, 0보다 크면 연결한 건물 buildingCount곳과 집마다의 면적·금액을 주택목록에서 바꾼다.
+     */
     public record AnnouncementComplexView(long id, String name, String roadAddress, Long housingComplexId, String housingComplexName,
-            String linkMethod, int rowCount) { }
+            String linkMethod, int rowCount, int buildingCount, int homeCount) { }
     /** 기관(LH·GH) 준비 단지. 화면이 참고하는 힌트이며 관리자가 연결을 바꾸지 않는다. linkMethod는 연결이 없으면(휴지통 단지 포함) null이다. */
     public record AgencyComplexView(long id, String name, String roadAddress, Long housingComplexId,
             String housingComplexName, String linkMethod, boolean presentInSource) { }
@@ -38,16 +41,19 @@ public final class SupplyCorrection {
      * 주택형의 단지명(빈 문자열 포함)이다.
      */
     public record ComplexResolutionRequest(RentalType rentalType,
-            @NotNull @Size(max = 100) List<@NotNull @Valid ComplexOverview> overviews,
+            @NotNull @Size(max = 200) List<@NotNull @Valid ComplexOverview> overviews,
             @NotNull @Size(max = 200) List<@NotNull @Size(max = 255) String> sheetComplexNames)
             implements RejectUnknownJsonFields { }
     public record ComplexOverview(@NotNull @Size(max = 255) String name, @Size(max = 500) String address,
             @PositiveOrZero Integer totalHouseholdCount) implements RejectUnknownJsonFields { }
     /** LINKED는 단지가 정해졌고, CHOOSE는 후보 가운데 관리자가 고르고, CONFLICT는 두 주소가 다른 단지를 가리키며, NEW는 등록된 단지가 없다. */
     public enum ComplexOutcome { LINKED, CHOOSE, CONFLICT, NEW }
-    /** 같은 곳 후보 단지. renamable이면 관리자가 고치거나 등록하지 않은 단지라 공고 단지명으로 바뀔 수 있다. */
+    /**
+     * 후보 단지. renamable이면 관리자가 고치거나 등록하지 않은 단지라 공고 단지명으로 바뀔 수 있다. sameName이면 주소로 찾아보지 못해
+     * 공고문 단지명이 같은 것만 보고 고른 후보다.
+     */
     public record ComplexCandidate(long housingComplexId, String name, String roadAddress, RentalType supplyType,
-            Integer totalHouseholdCount, boolean renamable) { }
+            Integer totalHouseholdCount, boolean renamable, boolean sameName) { }
     /** PDF 단지와 짝지은 이 공고의 기관 준비 단지. */
     public record PairedAgencyComplex(long id, String name, String roadAddress, Long housingComplexId,
             String housingComplexName) { }

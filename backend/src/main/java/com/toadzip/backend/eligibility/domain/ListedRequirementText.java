@@ -42,6 +42,11 @@ final class ListedRequirementText {
         if (kindName != null) {
             raw = kindName + ": " + text;
         }
+        if (requirement instanceof Requirement.Amount amount && "APPLICANT_AND_PARENTS".equals(amount.scope())
+                && amount.maximumKrw() != null) {
+            // 부모 자산은 입력받지 않아 판정 조건이 없다. 원문의 금액 줄에는 누구 자산인지 없기도 해서 문구에 부모를 밝힌다.
+            return amountText(requirement, amount.maximumKrw(), "본인과 부모", "가").orElse(raw);
+        }
         if (!(candidate instanceof FieldRule compared)) {
             return raw;
         }
@@ -50,8 +55,8 @@ final class ListedRequirementText {
             case APPLICANT_OWNS_HOUSE -> "본인 무주택";
             case FAMILY_OWNS_CAR -> "세대원 모두 자동차 없음";
             case APPLICANT_OWNS_CAR -> "본인 자동차 없음";
-            case FAMILY_CAR_VALUE, APPLICANT_CAR_VALUE, FAMILY_TOTAL_ASSETS, APPLICANT_ASSETS ->
-                    amountText(requirement, compared).orElse(raw);
+            case FAMILY_CAR_VALUE, FAMILY_TOTAL_ASSETS -> amountText(requirement, compared, "세대원").orElse(raw);
+            case APPLICANT_CAR_VALUE, APPLICANT_ASSETS -> amountText(requirement, compared, "본인").orElse(raw);
             default -> raw;
         };
     }
@@ -62,34 +67,29 @@ final class ListedRequirementText {
                 + " 기준이 더 높아요. 얼마나 높은지는 공고문에서 확인해 주세요.";
     }
 
-    /** 자산·자동차가액 상한을 금액으로 쓴 문구. 원문에 같은 금액(만원 단위)이 적혀 있지 않으면 비어 있다. */
-    private static Optional<String> amountText(Requirement requirement, FieldRule compared) {
+    private static Optional<String> amountText(Requirement requirement, FieldRule compared, String owner) {
         if (!(compared instanceof MoneyCeiling ceiling)) {
             return Optional.empty();
         }
-        long maximum = ceiling.maximum();
+        return amountText(requirement, ceiling.maximum(), owner, "이");
+    }
+
+    /** 자산·자동차가액 상한을 금액으로 쓴 문구. 원문에 같은 금액(만원 단위)이 적혀 있지 않으면 비어 있다. particle은 owner 뒤의 주격 조사다. */
+    private static Optional<String> amountText(Requirement requirement, long maximum, String owner, String particle) {
         String written = compact(requirement.asWritten()).replace(",", "");
         if (maximum % 10_000 != 0
                 || !Pattern.compile("(?<!\\d)" + maximum / 10_000 + "(?!\\d)").matcher(written).find()) {
             return Optional.empty();
         }
         String limit = won(maximum) + " 이하" + raisedNote(requirement.adjustments());
-        ProfileField field = compared.field();
-        if (field == ProfileField.FAMILY_TOTAL_ASSETS) {
-            return Optional.of("세대원 자산을 모두 합쳐 " + limit);
-        }
-        if (field == ProfileField.APPLICANT_ASSETS) {
-            return Optional.of("본인 자산을 모두 합쳐 " + limit);
-        }
-        String owner = "본인이";
-        if (field == ProfileField.FAMILY_CAR_VALUE) {
-            owner = "세대원이";
+        if (requirement.kind() == RequirementKind.ASSETS) {
+            return Optional.of(owner + " 자산을 모두 합쳐 " + limit);
         }
         // '개별 자동차가액'은 차를 한 대씩 따진다. 합계로 읽히지 않게 풀어 쓴다.
         if (written.contains("개별")) {
-            return Optional.of(owner + " 가진 자동차는 한 대씩 따져 모두 가액이 " + limit);
+            return Optional.of(owner + particle + " 가진 자동차는 한 대씩 따져 모두 가액이 " + limit);
         }
-        return Optional.of(owner + " 가진 자동차 가액이 " + limit);
+        return Optional.of(owner + particle + " 가진 자동차 가액이 " + limit);
     }
 
     /** 가산이 있으면 적은 금액은 기본 기준이다. 누가 더 높은 기준을 받는지 함께 적는다. */
@@ -101,7 +101,7 @@ final class ListedRequirementText {
     }
 
     /** 45,420,000 → "4,542만원", 345,000,000 → "3억 4,500만원". 만원 단위로 떨어지지 않으면 원 단위로 쓴다. */
-    private static String won(long krw) {
+    static String won(long krw) {
         if (krw % 10_000 != 0) {
             return String.format("%,d원", krw);
         }

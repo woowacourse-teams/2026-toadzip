@@ -9,7 +9,7 @@ export const PRODUCT_EVENTS = [
   'map_marker_hover_available', 'map_marker_hover_ended',
   'map_zoom_button_clicked', 'map_zoomed', 'region_boundary_action',
   'filter_opened', 'filter_closed', 'filter_value_changed', 'filter_reset_clicked', 'apply_filter',
-  'exploration_retry_clicked', 'detail_open_requested', 'detail_scrolled', 'housing_type_selected',
+  'exploration_retry_clicked', 'detail_open_requested', 'detail_scrolled',
   'detail_back_used', 'detail_closed', 'announcement_source_clicked',
   'document_preview_requested', 'document_preview_succeeded', 'document_preview_failed',
   'document_attachment_selected', 'document_viewer_action', 'document_download_requested',

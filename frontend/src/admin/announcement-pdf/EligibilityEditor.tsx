@@ -3,8 +3,8 @@ import { Button } from '../../design-system/components/Button'
 import { useUnsavedChanges } from '../management/useUnsavedChanges'
 import { applyEligibility, FAMILY, FIELDS, moveToDirectCheck, NO_AGE_LIMIT, NO_COUNT_LIMIT, ruleText, type Applied, type Content, type Rule, type RuleSet } from './eligibilityDraftApi'
 import {
-  addCheck, addDirectItem, CHECK_PRESETS, editGuidanceItem, editProblems, fallbackIds, finishEdit, isManualCheck,
-  removeGuidanceItem, removeManualCheck, renamePath, renameQualification, scopeChecks, scopeGuidances, updateRule,
+  addCheck, addDirectItem, CHECK_PRESETS, editGuidanceItem, editProblems, fallbackIds, FAMILY_CHOICES, familyChoice, familyRule, finishEdit, isManualCheck,
+  removeGuidanceItem, removeManualCheck, renamePath, renameQualification, scopeChecks, scopeGuidances, UNMARRIED_ONLY, updateRule,
 } from './eligibilityEdit'
 import styles from './EligibilityEditor.module.css'
 import { useConfirm } from '../shared/ConfirmDialog'
@@ -144,6 +144,15 @@ function Items({ guidances, content, onChange, label }: { guidances: Content['gu
 function RuleFields({ rule, id, at, onPatch }: { rule: Rule; id: string; at: number[]; onPatch: (at: number[], patch: Partial<Rule>) => void }) {
   const patch = (values: Partial<Rule>) => onPatch(at, values)
   const field = FIELDS[rule.field ?? ''] ?? '값'
+  const family = familyChoice(rule)
+  if (family !== null) {
+    return <div className={styles.values}><label className={styles.field} htmlFor={`${id}-expected`}>{FIELDS.FAMILY_TYPE}
+      <select id={`${id}-expected`} value={family} onChange={event => patch(familyRule(event.target.value))}>
+        {family === UNMARRIED_ONLY && <option value={UNMARRIED_ONLY}>{FAMILY.UNMARRIED}</option>}
+        {Object.entries(FAMILY_CHOICES).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+      </select>
+    </label></div>
+  }
   switch (rule.operator) {
     case 'ALL':
     case 'ANY':
@@ -194,13 +203,6 @@ function limited(value: number | null, limit: number) {
 }
 
 function EqualsInput({ rule, id, label, onChange }: { rule: Rule; id: string; label: string; onChange: (expected: string) => void }) {
-  if (rule.field === 'FAMILY_TYPE') {
-    return <label className={styles.field} htmlFor={id}>{label}
-      <select id={id} value={rule.expected ?? ''} onChange={event => onChange(event.target.value)}>
-        {Object.entries(FAMILY).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
-      </select>
-    </label>
-  }
   if (rule.expected === 'true' || rule.expected === 'false') {
     const owns = /OWNS/.test(rule.field ?? '')
     return <label className={styles.field} htmlFor={id}>{label}

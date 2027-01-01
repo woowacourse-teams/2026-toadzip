@@ -10,6 +10,8 @@ import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 class AutoCollectionPolicyTest {
@@ -108,6 +110,15 @@ class AutoCollectionPolicyTest {
                 .contains(DataPipelineCollectionScope.FULL);
         assertThat(policy.next(NOW, List.of(neverFull))).map(AutoCollectionPolicy.Plan::collectionScope)
                 .contains(DataPipelineCollectionScope.FULL);
+    }
+
+    @ParameterizedTest
+    @EnumSource(names = {"FLOOR_PLAN_COLLECTION", "RECRUITMENT_RESULT_COLLECTION"})
+    void 평면도와_지난_모집_결과는_증분으로_받아_관리자만_다시_받을_수_있는_자료를_남긴다(DataPipelineType type) {
+        var record = record(type, List.of(success(Duration.ofHours(5))));
+
+        assertThat(policy.next(NOW, List.of(record))).map(AutoCollectionPolicy.Plan::collectionScope)
+                .contains(DataPipelineCollectionScope.INCREMENTAL);
     }
 
     @Test

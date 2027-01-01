@@ -1,11 +1,14 @@
 import { useState } from 'react'
 import { cellsOf, leaseOf, sharedQuotas, type QuotaKind, type SupplySheet } from './supplySheet'
 import { addCell, addSharedQuota, cellName, cellValues, countInput, leaseFields, removeCells, removeQuota, setCellTarget, setCellTargetGroups, setLeaseAmount, setMembersCount, setQuotaCount, sharingCells, type LeaseField } from './sheetEdits'
+import { MoneyInput } from '../shared/MoneyInput'
 import { TargetGroupPicker } from './TargetGroupPicker'
 import styles from './SupplyCorrection.module.css'
 
 const kindLabel = { WINNER: '모집', RESERVE: '예비' } as const
 const leaseLabels: Record<LeaseField, string> = { rentalDeposit: '보증금 (원)', monthlyRent: '월 임대료 (원)', convertedDeposit: '전환 보증금 (원)' }
+/** 숫자 18자리와 그 사이 쉼표 5개 */
+const MONEY_LENGTH = 23
 const moneyInput = (text: string) => text.replace(/\D/g, '') || null
 
 /** 주택형의 공급대상 칸 표. 칸마다 공급대상 이름·신청조건·분류, 그 대상만의 모집·예비 수와 임대조건을 고친다. */
@@ -23,8 +26,8 @@ export function SupplyTargetDraft({ sheet, typeKey, onChange }: { sheet: SupplyS
             note={sharingCells(sheet, cell.key).length ? '같은 공급대상을 쓰는 다른 주택형에도 함께 적용' : undefined} /></td>
           {(['WINNER', 'RESERVE'] as const).map(kind => <td key={kind}><input aria-label={`${name} ${kindLabel[kind]} 수`} type="number" min="0" step="1"
             value={(kind === 'WINNER' ? value.winner : value.reserve) ?? ''} onChange={event => onChange(setMembersCount(sheet, [cell.key], kind, countInput(event.target.value)))} /></td>)}
-          {leaseFields.map(field => <td key={field}><input aria-label={`${name} ${leaseLabels[field]}`} inputMode="numeric" maxLength={18} value={value[field] ?? ''}
-            onChange={event => onChange(setLeaseAmount(sheet, cell.key, field, moneyInput(event.target.value)))} /></td>)}
+          {leaseFields.map(field => <td key={field}><MoneyInput aria-label={`${name} ${leaseLabels[field]}`} maxLength={MONEY_LENGTH} value={value[field] ?? ''}
+            onChange={text => onChange(setLeaseAmount(sheet, cell.key, field, moneyInput(text)))} /></td>)}
           <td><button type="button" aria-label={`${name} 지우기`} onClick={() => onChange(removeCells(sheet, [cell.key]))}>지우기</button>
             {lease && lease.members.length > 1 && <small className={styles.hint}>임대조건을 함께 쓰는 칸: {lease.members.filter(member => member !== cell.key).map(member => cellName(sheet, member)).join(', ')}. 고치면 함께 바뀝니다.</small>}</td>
         </tr>

@@ -71,7 +71,7 @@ public class ShAnnouncementBoardSource implements BoardSource<Entry, ShAnnouncem
 
     @Override
     public boolean isTarget(Entry entry) {
-        return !entry.isPurchaseOrJeonseRental();
+        return !entry.isPurchaseOrJeonseRental() && !entry.isSocialHousing() && !entry.isFollowUp();
     }
 
     @Override

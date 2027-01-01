@@ -181,6 +181,27 @@ it('공고 수정 이력은 접수처 목록을 몇 번째 접수처인지와 �
   expect(rows.some(row => row?.startsWith('접수처 1'))).toBe(false)
 })
 
+it.each([
+  ['하나를 뺌', ['a', 'b', 'c'], ['b', 'c'], ['숨긴 평면도a기록 없음']],
+  ['앞에 하나를 더함', ['b'], ['a', 'b'], ['숨긴 평면도기록 없음a']],
+  ['처음 더함', [], ['a'], ['숨긴 평면도기록 없음a']],
+  ['하나를 바꿈', ['a', 'b'], ['b', 'c'], ['숨긴 평면도a기록 없음', '숨긴 평면도기록 없음c']],
+])('단순 값 목록의 이력은 칸 순서가 아니라 빠진 값과 더한 값만 보여 준다: %s', async (_, before, after, expected) => {
+  vi.mocked(getManagementHistory).mockResolvedValue([{ id: 1, action: 'UPDATE', actor: '운영자', occurredAt: '2026-10-01T00:00:00Z',
+    beforeValue: JSON.stringify({ hiddenFloorPlanImageUrls: before }), afterValue: JSON.stringify({ hiddenFloorPlanImageUrls: after }) }])
+  render(<ChangeHistory resource="complexes" id="566" version={2} />)
+  fireEvent.click(await screen.findByRole('button', { name: /정보 수정 · 운영자/ }))
+  expect(within(screen.getByRole('table', { name: '수정한 항목' })).getAllByRole('row').slice(1).map(row => row.textContent)).toEqual(expected)
+})
+
+it('주택목록을 저장하면서 공개한 이력은 공개 여부가 바뀐 것을 보여 준다', async () => {
+  vi.mocked(getManagementHistory).mockResolvedValue([{ id: 1, action: 'REPLACE_HOMES', actor: '운영자', occurredAt: '2026-10-01T00:00:00Z',
+    beforeValue: JSON.stringify({ published: false }), afterValue: JSON.stringify({ published: true }) }])
+  render(<ChangeHistory resource="announcements" id="7" version={2} />)
+  fireEvent.click(await screen.findByRole('button', { name: /· 운영자/ }))
+  expect(within(screen.getByRole('table', { name: '수정한 항목' })).getAllByRole('row').slice(1).map(row => row.textContent)).toEqual(['공개 여부비공개공개'])
+})
+
 it('이전 한 곳짜리 접수처 이력은 접수처 1로 읽고, 새 목록 이력과 같은 칸으로 비교한다', async () => {
   vi.mocked(getManagementHistory).mockResolvedValue([
     { id: 2, action: 'UPDATE', actor: '운영자', occurredAt: '2026-10-01T00:00:00Z',

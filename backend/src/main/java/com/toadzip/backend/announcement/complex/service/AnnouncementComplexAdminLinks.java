@@ -3,6 +3,7 @@ package com.toadzip.backend.announcement.complex.service;
 import com.toadzip.backend.announcement.complex.domain.AnnouncementComplex;
 import com.toadzip.backend.announcement.complex.repository.AnnouncementComplexRepository;
 import com.toadzip.backend.announcement.domain.Announcement;
+import com.toadzip.backend.announcement.home.repository.HomeListProtection;
 import com.toadzip.backend.announcement.supply.domain.SupplyRow;
 import com.toadzip.backend.announcement.supply.dto.SupplySheetInput;
 import com.toadzip.backend.announcement.supply.dto.SupplySheetView;
@@ -44,6 +45,7 @@ public class AnnouncementComplexAdminLinks {
     private final HousingComplexRepository complexes;
     private final SupplyRowRepository rows;
     private final AnnouncementComplexRepository announcementComplexes;
+    private final HomeListProtection homeLists;
     private final ObjectMapper json;
     private final Clock clock;
 
@@ -89,7 +91,7 @@ public class AnnouncementComplexAdminLinks {
                     .orElseThrow(() -> new AdminDataConflictException("연결할 단지가 없습니다."));
             complex.requireOutOfTrash();
             List<String> fill = List.of();
-            if (target.linkedComplex() == null || !target.linkedComplex().getId().equals(complex.getId())) {
+            if (!linksOnly(target, complex)) {
                 fill = following.stream().map(SupplySheetView.HousingType::key).toList();
             }
             result.add(new Plan(target, complex, fill));
@@ -132,7 +134,7 @@ public class AnnouncementComplexAdminLinks {
                     ? findOrCreate(announcement, own, type.complexName(), pdfComplexes)
                     : own.stream().filter(complex -> complex.getId().equals(type.announcementComplexId())).findFirst()
                             .orElseThrow(() -> new AdminDataInvalidException(type.name() + ": 이 공고의 공고 단지가 아닙니다."));
-            if (type.housingComplexId() != null && target.linkedComplex() == null
+            if (type.housingComplexId() != null && target.soleComplex() == null
                     && !planned.contains(target.getId())) {
                 link(target, complexes.findById(type.housingComplexId()).orElseThrow(), List.of(), actor);
             }
@@ -155,10 +157,11 @@ public class AnnouncementComplexAdminLinks {
         typesAfter.forEach(type -> anyLinkedType.merge(announcementComplexIds.get(type.key()),
                 type.housingComplexId() != null, Boolean::logicalOr));
         for (var target : announcementComplexes.findAllByAnnouncementOrderByIdAsc(announcement)) {
-            if (target.getHousingComplex() == null || !linkedBefore.contains(target.getId())
+            if (target.linkedComplexIds().isEmpty() || !linkedBefore.contains(target.getId())
                     || !Boolean.FALSE.equals(anyLinkedType.get(target.getId()))) {
                 continue;
             }
+            homeLists.requireLinksHomeBuildings(target.getId(), Set.of());
             String before = linkData(target, List.of());
             if (target.unlinkByAdmin(actor, clock.instant())) {
                 changes.save(new AdminDataChange("ANNOUNCEMENT_COMPLEX", target.getId(), "UNLINK_BY_ADMIN", actor, before,
@@ -175,10 +178,10 @@ public class AnnouncementComplexAdminLinks {
         var target = findOrCreate(announcement,
                 new ArrayList<>(announcementComplexes.findAllByAnnouncementOrderByIdAsc(announcement)), complexName, List.of());
         if (complex == null) { return target; }
-        if (target.linkedComplex() != null && !target.linkedComplex().getId().equals(complex.getId())) {
+        if (!target.linkedComplexes().isEmpty() && !linksOnly(target, complex)) {
             throw new IllegalArgumentException(complexName.strip() + ": 공고문의 한 단지에 속한 주택형은 같은 단지로 연결하세요.");
         }
-        if (target.linkedComplex() == null) { link(target, complex, List.of(), actor); }
+        if (target.linkedComplexes().isEmpty()) { link(target, complex, List.of(), actor); }
         return target;
     }
 
@@ -209,14 +212,43 @@ public class AnnouncementComplexAdminLinks {
                 .orElseThrow(() -> new AdminDataInvalidException("연결할 단지가 없습니다."));
         var members = rows.findAllByAnnouncement(announcement).stream().filter(row -> !row.isAdminExcluded()
                 && row.getAnnouncementComplex() != null && row.getAnnouncementComplex().getId().equals(target.getId())).toList();
-        boolean confirmOnly = target.linkedComplex() != null && target.linkedComplex().getId().equals(complex.getId());
-        link(target, complex, confirmOnly ? List.of() : members, actor);
+        link(target, complex, linksOnly(target, complex) ? List.of() : members, actor);
+    }
+
+    /** 공고 단지마다 주택목록의 집들이 있는 건물 전부에 잇는다. 면적은 집마다 달라 공급행의 주택형은 고르지 않는다. */
+    public void linkHomeBuildings(Map<AnnouncementComplex, Set<HousingComplex>> buildings, String actor) {
+        buildings.forEach((target, places) -> {
+            String before = linkData(target, List.of());
+            if (target.linkByAdmin(places, actor, clock.instant())) {
+                changes.save(new AdminDataChange("ANNOUNCEMENT_COMPLEX", target.getId(), "LINK_BY_ADMIN", actor, before,
+                        linkData(target, List.of())));
+            }
+        });
+    }
+
+    /**
+     * 주택형이 하나도 없는 공고 단지를 지운다. 공고 단지는 공급표가 부른 이름이라 주택형 없이는 뜻이 없고, 남겨 두면 연결한 단지를 휴지통으로
+     * 옮기지 못한다. 단지에 이어 둔 것이었으면 그 연결을 이력에 남긴다.
+     */
+    public void removeUnused(Announcement announcement, String actor) {
+        Set<Long> used = rows.findAllByAnnouncement(announcement).stream().map(SupplyRow::getAnnouncementComplex)
+                .filter(Objects::nonNull).map(AnnouncementComplex::getId).collect(Collectors.toSet());
+        List<AnnouncementComplex> unused = announcementComplexes.findAllByAnnouncementOrderByIdAsc(announcement).stream()
+                .filter(complex -> !used.contains(complex.getId())).toList();
+        unused.stream().filter(complex -> !complex.linkedComplexIds().isEmpty()).forEach(complex -> changes.save(
+                new AdminDataChange("ANNOUNCEMENT_COMPLEX", complex.getId(), "REMOVE_UNUSED", actor, linkData(complex, List.of()), "{}")));
+        announcementComplexes.deleteAll(unused);
+    }
+
+    private static boolean linksOnly(AnnouncementComplex target, HousingComplex complex) {
+        return target.soleComplex() != null && target.soleComplex().getId().equals(complex.getId());
     }
 
     /** 공급행 주택형은 행의 전용면적과 신청형 이름으로 새 단지에서 {@link HousingTypeAreas#pick}으로 고른다. */
     private void link(AnnouncementComplex target, HousingComplex complex, Collection<SupplyRow> rows, String actor) {
+        homeLists.requireLinksHomeBuildings(target.getId(), Set.of(complex.getId()));
         String before = linkData(target, rows);
-        boolean changed = target.linkByAdmin(complex, actor, clock.instant());
+        boolean changed = target.linkByAdmin(List.of(complex), actor, clock.instant());
         var candidates = types.findAllByHousingComplex(complex);
         for (var row : rows) {
             HousingType type = HousingTypeAreas.pick(candidates, row.getExclusiveArea(), row.getHousingTypeName())
@@ -232,7 +264,9 @@ public class AnnouncementComplexAdminLinks {
         var data = new LinkedHashMap<String, Object>();
         data.put("announcementId", target.getAnnouncement().getId());
         data.put("sourceComplexName", target.getSourceComplexName());
-        data.put("housingComplexId", target.getHousingComplex() == null ? null : target.getHousingComplex().getId());
+        Set<Long> complexIds = target.linkedComplexIds();
+        data.put("housingComplexId", complexIds.size() == 1 ? complexIds.iterator().next() : null);
+        if (complexIds.size() > 1) { data.put("housingComplexIds", complexIds); }
         data.put("linkMethod", target.getLinkMethod());
         data.put("linkedBy", target.getLinkedBy());
         data.put("linkedAt", target.getLinkedAt());

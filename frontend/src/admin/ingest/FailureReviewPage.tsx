@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { IngestFailurePanel } from './IngestFailurePanel'
-import { getDataPipelineStatus, startDataPipeline, type DataPipelineExecution, type DataPipelineType } from './api'
+import { getDataPipelineStatus, isLoggedOut, startDataPipeline, type DataPipelineExecution, type DataPipelineType } from './api'
 import { pipelineStatusLabels } from './pipelineLabels'
 import type { FailureDomain } from './failureReviewApi'
 import styles from './IngestFailurePanel.module.css'
@@ -64,6 +64,7 @@ export function FailureReviewPage() {
       } catch (cause) {
         if (!active) return
         setError(cause instanceof Error ? cause.message : '재처리 상태를 확인하지 못했습니다.')
+        if (isLoggedOut(cause)) return
       }
       if (active) timer = setTimeout(() => void poll(), 1000)
     }

@@ -31,6 +31,14 @@ class NotificationContentTest {
     }
 
     @Test
+    void 지원_가능한_공고_푸시는_새_공고가_아니라_지원_가능한_공고_수를_쓴다() {
+        var content = NotificationContent.eligible("11440", "서울특별시 마포구");
+
+        assertThat(content.pushBody(2)).isEqualTo("서울특별시 마포구에 내 조건에 맞는 공고 2개가 있어요. 알림 보관함에서 확인해 주세요.");
+        assertThat(content.pushBody(1)).isEqualTo("서울특별시 마포구에 내 조건에 맞는 공고가 있어요. 알림 보관함에서 확인해 주세요.");
+    }
+
+    @Test
     void 지역이_아닌_푸시는_저장된_문구를_쓴다() {
         var content = new NotificationContent("SCHEDULE_REMINDER", "ANNOUNCEMENT", "20", "계약",
                 "내일 계약 일정이 시작돼요.", null);

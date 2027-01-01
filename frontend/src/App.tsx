@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { PdfCorrectionPage } from './admin/announcement-pdf/PdfCorrectionPage'
 import { FailureReviewPage } from './admin/ingest/FailureReviewPage'
 import { IngestPage } from './admin/ingest/IngestPage'
@@ -19,7 +19,7 @@ import { UserDetailPage } from './admin/users/UserDetailPage'
 import { NotificationManagementPage } from './admin/notifications/NotificationSubscriptions'
 import { FeedbackPage } from './feedback/FeedbackPage'
 import { FeedbackLink } from './feedback/FeedbackLink'
-import { feedbackBackground } from './feedback/feedbackNavigation'
+import { pageBehind } from './explorer-location/pageBehind'
 import { FeedbackPrompt } from './feedback/FeedbackPrompt'
 import { NotificationDeliveriesPage } from './admin/notifications/NotificationDeliveriesPage'
 import { OperationsHome } from './admin/operations/OperationsHome'
@@ -28,23 +28,14 @@ import { PrivacyBoundary, PrivacyPolicyPage, PrivacySettingsPage } from './priva
 import { ProductAnalyticsBoundary } from './analytics/ProductAnalyticsBoundary'
 import { CampaignStatsBoundary } from './analytics/CampaignStatsBoundary'
 import { PublicNotificationLayout } from './notifications/PublicNotificationLayout'
-import { LandingPage } from './landing/LandingPage'
-import { hasExplorerState } from './landing/explorerState'
 import { LoginPage as UserLoginPage } from './user/auth/LoginPage'
+import { noteRoute } from './design-system/dialogBack'
 import { useMobileViewport } from './design-system/useMobileViewport'
 import { isInvalidExplorerPath, toExplorerQueryLocation, toPublicLocation } from './explorer-location/detailLocation'
 import { clearLoginReturn, isAdminPath, loginReturnForBack, safeLoginReturn } from './user/auth/loginReturn'
 import { ExplorerReturnContext } from './explorer-location/ExplorerReturnContext'
 import { MobileInstallProvider } from './install/MobileInstallProvider'
 import { Icon } from './design-system/components/Icon'
-
-function LandingEntry() {
-  const { search, hash } = useLocation()
-  // Keep existing detail, filter, map and authentication links usable.
-  return hasExplorerState(search)
-    ? <Navigate to={{ pathname: '/explore', search, hash }} replace />
-    : <LandingPage />
-}
 
 // `/explore`와 상세·지역 주소는 같은 Home을 써서 상세를 여닫을 때 지도를 다시 만들지 않는다.
 function Home() {
@@ -88,13 +79,13 @@ function NotFound() {
   )
 }
 
-function LegacyLoginRedirect() {
+function LegacyLoginRedirect({ over = false }: { readonly over?: boolean }) {
   const { search, hash } = useLocation()
   const mobile = useMobileViewport()
   const params = new URLSearchParams(search)
   const returnTo = params.get('returnTo')
   // 관리자 화면에는 소셜 로그인 창이 없으므로 화면 크기와 관계없이 로그인 화면을 연다.
-  if (mobile || isAdminPath(new URL(safeLoginReturn(returnTo), window.location.origin).pathname)) return <UserLoginPage />
+  if (mobile || isAdminPath(new URL(safeLoginReturn(returnTo), window.location.origin).pathname)) return <UserLoginPage over={over} />
   if (returnTo) {
     const target = new URL(safeLoginReturn(returnTo), window.location.origin)
     target.searchParams.set('login', params.get('login') === 'failed' ? 'failed' : 'required')
@@ -153,10 +144,14 @@ function AdminRoutes() {
 export default function App() {
   const location = useLocation()
   const { pathname, search, hash, state } = location
-  const background = pathname === '/feedback' ? feedbackBackground(state) : null
+  // 의견 보내기와 모바일 로그인은 보던 지도를 남겨 둔 채 그 위에 연다. 돌아올 때 지도를 다시 그리지 않는다.
+  const background = pathname === '/feedback' || pathname === '/login' ? pageBehind(state) : null
+  const over = background !== null
+  useLayoutEffect(() => noteRoute(over), [location, over])
   // Use the same matching rules as Routes, including encoded paths, before
   // mounting privacy and analytics on the canonical public path.
-  if (pathname !== '/explore' && matchRoutes([{ path: '/explore' }], { pathname })) {
+  // 첫 주소(`/`)도 지도다. 운영에서는 nginx/app.conf가 먼저 `/explore`로 보낸다.
+  if (pathname !== '/explore' && matchRoutes([{ path: '/' }, { path: '/explore' }], { pathname })) {
     return <Navigate to={{ pathname: '/explore', search, hash }} state={state} replace />
   }
   // 예전 상세 링크(`/explore?complexId=1`)는 상세 주소로 바꿔 열고, 상세·지역 주소에 겹쳐 붙은 쿼리는 지운다.
@@ -166,11 +161,10 @@ export default function App() {
   }
   return (
     <MobileInstallProvider>
-    {pathname !== '/' && <PrivacyBoundary />}
+    <PrivacyBoundary />
     <ProductAnalyticsBoundary />
     <CampaignStatsBoundary />
     <Routes location={background ?? location}>
-      <Route path="/" element={<LandingEntry />} />
       <Route element={<PublicNotificationLayout />}>
         <Route path="/explore" element={<Home />} />
         <Route path="/complexes/:complexId" element={<Home />} />
@@ -190,7 +184,7 @@ export default function App() {
       <Route path="/admin/*" element={<AdminRoutes />} />
       <Route path="*" element={<NotFound />} />
     </Routes>
-    {background && <FeedbackPage />}
+    {background && (pathname === '/login' ? <LegacyLoginRedirect over /> : <FeedbackPage />)}
     </MobileInstallProvider>
   )
 }

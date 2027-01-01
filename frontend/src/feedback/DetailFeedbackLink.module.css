@@ -4,8 +4,7 @@
   align-items: center;
   gap: var(--ds-space-1);
   margin: 0;
-  padding: 0 var(--ds-space-4) var(--ds-space-4);
-  color: var(--ds-color-muted);
+  color: var(--ds-color-label);
   font-size: var(--ds-text-label-md);
   line-height: 1.5;
 }
@@ -20,7 +19,7 @@
 }
 
 .link:hover {
-  color: var(--ds-color-label);
+  color: var(--ds-color-text);
 }
 
 .link:focus-visible {

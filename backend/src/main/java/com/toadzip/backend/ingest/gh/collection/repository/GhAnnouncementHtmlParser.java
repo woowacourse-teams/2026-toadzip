@@ -100,6 +100,7 @@ public class GhAnnouncementHtmlParser {
         return value;
     }
 
+    // 파일마다 이름이 적힌 링크 옆에 글자 없는 다운로드·미리보기 아이콘 링크가 붙는다. 이름이 적힌 링크만 첨부다.
     private String attachments(Element table, GhAnnouncementBoard board, String pbancNo) {
         var result = JSON.createArrayNode();
         Element files = optionalLabelledValue(table, "공고문");
@@ -107,7 +108,10 @@ public class GhAnnouncementHtmlParser {
             return JSON.writeValueAsString(result);
         }
         var fileKeys = new HashSet<String>();
-        for (Element link : files.select("a[href]")) {
+        var links = files.select("a[href]");
+        var namedLinks = links.stream().filter(Element::hasText).toList();
+        require(links.isEmpty() || !namedLinks.isEmpty(), "GH 공고문 링크에 파일 이름이 없습니다.");
+        for (Element link : namedLinks) {
             String url = link.attr("href");
             require(url.startsWith(board.fileDownloadPrefix(pbancNo)), "GH 공고문 링크의 게시판 또는 공고 번호가 다릅니다.");
             var query = UriComponentsBuilder.fromUriString(url).build().getQueryParams();
@@ -123,6 +127,12 @@ public class GhAnnouncementHtmlParser {
             attachment.put("fileSize", name.group(2));
             attachment.put("downloadUrl", url);
         }
+        // 한 파일만 이름을 잃어도 첨부 하나가 조용히 빠지지 않게, 아이콘 링크가 가리키는 파일도 이름 있는 첨부에 있어야 한다.
+        require(links.stream().filter(link -> !link.hasText())
+                        .map(link -> UriComponentsBuilder.fromUriString(link.attr("href")).build().getQueryParams())
+                        .filter(query -> query.containsKey("atchFileSn"))
+                        .allMatch(query -> fileKeys.contains(query.getFirst("atchFileSn") + ":" + query.getFirst("atchFileDtlSn"))),
+                "GH 공고문 파일 중 이름이 없는 것이 있습니다.");
         return JSON.writeValueAsString(result);
     }
 

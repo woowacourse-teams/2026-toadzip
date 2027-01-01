@@ -18,6 +18,7 @@ import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -227,6 +228,61 @@ class ComplexHousingTypesTest {
         of(trashed, trashed(type("84A", "84.96"))).restore(trashed);
 
         assertFalse(trashed.isAdminDeleted());
+    }
+
+    @Test
+    void 단지_전체와_맞던_세대수_합을_공고_값이_깨는지_안다() {
+        var a = counted(type("84A", "84.95"), 448);
+        var b = counted(type("84B", "84.90"), 52);
+        var unknown = type("59A", "59.91");
+        var types = of(a, b, unknown, trashed(counted(type("84", "84.95"), 500)));
+
+        assertAll(
+                () -> assertTrue(types.householdTotal(Map.of(a.getId(), 577), Set.of(), 0).keepsCounts()),
+                () -> assertFalse(types.householdTotal(Map.of(a.getId(), 440, b.getId(), 60), Set.of(), 0).keepsCounts(),
+                        "나눈 수만 달라짐"),
+                () -> assertFalse(types.householdTotal(Map.of(a.getId(), 400), Set.of(), 48).keepsCounts(),
+                        "새 주택형으로 나뉨"),
+                () -> assertFalse(types.householdTotal(Map.of(a.getId(), 400, unknown.getId(), 48), Set.of(), 0).keepsCounts(),
+                        "비어 있던 값을 채움"),
+                () -> assertFalse(types.householdTotal(Map.of(a.getId(), 440), Set.of(b.getId()), 60).keepsCounts(),
+                        "새 주택형이 대신한 주택형은 휴지통으로 감"));
+    }
+
+    @Test
+    void 세대수_합이_단지_전체보다_적으면_지킬_합이_없다() {
+        var a = counted(type("84A", "84.95"), 448);
+
+        assertFalse(of(a).householdTotal(Map.of(a.getId(), 577), Set.of(), 0).keepsCounts());
+        assertFalse(of().householdTotal(Map.of(), Set.of(), 10).keepsCounts());
+    }
+
+    @Test
+    void 이_공고로_채운_세대수_때문에_합이_넘친_단지는_맞던_단지로_보고_다시_적용해도_세대수를_지킨다() {
+        var a = counted(type("84A", "84.95"), 448);
+        var b = counted(type("84B", "84.90"), 52);
+        var filled = counted(type("59", "59.90"), 48);
+        var types = of(a, b, filled);
+
+        assertAll(
+                () -> assertTrue(types.householdTotal(Map.of(a.getId(), 577, filled.getId(), 48), Set.of(), 0).keepsCounts()),
+                () -> assertFalse(types.householdTotal(Map.of(a.getId(), 400, filled.getId(), 48), Set.of(), 0).keepsCounts(),
+                        "공고 값으로 합이 맞게 됨"),
+                () -> assertFalse(types.householdTotal(Map.of(a.getId(), 577), Set.of(), 0).keepsCounts(),
+                        "이 공고로 채워 넘친 것이 아님"));
+    }
+
+    @Test
+    void 합이_원래_어긋나_있던_단지는_공고_세대수로_바꾼다() {
+        var a = counted(type("84A", "84.95"), 577);
+        var b = counted(type("84B", "84.90"), 52);
+
+        assertFalse(of(a, b).householdTotal(Map.of(a.getId(), 13, b.getId(), 52), Set.of(), 0).keepsCounts());
+    }
+
+    private static HousingType counted(HousingType type, int householdCount) {
+        ReflectionTestUtils.setField(type, "totalHouseholdCount", householdCount);
+        return type;
     }
 
     private ComplexHousingTypes of(HousingType... types) {

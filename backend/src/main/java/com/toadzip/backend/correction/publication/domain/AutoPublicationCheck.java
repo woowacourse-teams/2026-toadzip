@@ -7,13 +7,16 @@ import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
 import com.toadzip.backend.announcement.domain.RecruitmentType;
 import com.toadzip.backend.correction.extraction.domain.PdfExtractionInput.Publication;
 import com.toadzip.backend.housing.domain.AgencyCode;
+import com.toadzip.backend.housing.domain.HousingTypeNames;
 import com.toadzip.backend.housing.domain.RentalType;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
+import java.util.regex.Pattern;
 
 /**
  * 추출한 공고문 하나로 공고를 자동 공개(이미 공개된 공고는 공급표 확정)해도 되는지 판정한다. 판정은 공고·첨부·작업실을 읽는 사이사이에
@@ -27,6 +30,11 @@ public final class AutoPublicationCheck {
      */
     private static final Set<String> PDF_DATES = Set.of("applicationStartDate", "applicationEndDate",
             "winnerAnnouncementDate");
+    /**
+     * 한 칸에 이어 적은 주택형 이름(26A·26B, 26A 26B). 구분자는 워커가 공급표에서 이름을 나눌 때 쓰는 것과 같다. 공백은 '59A (고령자)'처럼
+     * 이름 안에도 있어, 숫자로 시작하는 이름이 이어질 때만 구분자로 본다.
+     */
+    private static final Pattern JOINED_TYPE_NAMES = Pattern.compile("[,，、/·ㆍ․‧•∙・]|^[0-9]\\S*\\s+[0-9]");
     /** 수집한 값이 '기타'면 아직 분류하지 못한 것으로 보는 기본정보 항목과 그 값. */
     private static final Map<String, String> UNCLASSIFIED_TYPES = Map.of(
             "rentalType", RentalType.ETC.name(), "recruitmentType", RecruitmentType.ETC.name());
@@ -134,6 +142,19 @@ public final class AutoPublicationCheck {
         hold(matches.size() == 1 && taken.add(matches.getFirst()), "주택형·전용면적 연결 확인: " + complexName + " " + typeName);
         hold(!severalHouseTypes, "여러 세부 주택타입의 연결을 확인하세요: " + typeName);
         return matches.getFirst();
+    }
+
+    /**
+     * 새로 등록한 단지에 공고문 주택형 그대로 주택형을 만들어도 되는지. 전용면적이 없거나 같은 이름이 되풀이되면 어떤 주택형을 만들지 알 수
+     * 없고, 세부 주택타입이 여럿이거나 이름을 이어 적었으면(26A·26B) 주택형을 몇 개 만들지 사람이 본다. taken은 이 공고에서 만들기로 한
+     * 주택형이다.
+     */
+    public static void verifyNewHousingType(Set<String> taken, BigDecimal exclusiveArea, boolean severalHouseTypes,
+            String complexName, String typeName) {
+        boolean first = taken.add(complexName + " " + HousingTypeNames.key(typeName));
+        hold(first && exclusiveArea != null && exclusiveArea.signum() > 0,
+                "주택형·전용면적 연결 확인: " + complexName + " " + typeName);
+        hold(!severalHouseTypes && !JOINED_TYPE_NAMES.matcher(typeName).find(), "여러 세부 주택타입의 연결을 확인하세요: " + typeName);
     }
 
     /** 보정 미리보기가 공고를 공개하거나 이미 공개된 공고여야 한다. */

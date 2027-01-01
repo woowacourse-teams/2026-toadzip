@@ -357,7 +357,7 @@ class HousingComplexApiIntegrationTest {
 
     @ParameterizedTest
     @EnumSource(ComplexSort.class)
-    void 다섯_정렬은_동률과_null을_포함한_HTTP_두_페이지를_중복과_누락_없이_잇는다(
+    void 모든_정렬은_동률과_null을_포함한_HTTP_두_페이지를_중복과_누락_없이_잇는다(
             ComplexSort sort
     ) throws Exception {
         MvcResult firstPage = mockMvc.perform(sortRequest(sort, null))
@@ -1035,7 +1035,7 @@ class HousingComplexApiIntegrationTest {
 
     private List<Long> expectedSortOrder(ComplexSort sort) {
         return switch (sort) {
-            case LATEST_ANNOUNCEMENT, DEPOSIT_ASC, MONTHLY_RENT_ASC -> List.of(
+            case RECRUITING_FIRST, LATEST_ANNOUNCEMENT, DEPOSIT_ASC, MONTHLY_RENT_ASC -> List.of(
                     filterExcludedComplex.getId(),
                     matchingFirstComplex.getId(),
                     matchingSecondComplex.getId(),

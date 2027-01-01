@@ -56,7 +56,7 @@ it('공급대상 칸마다 이름·모집·예비 수와 임대조건을 고치�
   render(<Editor />)
   const table = screen.getByRole('table', { name: '공급대상 표' })
   expect(within(table).getByLabelText('공급대상 1 예비 수')).toHaveValue(5)
-  expect(within(table).getByLabelText('공급대상 2 보증금 (원)')).toHaveValue('1000000')
+  expect(within(table).getByLabelText('공급대상 2 보증금 (원)')).toHaveValue('1,000,000')
   // 임대조건을 함께 쓰는 칸은 한 번 고치면 함께 바뀐다.
   expect(screen.getAllByText(/임대조건을 함께 쓰는 칸: 46A 일반\./)[0]).toBeVisible()
   fireEvent.change(within(table).getByLabelText('공급대상 2 월 임대료 (원)'), { target: { value: '60,000' } })

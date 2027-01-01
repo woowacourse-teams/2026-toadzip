@@ -92,7 +92,7 @@ class SeoPageServiceTest {
                 complex.rentalType(), new AgencyResponse("ETC", "기타"), complex.address(), complex.completionDate(),
                 complex.buildingType(), complex.hasElevator(), complex.heatingType(), complex.corridorType(),
                 complex.moveOutCountLastYear(), complex.totalHouseholdCount(), complex.totalParkingCount(), null, null,
-                null, null, List.of(), null, List.of(), complex.currentAnnouncements()));
+                null, null, List.of(), null, List.of(), complex.currentAnnouncements(), List.of()));
 
         String html = service.complexPage(17).html();
 
@@ -244,17 +244,17 @@ class SeoPageServiceTest {
                 null, null, null, null, List.of(), null, List.of(),
                 List.of(new CurrentAnnouncementResponse(171, "남동구 국민임대", "ORIGINAL", ApplicationStatus.APPLYING,
                         List.of(),
-                        LocalDate.of(2026, 11, 16), LocalDate.of(2026, 11, 17), 6, null, true)));
+                        LocalDate.of(2026, 11, 16), LocalDate.of(2026, 11, 17), 6, null, true)), List.of());
     }
 
     private static HousingComplexListItemResponse listItem(long complexId, String name) {
-        return new HousingComplexListItemResponse(complexId, null, "서울특별시 중구", name, "HAPPY_HOUSING", null,
+        return new HousingComplexListItemResponse(complexId, null, "서울특별시 중구", null, name, "HAPPY_HOUSING", null,
                 null, null, null, null, null, null, null);
     }
 
     private static AnnouncementDetailResponse announcement(ApplicationStatus status) {
         SupplyRowResponse row = new SupplyRowResponse(1, "서울가람", "36A",
-                new SupplyComplexResponse(17, "서울가람", "주소", 100, null), null, null, null, 10, List.of());
+                new SupplyComplexResponse(17, "서울가람", "주소", null, null, 100, null), null, null, null, 10, List.of());
         return new AnnouncementDetailResponse(171, AnnouncementPublicationType.CORRECTION, null, status,
                 RentalType.NATIONAL_RENTAL, RecruitmentType.WAITLIST, "[정정공고] 남동구 국민임대 예비입주자 모집",
                 List.of("인천광역시 남동구"),

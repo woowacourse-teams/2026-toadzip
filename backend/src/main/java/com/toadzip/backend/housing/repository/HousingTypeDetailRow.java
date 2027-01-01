@@ -10,7 +10,6 @@ public record HousingTypeDetailRow(
         BigDecimal supplyArea,
         String floorPlanImageUrl,
         Boolean isDuplex,
-        BigDecimal maintenanceFee,
         Integer totalHouseholdCount,
         Long basicDeposit,
         Long basicMonthlyRent,

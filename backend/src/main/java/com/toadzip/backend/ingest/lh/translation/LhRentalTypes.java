@@ -4,7 +4,7 @@ import com.toadzip.backend.housing.domain.RentalType;
 import java.util.Optional;
 
 /** LH 공고목록의 공고 유형 코드를 제품 공급유형으로 바꾼다. 신혼희망타운 행복주택(42)·통합공공임대(51)는 같은 공급유형으로 본다. */
-final class LhRentalTypes {
+public final class LhRentalTypes {
 
     private LhRentalTypes() {
     }
@@ -19,6 +19,7 @@ final class LhRentalTypes {
             case "09" -> Optional.of(RentalType.PERMANENT_RENTAL);
             case "10", "42" -> Optional.of(RentalType.HAPPY_HOUSING);
             case "48", "51" -> Optional.of(RentalType.INTEGRATED_PUBLIC_RENTAL);
+            case "26" -> Optional.of(RentalType.PURCHASED_RENTAL);
             case "08" -> publicRentalTerm(supplyInfoTypeCode);
             default -> Optional.empty();
         };

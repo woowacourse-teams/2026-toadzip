@@ -13,7 +13,11 @@ export function StreetViewEntry({ controller, name, appearance = 'compact' }: {
   const [tooltip, setTooltip] = useState(false)
   const [dismissed, setDismissed] = useState(false)
   const descriptionId = useId()
-  const enabled = controller.active || controller.available
+  // 다른 상세로 갈 때 버튼만 먼저 사라지면 옆 버튼이 밀리므로, 앞 단지가 남아 있는 동안은 함께 둔다.
+  const [shown, setShown] = useState<{ readonly enabled: boolean } | null>(null)
+  const live = controller.active || controller.available
+  if (controller.visible && shown?.enabled !== live) setShown({ enabled: live })
+  const enabled = controller.visible ? live : shown?.enabled ?? false
 
   useEffect(() => {
     if ((!hovered && !focused) || enabled || dismissed || !controller.visible) {
@@ -38,7 +42,7 @@ export function StreetViewEntry({ controller, name, appearance = 'compact' }: {
     return () => document.removeEventListener('keydown', dismiss, true)
   }, [tooltip])
 
-  if (!controller.visible) return null
+  if (!controller.visible && !(controller.changing && shown)) return null
   return <div className={appearance === 'action' ? `${styles.entry} ${styles.actionEntry}` : styles.entry}
     onMouseEnter={() => { setHovered(true); setDismissed(false) }}
     onMouseLeave={() => setHovered(false)}>

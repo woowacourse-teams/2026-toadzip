@@ -44,11 +44,14 @@ class ReplacedNumberOnlyTypes {
     private final ComplexChangeHistory history;
     private final Clock clock;
 
-    /** 저장하면 휴지통으로 옮길 주택형의 미리보기 안내. 새로 만들 주택형은 만들 이름으로 본다. */
-    List<String> warnings(long announcementId, SupplySheetView after) {
+    /** 저장하면 휴지통으로 옮길 단지 주택형과 그 미리보기 안내. */
+    record Notice(long housingTypeId, String message) { }
+
+    /** 저장하면 휴지통으로 옮길 주택형. 새로 만들 주택형은 만들 이름으로 본다. */
+    List<Notice> notices(long announcementId, SupplySheetView after) {
         // 이번 공고의 기존 연결은 저장할 공급표로 교체되므로 다른 공고의 연결만 따로 확인한다.
         return replaced(after, Map.of(), type -> rows.existsInOtherAnnouncement(type.getId(), announcementId))
-                .stream().map(ReplacedNumberOnlyTypes::warning).toList();
+                .stream().map(item -> new Notice(item.type().getId(), warning(item))).toList();
     }
 
     /**
@@ -98,9 +101,10 @@ class ReplacedNumberOnlyTypes {
             Long typeId = type.housingTypeId() != null ? type.housingTypeId() : typeIds.get(type.key());
             var linkedType = typeId == null ? null : stored.get(typeId);
             if (typeId != null) { linked.add(typeId); }
-            if (linkedType != null) {
+            // 연결한 단지 주택타입의 면적과 공고문 면적이 다르면 어느 쪽도 중복을 지울 근거로 쓸 수 없다.
+            if (linkedType != null && agreesWithSheet(type.exclusiveArea(), linkedType.getExclusiveArea())) {
                 announced.add(new Announced(type.housingComplexId(), linkedType.getName(), linkedType.getExclusiveArea()));
-            } else if (type.newHousingType() != null) {
+            } else if (type.newHousingType() != null && agreesWithSheet(type.exclusiveArea(), type.newHousingType().exclusiveArea())) {
                 announced.add(new Announced(type.housingComplexId(), type.newHousingType().name(),
                         type.newHousingType().exclusiveArea()));
             }
@@ -121,9 +125,14 @@ class ReplacedNumberOnlyTypes {
         return result;
     }
 
+    private static boolean agreesWithSheet(BigDecimal sheetArea, BigDecimal typeArea) {
+        return typeArea != null && (sheetArea == null || HousingTypeAreas.sameArea(sheetArea, typeArea));
+    }
+
     private static String warning(Replaced item) {
         var type = item.type();
-        return "주택타입 '" + type.getName() + "'(전용 " + type.getExclusiveArea().stripTrailingZeros().toPlainString()
+        // 단지가 여럿인 공고는 단지마다 같은 이름의 주택타입이 있어 단지를 함께 알린다.
+        return "단지 '" + type.getHousingComplex().getName() + "'의 주택타입 '" + type.getName() + "'(전용 " + type.getExclusiveArea().stripTrailingZeros().toPlainString()
                 + "㎡)은(는) 공고문 주택타입 '" + item.replacedBy() + "'와(과) 같은 집이라 저장하면 휴지통으로 옮깁니다.";
     }
 

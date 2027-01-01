@@ -2,7 +2,7 @@
 .header { display: flex; justify-content: space-between; align-items: center; gap: 20px; padding: 20px 28px; border-bottom: 1px solid var(--ds-color-divider); }
 .page a { color: var(--ds-color-action); text-underline-offset: 4px; }
 .content { width: min(720px, 100%); padding: 48px 24px 64px; margin: auto; box-sizing: border-box; }
-.eyebrow { color: var(--ds-color-muted); font-size: var(--ds-text-caption); margin: 0 0 8px; }
+.eyebrow { color: var(--ds-color-label); font-size: var(--ds-text-caption); margin: 0 0 8px; }
 .titleRow { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 28px; }
 .titleRow h1 { margin: 0; font-size: 28px; }
 .titleRow h1:focus { outline: none; }

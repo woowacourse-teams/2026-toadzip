@@ -34,7 +34,6 @@ describe('프리렌더 문서', () => {
   })
 
   it('경로별 출력 파일은 prerendered 폴더 아래의 index.html이다', () => {
-    expect(prerenderedFilePath('/')).toBe('prerendered/index.html')
     expect(prerenderedFilePath('/explore')).toBe('prerendered/explore/index.html')
   })
 })

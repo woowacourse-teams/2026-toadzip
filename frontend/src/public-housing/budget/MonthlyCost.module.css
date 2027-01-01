@@ -1,0 +1,130 @@
+.budget {
+  margin-top: var(--ds-space-4);
+}
+
+.bar {
+  display: flex;
+  width: 100%;
+  min-height: 48px;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-3);
+  padding: 10px 14px;
+  border: 0;
+  border-radius: var(--ds-radius-control);
+  background: var(--ds-color-action-soft);
+  color: var(--ds-color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.bar:active {
+  background: var(--ds-color-selected);
+}
+
+.barText {
+  display: grid;
+  min-width: 0;
+  color: var(--ds-color-label);
+  font-size: var(--ds-text-caption);
+  font-variant-numeric: tabular-nums;
+  word-break: keep-all;
+}
+
+.barText > strong {
+  color: var(--ds-color-text);
+  font-size: var(--ds-text-body);
+  font-weight: 600;
+}
+
+.edit {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  color: var(--ds-color-action);
+  font-size: var(--ds-text-body);
+  font-weight: 600;
+}
+
+.bar:hover .edit {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.bar:focus-visible {
+  outline: 2px solid var(--ds-color-action);
+  outline-offset: 2px;
+}
+
+.formula {
+  margin: var(--ds-space-2) 0 0;
+  color: var(--ds-color-label);
+  font-size: var(--ds-text-caption);
+}
+
+.costs {
+  display: grid;
+  gap: var(--ds-space-3);
+  /* 계산한 뒤 여기까지 내릴 때 아래에 떠 있는 단추에 가리지 않게 한다. */
+  scroll-margin-block: 72px 96px;
+}
+
+.costs[data-appearing] {
+  animation: costs-appear 220ms ease-out;
+}
+
+/* 금액은 바로 위 월세와 같은 오른쪽 끝에 둔다. */
+.cost,
+.leaseCost {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  column-gap: 12px;
+  font-size: var(--ds-text-body);
+  font-variant-numeric: tabular-nums;
+  word-break: keep-all;
+}
+
+.name {
+  font-weight: 600;
+}
+
+.cost[data-raised] > .name {
+  color: var(--ds-color-label);
+  font-weight: 500;
+}
+
+.basis {
+  grid-column: 1 / -1;
+  color: var(--ds-color-label);
+  font-size: var(--ds-text-caption);
+  font-weight: 400;
+  line-height: 1.5;
+}
+
+.part {
+  white-space: nowrap;
+}
+
+.leaseCost {
+  grid-column: 1 / -1;
+  margin-top: var(--ds-space-2);
+  color: var(--ds-color-text);
+}
+
+.leaseCost > strong {
+  font-weight: 700;
+}
+
+@keyframes costs-appear {
+  from { opacity: 0; transform: translateY(-4px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .costs[data-appearing] { animation: none; }
+
+  .bar { transition: none; }
+}

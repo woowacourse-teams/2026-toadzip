@@ -1,53 +1,70 @@
 .tabs {
   display: flex;
-  flex: 0 0 auto;
-  gap: var(--ds-space-1);
-  padding: 0 var(--list-inset, 20px);
-  padding-left: var(--list-start-inset, var(--list-inset, 20px));
-  border-bottom: 1px solid var(--ds-color-divider);
-  background: var(--ds-color-surface);
+  flex: 0 1 auto;
+  gap: 18px;
   font-family: var(--ds-font-family-ui);
 }
 
 .tab {
   position: relative;
   min-height: var(--ds-control-height-md);
-  padding: 0 var(--ds-space-3);
+  padding: 0;
   border: 0;
   background: transparent;
   color: var(--ds-color-label);
   font: inherit;
   font-size: var(--ds-text-section);
   font-weight: 500;
+  white-space: nowrap;
   cursor: pointer;
-  transition: color 150ms ease, background-color 150ms ease;
+  transition: color 150ms ease;
 }
 
-.tab:hover {
-  background: var(--ds-color-surface-subtle);
+.tab:hover,
+.tab[aria-selected='true'] {
   color: var(--ds-color-text);
 }
 
 .tab[aria-selected='true'] {
-  color: var(--ds-color-text);
   font-weight: 700;
 }
 
-.tab[aria-selected='true']::after {
+/* 굵은 글자의 폭을 미리 잡아, 탭을 골라 굵어져도 옆 탭과 밑줄이 움직이지 않는다. */
+.label {
+  display: grid;
+}
+
+.label::after {
+  height: 0;
+  overflow: hidden;
+  content: attr(data-label) / '';
+  font-weight: 700;
+  visibility: hidden;
+}
+
+.tab::after {
   position: absolute;
-  inset: auto 0 -1px;
-  height: 3px;
-  background: var(--ds-color-brand);
+  inset: auto 0 0;
+  height: 2px;
+  background: var(--ds-color-text);
   content: '';
+  transform: scaleX(0);
+  transition: transform 180ms ease-out;
+}
+
+.tab[aria-selected='true']::after {
+  transform: scaleX(1);
 }
 
 .tab:focus-visible {
+  border-radius: 4px;
   outline: 2px solid var(--ds-color-action);
-  outline-offset: -2px;
+  outline-offset: 2px;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .tab {
+  .tab,
+  .tab::after {
     transition: none;
   }
 }
@@ -55,11 +72,5 @@
 @media (forced-colors: active) {
   .tab[aria-selected='true']::after {
     background: Highlight;
-  }
-}
-
-@media (max-width: 767px) {
-  .tab {
-    flex: 1;
   }
 }

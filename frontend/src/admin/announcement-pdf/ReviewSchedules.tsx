@@ -48,7 +48,7 @@ export function ReviewSchedules({ review, workspace, filter, empty, onChange, on
         {!pending && schedule.proposal.reason && <p className={styles.hint}>{schedule.proposal.reason}</p>}
         <div className={styles.scheduleActions}>
           <div role="group" aria-label={`일정 ${index + 1} ${title} 반영`} className={styles.valueChoices}>
-            <Button data-design-system aria-label={`일정 ${index + 1} 적용`} aria-pressed={schedule.include} disabled={!storable && !schedule.include} onClick={() => update(index, { include: true, reviewed: true })}>적용</Button>
+            <Button data-design-system aria-label={`일정 ${index + 1} 이 일정 반영`} aria-pressed={schedule.include} disabled={!storable && !schedule.include} onClick={() => update(index, { include: true, reviewed: true })}>이 일정 반영</Button>
             <Button data-design-system aria-label={`일정 ${index + 1} 적용 안 함`} aria-pressed={!schedule.include} onClick={() => update(index, { include: false, reviewed: true })}>적용 안 함</Button>
           </div>
           <Button data-design-system className={styles.quietButton} aria-expanded={open === index} onClick={() => setOpen(open === index ? null : index)}>{open === index ? '접기' : '직접 고치기'}</Button>

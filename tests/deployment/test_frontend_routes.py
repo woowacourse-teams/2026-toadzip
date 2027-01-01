@@ -16,7 +16,6 @@ ROOT = Path(__file__).resolve().parents[2]
 IMAGE = 'nginx:1.31.10-alpine'
 FIXTURE = {
     'index.html': 'app-shell',
-    'prerendered/index.html': 'prerendered-landing',
     'prerendered/explore/index.html': 'prerendered-explore',
     'prerendered/privacy/index.html': 'prerendered-privacy',
     'robots.txt': 'User-agent: *',
@@ -100,14 +99,22 @@ class FrontendRoutesTests(unittest.TestCase):
         return response.status, headers, body
 
     def test_public_routes_serve_prerendered_html_without_noindex(self):
-        for path, body in [('/', 'prerendered-landing'), ('/?utm_source=naver', 'prerendered-landing'),
-                           ('/explore', 'prerendered-explore'), ('/explore?mapZoom=12', 'prerendered-explore'),
+        for path, body in [('/explore', 'prerendered-explore'), ('/explore?mapZoom=12', 'prerendered-explore'),
                            ('/explore?complexId=abc', 'prerendered-explore'),
                            ('/privacy', 'prerendered-privacy')]:
             with self.subTest(path=path):
                 status, headers, text = self.get(path)
                 self.assertEqual((status, text), (200, body))
                 self.assertNotIn('x-robots-tag', headers)
+                self.assertEqual(headers['cache-control'], 'no-store')
+
+    def test_root_opens_the_map_without_letting_browsers_store_the_redirect(self):
+        for path, location in [('/', '/explore'), ('/?utm_source=naver', '/explore?utm_source=naver'),
+                               ('/?complexId=1', '/explore?complexId=1'),
+                               ('/?login=required&tab=announcements', '/explore?login=required&tab=announcements')]:
+            with self.subTest(path=path):
+                status, headers, _ = self.get(path)
+                self.assertEqual((status, headers.get('location')), (308, location))
                 self.assertEqual(headers['cache-control'], 'no-store')
 
     def test_app_routes_serve_shell_with_noindex(self):
@@ -132,11 +139,9 @@ class FrontendRoutesTests(unittest.TestCase):
         for path, location in [('/explore/', '/explore'), ('/explore/?mapZoom=12', '/explore?mapZoom=12'),
                                ('/privacy/', '/privacy'), ('/admin/', '/admin'), ('/index.html', '/'),
                                ('/index.html?utm_source=x', '/?utm_source=x'),
-                               ('/?complexId=1', '/explore?complexId=1'),
                                ('/explore?complexId=1&mapZoom=12', '/complexes/1?complexId=1&mapZoom=12'),
                                ('/explore?announcementId=9', '/announcements/9?announcementId=9'),
-                               ('/complexes/17/', '/complexes/17'),
-                               ('/?login=required&tab=announcements', '/explore?login=required&tab=announcements')]:
+                               ('/complexes/17/', '/complexes/17')]:
             with self.subTest(path=path):
                 status, headers, _ = self.get(path)
                 self.assertEqual((status, headers.get('location')), (308, location))

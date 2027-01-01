@@ -7,6 +7,8 @@ import com.toadzip.backend.announcement.attachment.exception.AttachmentUnavailab
 import com.toadzip.backend.announcement.attachment.exception.AttachmentUnavailableException.Reason;
 import com.toadzip.backend.announcement.attachment.repository.AnnouncementAttachmentRepository;
 import com.toadzip.backend.announcement.attachment.repository.external.AnnouncementAttachmentClient;
+import com.toadzip.backend.announcement.home.domain.HomeListFile;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
@@ -34,6 +36,22 @@ public class AnnouncementAttachmentService {
     /** 관리자 PDF 추출은 아직 공개되지 않은 미확정 공고의 첨부도 PDF로 읽는다. */
     public AttachmentContent readForAdmin(long announcementId, long attachmentId) {
         return read(repository.findAdminSource(announcementId, attachmentId), false);
+    }
+
+    /** 매입임대 공고에 첨부된 주택목록 엑셀의 내용. 공개되지 않은 미확정 공고의 첨부도 읽는다. */
+    public byte[] readHomeList(long announcementId, long attachmentId) {
+        Optional<AttachmentSource> source = repository.findAdminSource(announcementId, attachmentId)
+                .filter(found -> HomeListFile.isNamed(found.fileName()));
+        try (TemporaryAttachment file = read(source, true).file()) {
+            if (file.size() > HomeListFile.MAX_BYTES) {
+                throw new AttachmentUnavailableException(Reason.TOO_LARGE);
+            }
+            ByteArrayOutputStream content = new ByteArrayOutputStream();
+            file.transferTo(content);
+            return content.toByteArray();
+        } catch (IOException exception) {
+            throw new AttachmentUnavailableException(Reason.UPSTREAM_FAILURE);
+        }
     }
 
     private AttachmentContent read(Optional<AttachmentSource> found, boolean download) {

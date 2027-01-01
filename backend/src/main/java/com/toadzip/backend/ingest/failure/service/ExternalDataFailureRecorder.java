@@ -6,7 +6,9 @@ import com.toadzip.backend.ingest.failure.domain.ExternalDataCollectionFailure;
 import com.toadzip.backend.ingest.failure.repository.ExternalDataFailureStore;
 import com.toadzip.backend.ingest.pipeline.service.IngestExecutionScope;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.Collection;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -63,6 +65,11 @@ public class ExternalDataFailureRecorder {
             Collection<String> requestDescriptions
     ) {
         return store.findPendingRequestDescriptions(source, requestDescriptions);
+    }
+
+    /** 요청 설명이 접두어로 시작하는 미해결 실패의 요청 설명과 마지막 발생 시각. */
+    public Map<String, Instant> findPendingOccurrences(ExternalDataSource source, String requestDescriptionPrefix) {
+        return store.findPendingOccurrences(source, requestDescriptionPrefix);
     }
 
     public void resolve(ExternalDataSource source, String requestDescription) {

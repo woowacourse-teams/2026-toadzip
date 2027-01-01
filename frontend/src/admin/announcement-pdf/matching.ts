@@ -71,28 +71,65 @@ const day = (value: unknown) => typeof value === 'string' ? value.slice(0, 10) :
 function samePeriod(left: JsonObject, right: JsonObject) {
   return !!day(left.startAt) && day(left.startAt) === day(right.startAt) && day(left.endAt ?? left.startAt) === day(right.endAt ?? right.startAt)
 }
+/** 저장된 일시는 초까지, 공고문 일시는 분까지만 적기도 해 분까지 비교한다. */
+function sameTime(left: JsonObject, right: JsonObject) {
+  const minute = (value: unknown) => typeof value === 'string' ? value.slice(0, 16) : ''
+  return !!minute(left.startAt) && left.scheduleType === right.scheduleType && minute(left.startAt) === minute(right.startAt)
+    && minute(left.endAt ?? left.startAt) === minute(right.endAt ?? right.startAt)
+}
 function overlaps(left: JsonObject, right: JsonObject) {
   return !!day(left.startAt) && !!day(right.startAt) && day(left.startAt) <= day(right.endAt ?? right.startAt)
     && day(right.startAt) <= day(left.endAt ?? left.startAt)
 }
 
-/** 같은 날짜의 시간 보정은 자동 제안하고, 기간이 겹치기만 하는 경우 사람이 확인한다. */
+function scheduleDateMismatch(schedule: JsonObject, quote: string) {
+  const dates = Array.from(quote.matchAll(/(?:(\d{2,4})[.\-/년]\s*)?(\d{1,2})[.\-/월]\s*(\d{1,2})(?!\d)/g))
+  if (!dates.length) return false
+  const matches = (date: RegExpMatchArray, value: unknown) => {
+    const [year, month, dayOfMonth] = day(value).split('-')
+    return (!date[1] || year.endsWith(date[1])) && Number(month) === Number(date[2]) && Number(dayOfMonth) === Number(date[3])
+  }
+  if (dates.length === 2 && /[~∼～–—-]|부터/.test(quote.slice(dates[0].index! + dates[0][0].length, dates[1].index))) {
+    return !matches(dates[0], schedule.startAt) || !matches(dates[1], schedule.endAt ?? schedule.startAt)
+  }
+  return !dates.some(date => matches(date, schedule.startAt))
+    || (dates.length > 1 && !!schedule.endAt && !dates.some(date => matches(date, schedule.endAt)))
+}
+
+/**
+ * 같은 날짜의 시간 보정은 자동 제안하고, 기간이 겹치기만 하는 경우 사람이 확인한다.
+ * 공고 전체 일정이 시각까지 같으면 전에 이 공고문으로 저장한 일정이다. 같은 날짜로 기관이 준 단지별 일정보다 먼저 짝짓는다.
+ */
 export function proposeSchedules(extraction: Extraction, events: JsonWorkspace['events']): ScheduleProposal[] {
   const used = new Set<number>()
+  const saved = extraction.schedules.map(schedule => {
+    const same = events.filter(event => event.complexName === null && !used.has(event.id) && sameTime(event.data, schedule))
+    // 시각이 같은 일정이 여럿이면 이름이 같은 것끼리 짝짓는다.
+    const event = same.find(event => event.data.name === schedule.name)
+      ?? same.find(event => !extraction.schedules.some(other => sameTime(event.data, other) && other.name === event.data.name))
+    if (event) used.add(event.id)
+    return event
+  })
   return extraction.schedules.map((schedule, index) => {
     if (!day(schedule.startAt)) return { existingIds: [], needsConfirmation: false, undated: true, reason: '날짜가 없는 안내라 일정으로 저장하지 않습니다.' }
     const sameType = events.filter(event => !used.has(event.id) && event.data.scheduleType === schedule.scheduleType)
-    const exact = sameType.filter(event => samePeriod(event.data, schedule))
-    const matches = exact.length ? exact : sameType.filter(event => overlaps(event.data, schedule))
+    const already = saved[index]
+    const exact = already ? [already] : sameType.filter(event => samePeriod(event.data, schedule))
+    // 공고문의 다른 일정과 날짜가 같은 지금 일정은 그 일정의 것이라 겹쳐도 후보로 보지 않는다.
+    const matches = exact.length ? exact : sameType.filter(event => overlaps(event.data, schedule)
+      && !extraction.schedules.some(other => other.scheduleType === schedule.scheduleType && samePeriod(event.data, other)))
     // 같은 단지에 후보가 둘 이상이면 임의로 기존 일정을 선택하지 않는다.
     const ambiguous = new Set(matches.map(event => event.complexName)).size !== matches.length
-    const chosen = ambiguous ? [] : matches
+    const split = matches.some(event => event.data.startAt !== matches[0].data.startAt || event.data.endAt !== matches[0].data.endAt)
+    const chosen = ambiguous || split ? [] : matches
     chosen.forEach(event => used.add(event.id))
     const evidence = evidenceFor(extraction.evidence, `schedules[${index}]`)
     const weakEvidence = !evidence || !/\d/.test(evidence.quote)
-    const needsConfirmation = ambiguous || weakEvidence || matches.length > 0 && exact.length === 0
+    const mismatch = scheduleDateMismatch(schedule, evidence?.quote ?? '')
+    const needsConfirmation = split || mismatch || ambiguous || weakEvidence || matches.length > 0 && exact.length === 0
     return { existingIds: chosen.map(event => event.id), needsConfirmation,
-      reason: ambiguous ? '같은 단지에 겹치는 일정이 여러 개입니다. 어느 일정을 고칠지 골라 주세요.'
+      reason: split ? '단지별 기간이 달라 합치지 않습니다. 직접 고치기에서 해당 단지와 기간을 고르세요.'
+        : mismatch ? '접수 기간과 PDF 근거의 날짜가 다릅니다. 원문과 대조하세요.' : ambiguous ? '같은 단지에 겹치는 일정이 여러 개입니다. 어느 일정을 고칠지 골라 주세요.'
         : weakEvidence ? '근거 문구에 날짜·시각이 없습니다.' : matches.length > 0 && !exact.length
           ? '지금 일정과 기간이 일부 다릅니다.' : chosen.length > 1 ? `단지별 지금 일정 ${chosen.length}건에 반영` : '' }
   })

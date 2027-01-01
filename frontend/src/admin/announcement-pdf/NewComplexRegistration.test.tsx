@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { NewComplexRegistration } from './NewComplexRegistration'
 import { ManagementError } from '../management/api'
@@ -532,4 +532,31 @@ it('후보 목록에서 직접 입력으로 넘어가면 검색어를 주소 칸
 it('검색하기 전에는 주소를 검색하라고 안내한다', () => {
   const { form } = renderForm()
   expect(within(form).getByText('주소를 검색해 고르거나 직접 입력하세요.')).toBeInTheDocument()
+})
+
+it('주소 검색이 안 돼도 지도를 연 것만으로는 좌표를 만들지 않고 찍은 지점을 등록한다', async () => {
+  vi.stubEnv('VITE_NAVER_MAPS_CLIENT_ID', 'test')
+  const sdk = await import('../../maps/naver/loadNaverMapsSdk')
+  const listener = vi.fn()
+  const map = vi.spyOn(sdk, 'loadNaverMapsSdk').mockResolvedValue({
+    Map: class { destroy() {} }, LatLng: class {}, Marker: class { setMap() {} },
+    Event: { addListener: listener, removeListener: vi.fn() },
+  } as unknown as typeof naver.maps)
+  try {
+    lookup.lookupAddresses.mockRejectedValue(new Error('주소 검색 불가'))
+    registration.createHousingComplex.mockResolvedValue({ housingComplexId: 18, name: '인천부평' })
+    const { form, onCreated } = renderForm()
+    search(form, '부평동 65-17')
+    fireEvent.click(await within(form).findByRole('button', { name: '지도에서 위치 선택' }))
+    await waitFor(() => expect(listener).toHaveBeenCalled())
+    expect(within(form).getByLabelText('위도')).toHaveValue(null)
+    fireEvent.change(within(form).getByLabelText('PNU'), { target: { value: '2823710100100650017' } })
+    await waitFor(() => expect(listener).toHaveBeenCalledTimes(2))
+    act(() => listener.mock.lastCall![2]({ coord: { lat: () => 37.50299622, lng: () => 126.71947501 } }))
+    fireEvent.click(within(form).getByRole('button', { name: '단지 등록하고 연결' }))
+    await waitFor(() => expect(onCreated).toHaveBeenCalledWith({ id: 18, name: '인천부평' }))
+    expect(registration.createHousingComplex).toHaveBeenCalledWith(expect.objectContaining({
+      address: expect.objectContaining({ latitude: 37.502996, longitude: 126.719475 }),
+    }))
+  } finally { map.mockRestore(); vi.unstubAllEnvs() }
 })

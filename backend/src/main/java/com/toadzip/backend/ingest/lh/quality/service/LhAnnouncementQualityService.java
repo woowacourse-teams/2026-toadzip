@@ -70,7 +70,8 @@ public class LhAnnouncementQualityService {
     }
 
     /**
-     * 공고 공급행(확정한 공고의 정본)의 단지·주택타입 연결 수. 공급행에는 미연결 사유를 두지 않아 미연결 행은 모두 '미연결 사유 없음'이다.
+     * 공고 공급행(확정한 공고의 정본)의 단지·주택타입 연결 수. 단지 여러 곳을 함께 모집하는 행은 주택타입을 두지 않는 것이 맞아
+     * 단지만 이었으면 미연결로 세지 않는다. 공급행에는 미연결 사유를 두지 않아 미연결 행은 모두 '미연결 사유 없음'이다.
      */
     private static Connection connection(List<SupplySheet> sheets) {
         long total = 0;
@@ -80,9 +81,9 @@ public class LhAnnouncementQualityService {
         for (SupplySheet sheet : sheets) {
             for (SupplySheet.Row row : sheet.rows()) {
                 total++;
-                complexLinked += row.complex() == null ? 0 : 1;
+                complexLinked += row.complexes().isEmpty() ? 0 : 1;
                 typeLinked += row.housingType() == null ? 0 : 1;
-                unlinked += row.complex() == null || row.housingType() == null ? 1 : 0;
+                unlinked += row.complexes().isEmpty() || row.complex() != null && row.housingType() == null ? 1 : 0;
             }
         }
         return new Connection(total, complexLinked, typeLinked, unlinked == 0 ? Map.of() : Map.of("미연결 사유 없음", unlinked));

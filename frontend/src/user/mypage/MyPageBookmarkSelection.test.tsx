@@ -20,6 +20,8 @@ async function setup(repository: BookmarkRepository) {
 it('부분·전체 선택을 지원하고 취소와 탭 변경은 북마크를 보존한다', async () => {
   const repository = { list: vi.fn().mockResolvedValue([first, second, notice]), remove: vi.fn(), save: vi.fn() }
   const saved = await setup(repository)
+  expect(saved.queryByRole('checkbox')).not.toBeInTheDocument()
+  fireEvent.click(saved.getByRole('button', { name: '편집' }))
   expect(saved.queryByRole('button', { name: /북마크 삭제/ })).not.toBeInTheDocument()
   fireEvent.click(saved.getByRole('checkbox', { name: '첫 단지 선택' }))
   expect(saved.getByRole('checkbox', { name: '전체 선택' })).toBePartiallyChecked()
@@ -37,8 +39,9 @@ it('부분·전체 선택을 지원하고 취소와 탭 변경은 북마크를 �
   expect(saved.queryByRole('button', { name: /북마크 삭제/ })).not.toBeInTheDocument()
   fireEvent.click(saved.getByRole('checkbox', { name: '전체 선택' }))
   fireEvent.click(saved.getByRole('tab', { name: '공고 1' }))
-  expect(saved.getByRole('checkbox', { name: '같은 번호 공고 선택' })).not.toBeChecked()
+  expect(saved.queryByRole('checkbox')).not.toBeInTheDocument()
   fireEvent.click(saved.getByRole('tab', { name: '단지 2' }))
+  fireEvent.click(saved.getByRole('button', { name: '편집' }))
   expect(saved.getByRole('checkbox', { name: '전체 선택' })).not.toBeChecked()
   expect(saved.queryByRole('button', { name: /북마크 삭제/ })).not.toBeInTheDocument()
 })
@@ -50,6 +53,7 @@ it('선택한 북마크만 즉시 숨기고 같은 ID의 다른 분류는 보존
     finish = () => { items = [second, notice]; resolve() }
   })) }
   const saved = await setup(repository)
+  fireEvent.click(saved.getByRole('button', { name: '편집' }))
   fireEvent.click(saved.getByRole('checkbox', { name: '첫 단지 선택' }))
   fireEvent.click(saved.getByRole('button', { name: '북마크 삭제 (1)' }))
   fireEvent.click(saved.getByRole('button', { name: '북마크 해제' }))
@@ -71,6 +75,7 @@ it('전체 선택 해제에서 성공한 항목은 유지하고 실패한 항목
     items = items.filter(item => !(item.type === 'COMPLEX' && item.targetId === id))
   }) }
   const saved = await setup(repository)
+  fireEvent.click(saved.getByRole('button', { name: '편집' }))
   fireEvent.click(saved.getByRole('checkbox', { name: '전체 선택' }))
   fireEvent.click(saved.getByRole('button', { name: '북마크 삭제 (2)' }))
   fireEvent.click(saved.getByRole('button', { name: '북마크 해제' }))

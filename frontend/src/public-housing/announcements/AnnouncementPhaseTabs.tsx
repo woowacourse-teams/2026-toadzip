@@ -2,8 +2,8 @@ import { type KeyboardEvent, useRef } from 'react'
 import styles from './AnnouncementPhaseTabs.module.css'
 
 const TABS = [
-  { closed: false, label: '모집 중' },
-  { closed: true, label: '접수마감' },
+  { closed: false, label: '모집중' },
+  { closed: true, label: '접수 마감' },
 ] as const
 
 interface AnnouncementPhaseTabsProps {
@@ -14,7 +14,7 @@ interface AnnouncementPhaseTabsProps {
   readonly onChange: (closed: boolean) => void
 }
 
-/** 공고 목록을 모집 중인 공고와 이후 일정이 남은 접수마감 공고로 나눈다. */
+/** 공고 목록을 모집중인 공고와 이후 일정이 남은 접수 마감 공고로 나눈다. */
 export function AnnouncementPhaseTabs({ closed, panelId, onChange }: AnnouncementPhaseTabsProps) {
   const tabs = useRef<(HTMLButtonElement | null)[]>([])
 
@@ -51,7 +51,7 @@ export function AnnouncementPhaseTabs({ closed, panelId, onChange }: Announcemen
             onClick={() => select(tab.closed)}
             onKeyDown={(event) => move(event, index)}
           >
-            {tab.label}
+            <span className={styles.label} data-label={tab.label}>{tab.label}</span>
           </button>
         )
       })}

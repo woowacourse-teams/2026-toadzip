@@ -53,7 +53,7 @@ def test_sends_prompt_to_sonnet_with_medium_effort_and_maps_usage():
     assert request.headers["x-api-key"] == "test-key"
     assert request.headers["anthropic-version"] == "2026-10-21"
     assert "anthropic-beta" not in request.headers
-    assert (body["model"], body["max_tokens"], body["output_config"]) == ("claude-sonnet-5-5", 64000, {"effort": "medium"})
+    assert (body["model"], body["max_tokens"], body["output_config"]) == ("claude-sonnet-5-6", 64000, {"effort": "medium"})
     assert body["messages"] == [{"role": "user", "content": [{"type": "text", "text": "공고문 쪽 텍스트"}]}]
     # API 버전 2026-10-21은 샘플링 값을 보내면 거절한다.
     assert not {"temperature", "top_p", "top_k", "stream"} & body.keys()
@@ -198,6 +198,46 @@ def test_rejected_requests_are_permanent(status):
     assert error.value.code == "MODEL_REJECTED"
     assert str(status) in error.value.message
     assert "raw upstream body" not in error.value.message
+
+
+def rejection(message: str, error_type="invalid_request_error", **error) -> dict:
+    return {"type": "error", "error": {"type": error_type, "message": message, **error}, "request_id": "req_test"}
+
+
+@pytest.mark.parametrize("status, body, reason", [
+    (400, rejection("You have reached your specified API usage limits. You will regain access on 2027-01-01 at 00:00 UTC."), "사용 한도"),
+    (400, rejection("You have reached your specified workspace API usage limits. You will regain access on 2027-01-01."), "사용 한도"),
+    # 요금제의 월 한도는 429지만 한도가 풀릴 때까지 계속 거절되므로 재시도하지 않는다.
+    (429, rejection("You have reached your API usage limits: ...", "rate_limit_error",
+                    details={"error_code": "enforced_spend_limit_reached"}), "사용 한도"),
+    (400, rejection("Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing."), "크레딧"),
+])
+def test_spent_limit_or_credit_is_permanent_and_tells_the_admin_why(status, body, reason, caplog):
+    with pytest.raises(PermanentError) as error:
+        client(lambda request: httpx.Response(status, json=body)).chat("p", later())
+
+    assert error.value.code == "MODEL_REJECTED"
+    assert reason in error.value.message and "Anthropic Console" in error.value.message
+    # 거절 응답 원문은 화면 문구에도 로그에도 남기지 않고, 찾아볼 요청 번호만 로그에 남긴다.
+    assert body["error"]["message"] not in error.value.message + caplog.text
+    assert "req_test" in caplog.text
+
+
+@pytest.mark.parametrize("body", [
+    rejection("messages.0.content: Input should be a valid list"), {"error": None}, {"error": {"message": None}}, ["unexpected"],
+])
+def test_rejection_without_a_known_reason_shows_only_the_status(body):
+    with pytest.raises(PermanentError) as error:
+        client(lambda request: httpx.Response(400, json=body)).chat("p", later())
+
+    assert error.value.message == "AI 모델이 요청을 거절했습니다(HTTP 400)."
+
+
+def test_rate_limit_with_another_error_code_is_still_retried():
+    body = rejection("Too many requests", "rate_limit_error", details={"error_code": "schema_compilation_rate_limit_exceeded"})
+
+    with pytest.raises(TransientError):
+        client(lambda request: httpx.Response(429, json=body)).chat("p", later())
 
 
 @pytest.mark.parametrize("error_type, code", [

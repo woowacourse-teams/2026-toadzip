@@ -38,3 +38,23 @@ export function groupOfName(name: string): TargetGroup | null {
   const compact = name.replace(/\s+/g, '')
   return targetGroups.find(group => targetGroupLabels[group].replace(/\s+/g, '') === compact) ?? null
 }
+
+const compact = (text: string) => text.replace(/\s+/g, '')
+const groupNames = new Map<string, TargetGroup>([...targetGroups.map(group => [compact(targetGroupLabels[group]), group] as const),
+  ['일반공급', 'GENERAL'], ['일반공급대상', 'GENERAL'], ['취업준비생', 'UNIVERSITY_STUDENT'], ['신혼', 'NEWLYWED'], ['한부모', 'SINGLE_PARENT'],
+  ['생계의료급여수급자', 'GA_CLASS'], ['산단근로자', 'INDUSTRIAL_WORKER']])
+const joinedNames: [RegExp, string][] = [[/「\s*([가나])\s*」\s*군/g, '$1군'], [/생계\s*[·ㆍ・,]?\s*의료급여\s*수급자/g, '생계의료급여수급자'], [/주거급여\s*수급자/g, '주거급여수급자'],
+  [/예비\s+신혼부부/g, '예비신혼부부'], [/한부모\s+가족/g, '한부모가족'], [/일반\s+공급/g, '일반공급'], [/산업단지\s*근로자/g, '산업단지근로자'], [/기존\s+거주자/g, '기존거주자'],
+  // 주거약자용이 아닌 대상이라는 표기(주거약자용 外, 주거약자X)
+  [/주거약자용?\s*(?:外|외|제외|[Xx×])(?![가-힣A-Za-z])/g, ' ']]
+/**
+ * 공고문 공급대상 표기가 말하는 분류. AI 워커(target_groups.groups)와 같은 규칙이고 함께 쓰는 계약 예시로 확인한다.
+ * 모르는 낱말이 섞이면('청년 창업인') 분류를 정하지 않고 빈 목록을 돌려준다.
+ */
+export function groupsOfLabel(label: string): TargetGroup[] {
+  const text = joinedNames.reduce((value, [pattern, name]) => value.replace(pattern, name), label)
+  // 괄호 안은 같은 대상의 설명·구분이다(가군(생계·의료급여수급자 등), 고령자(주거약자용)).
+  const words = text.replace(/\([^)]*\)|\[[^\]]*\]/g, ' ').replace(/주거약자용?/g, ' ').split(/[\s·ㆍ・․,/_]+/).filter(word => word && !['등', '소득', '계층'].includes(word))
+  const groups = words.map(word => groupNames.get(word))
+  return groups.includes(undefined) ? [] : orderedGroups([...groups as TargetGroup[], ...text.includes('주거약자') ? ['HOUSING_VULNERABLE' as const] : []])
+}

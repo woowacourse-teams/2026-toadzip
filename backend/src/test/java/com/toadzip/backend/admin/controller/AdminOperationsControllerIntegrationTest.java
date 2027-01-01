@@ -370,6 +370,8 @@ class AdminOperationsControllerIntegrationTest {
         schedule(review, today.minusDays(3), today);
         var confirmed = announcement("확정");
         job(confirmed, "FAILED");
+        // 매입임대는 공고문 PDF가 있어도 추출하지 않고 주택목록으로 확정한다.
+        var purchased = attach(announcement("매입임대"), "공고문.pdf");
         // 마감일이 어제면 마감이라 집계에서 빠지지만 목록 단계 필터에는 남는다.
         var closed = attach(announcement("마감된 검토 대기"), "공고문.pdf");
         job(closed, "SUCCEEDED");
@@ -381,16 +383,19 @@ class AdminOperationsControllerIntegrationTest {
         entities.flush();
         jdbc.sql("UPDATE announcements SET status = 'CANCELLATION' WHERE id = :id")
                 .param("id", cancelled.getId()).update();
+        jdbc.sql("UPDATE announcements SET supply_type = 'PURCHASED_RENTAL' WHERE id = :id")
+                .param("id", purchased.getId()).update();
         entities.clear();
 
         String tasks = mockMvc.perform(get("/api/admin/operations/tasks").with(user("admin").roles("ADMIN")))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.stages.length()").value(6))
+                .andExpect(jsonPath("$.data.stages.length()").value(7))
                 .andReturn().getResponse().getContentAsString();
         var expected = Map.of("PDF_MISSING", List.of("PDF 없음", "PDF 없음 압축"),
                 "NOT_EXTRACTED", List.of("추출 전", "추출 전 내려받기 주소"),
                 "EXTRACTING", List.of("추출 중"), "EXTRACTION_FAILED", List.of("추출 실패"),
-                "REVIEW_PENDING", List.of("검토 대기 마감일 당일"), "CONFIRMED", List.of("확정"));
+                "REVIEW_PENDING", List.of("검토 대기 마감일 당일"),
+                "HOME_LIST_PENDING", List.of("매입임대"), "CONFIRMED", List.of("확정"));
         for (var stage : expected.entrySet()) {
             int count = JsonPath.read(tasks, "$.data.stages." + stage.getKey());
             assertThat(count).as(stage.getKey()).isEqualTo(stage.getValue().size());

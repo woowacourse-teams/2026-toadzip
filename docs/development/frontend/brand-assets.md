@@ -25,17 +25,18 @@
 
 공유 이미지의 SVG는 같은 로고 원본을 내장한다. SVG 수정 후 PNG도 함께 렌더링한다. `index.html`의 Open Graph와 Twitter Card는 `http://bokduckbang.com/brand/social-card.png?v=20261008-rounded-mark`를 사용한다. 운영 URL을 HTTPS로 전환할 때 관련 메타 태그의 프로토콜도 함께 바꾼다.
 
+## 공급기관 로고
+
+공고와 단지가 어느 기관의 것인지 알리는 칸(`AgencyLogo`)에서만 쓴다. 각 기관이 공개한 원본을 웹 형식으로 바꿨고 색과 비율은 고치지 않았다.
+
+| 파일 | 원본 |
+| --- | --- |
+| `public/agency/lh.png` | [LH](https://www.lh.or.kr) CI 안내의 LH 마크 AI |
+| `public/agency/sh.svg` | [SH CI 자료](https://www.i-sh.co.kr/main/com/file/innoFD.do?fileNm=images/user/publicity/Signature/CI/25_BS04.ai) BS04 |
+| `public/agency/gh.svg` | GH CI 자료 `Basic_ai.zip`의 BS 1-01 심벌마크 |
+
+기관마다 로고 사용 조건이 다를 수 있다. 외부에 공개하기 전에 세 기관의 사용 허락이 필요한지 확인한다.
+
 ## 이전 자산
 
 `public/brand/`의 `logo-bok*`, `logo-on-dark*`, `toad-*`, `app-icon*`, `favicon-toad.png`와 `src/assets/brand/`의 이전 이미지는 과거 디자인 자산이다. 현재 화면과 파비콘에서는 사용하지 않는다. 새 사용처에는 `public/logo-bok-search.svg`를 사용한다.
-
-## 랜딩페이지 서비스 화면
-
-`public/landing/`의 JPEG는 2026-10-12에 공개 운영 서비스 `https://bokduckbang.com/`에서 비로그인으로 직접 캡처한 1280×720 화면이다. 로그인 정보나 회원 데이터를 포함하지 않는다.
-
-- `explore.jpg`: 공공주택 지도와 임대조건 마커
-- `filters.jpg`: 보증금·월 임대료 가격 필터
-- `announcement.jpg`: 모집 공고 목록과 공고 상세
-- `notifications.jpg`: 서울역 센트럴자이 단지 상세의 `알림 받기` 버튼
-
-지도 출처 표기를 포함한 캡처 원본을 보존한다. 사용법의 `explore@2x.jpg`, `filters@2x.jpg`, `announcement@2x.jpg`, `notifications@2x.jpg`는 같은 공개 서비스의 렌더링된 DOM과 원본 스타일을 2배로 다시 렌더링한 2560×1440 이미지다. 검색창·필터·공고·알림 UI의 글자와 도형을 고해상도로 렌더링했으며, 지도 배경은 실제 지도 캡처의 해상도를 유지한다. 회원 정보나 가상 데이터는 추가하지 않았다. 랜딩에서는 1280×720 논리 좌표의 CSS로 핵심 영역을 확대하며, 프레임 아래에도 지도 출처를 표시한다. 화면이나 공고 정보가 바뀌면 같은 공개 화면에서 다시 캡처하고 확대·강조 좌표를 함께 확인한다. 이 이미지는 기능 소개용이며 현재 모집 여부를 보증하지 않는다.

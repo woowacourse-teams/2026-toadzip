@@ -287,7 +287,7 @@ class AdminAnnouncementRegistrationIntegrationTest {
     private void assertSupplyRow(SupplyRow supplyRow, long announcementId, long housingComplexId) {
         assertAll(
                 () -> assertEquals(announcementId, supplyRow.getAnnouncement().getId()),
-                () -> assertEquals(housingComplexId, supplyRow.getAnnouncementComplex().getHousingComplex().getId()),
+                () -> assertEquals(housingComplexId, supplyRow.getAnnouncementComplex().soleComplex().getId()),
                 () -> assertNull(supplyRow.getHousingType()),
                 () -> assertEquals(0, supplyRow.getDisplayOrder()),
                 () -> assertEquals("원문 두꺼비 행복주택", supplyRow.getAnnouncementComplex().getSourceComplexName()),

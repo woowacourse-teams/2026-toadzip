@@ -9,6 +9,7 @@ import com.toadzip.backend.notification.delivery.repository.NotificationAudience
 import com.toadzip.backend.notification.delivery.repository.NotificationDeliveryRepository;
 import com.toadzip.backend.notification.delivery.repository.NotificationPushSender;
 import com.toadzip.backend.notification.delivery.repository.ObservedNotificationPushSender;
+import com.toadzip.backend.notification.delivery.service.EligibleNoticeAudience;
 import com.toadzip.backend.notification.delivery.service.NotificationDeliveryService;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.io.IOException;
@@ -45,8 +46,8 @@ class FirebaseNotificationConfiguration {
 
     @Bean
     public NotificationDeliveryService notificationDeliveryService(NotificationDeliveryRepository deliveries,
-            NotificationAudienceRepository audience, NotificationPushSender sender,
-            PlatformTransactionManager manager, Clock clock) {
-        return new NotificationDeliveryService(deliveries, audience, sender, manager, clock);
+            NotificationAudienceRepository audience, EligibleNoticeAudience eligibleAudience,
+            NotificationPushSender sender, PlatformTransactionManager manager, Clock clock) {
+        return new NotificationDeliveryService(deliveries, audience, eligibleAudience, sender, manager, clock);
     }
 }

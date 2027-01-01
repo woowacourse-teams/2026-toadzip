@@ -18,6 +18,8 @@ const EMPTY: ComplexResultsState = {
   errorMessage: null, hasNext: false, items: [], nextCursor: null,
   status: 'idle', totalCount: null,
 }
+/** 그릴 때마다 새로 만들면 화면이 바뀐 값으로 보고 끝없이 다시 그린다. */
+export const COMPLEX_RESULTS_LOADING: ComplexResultsState = { ...EMPTY, status: 'loading' }
 
 export function useRegionComplexResults(
   repository: PublicHousingRepository,
@@ -30,7 +32,7 @@ export function useRegionComplexResults(
   optionsRef.current = listFilters
   const [result, setResult] = useState({ key, state: EMPTY })
   const state = regionCode === null ? EMPTY : result.key === key
-    ? result.state : { ...EMPTY, status: 'loading' as const }
+    ? result.state : COMPLEX_RESULTS_LOADING
   const stateRef = useRef(state)
   stateRef.current = state
   const requestRef = useRef<AbortController | null>(null)

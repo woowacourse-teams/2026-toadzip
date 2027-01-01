@@ -8,7 +8,7 @@ vi.mock('../../housing/publicHousingRepository', () => ({ requestPublicHousingJs
 vi.mock('../../housing/publicHousingContract', () => ({ decodeAnnouncementDetailEnvelope: (value: unknown) => value }))
 vi.mock('../../housing/publicHousingMapper', () => ({ toAnnouncementDetail: (value: unknown) => value }))
 const discovery = { eventId: 'event-1', rootAnnouncementId: '1', announcementId: '5', optionIds: ['unit-path'], discoveredAt: '2026-11-09T00:00:00Z' }
-const view: ComparisonView = { announcementId: '5', availability: 'AVAILABLE', freshness: 'CURRENT', status: 'ELIGIBLE', profileVersion: 2, evaluatedProfileVersion: 2, eligibleOptionIdsInRegion: ['unit-path'], referenceDate: '', scopeNote: null,
+const view: ComparisonView = { announcementId: '5', availability: 'AVAILABLE', freshness: 'CURRENT', status: 'ELIGIBLE', profileVersion: 2, evaluatedProfileVersion: 2, eligibleOptionIdsInRegion: ['unit-path'], referenceDate: '', scopeNote: null, unconfirmedTypes: [],
   types: [{ key: 'unit-path', label: '일반입주자 신청자격', units: '사천벌리1 26형', status: 'ELIGIBLE', checks: [], guidances: [] }] }
 function fixture() {
   const repository = { loadDiscoveries: vi.fn(async () => ({ items: [discovery], nextCursor: 1, hasMore: false })), loadComparison: vi.fn(async () => view), acknowledgeDiscovery: vi.fn(async () => {}) }
@@ -36,8 +36,8 @@ describe('새 지원 가능 발견 안내', () => {
     await act(async () => resolve())
     expect(screen.queryByRole('link')).not.toBeInTheDocument()
     // 확인한 뒤 다음 공고를 채우려고 목록을 다시 조회한다.
-    await screen.findByText('지금은 새로 지원 가능한 공고가 없어요.')
-    expect(repository.loadDiscoveries).toHaveBeenCalledTimes(2)
+    await waitFor(() => expect(repository.loadDiscoveries).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(screen.queryByRole('region', { name: '새롭게 지원 가능한 공고' })).not.toBeInTheDocument())
     expect(repository.acknowledgeDiscovery).toHaveBeenCalledWith(discovery)
   })
 
@@ -58,7 +58,9 @@ describe('새 지원 가능 발견 안내', () => {
     const { repository, value } = fixture()
     repository.loadComparison.mockResolvedValue({ ...view, freshness: 'RECHECKING', types: [], status: null })
     render(<ConditionsContext value={value}><EligibilityDiscoveries onBrowseAnnouncements={browse} /></ConditionsContext>)
-    await screen.findByText('지금은 새로 지원 가능한 공고가 없어요.')
+    await waitFor(() => expect(repository.loadComparison).toHaveBeenCalled())
+    await act(async () => {})
+    expect(screen.queryByRole('region', { name: '새롭게 지원 가능한 공고' })).not.toBeInTheDocument()
     expect(screen.queryByRole('link')).not.toBeInTheDocument()
   })
 

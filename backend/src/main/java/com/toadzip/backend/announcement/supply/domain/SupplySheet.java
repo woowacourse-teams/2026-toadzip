@@ -12,6 +12,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -64,7 +65,8 @@ public final class SupplySheet {
                 .sorted(Comparator.comparingInt(SupplyRow::getDisplayOrder).thenComparing(SupplyRow::getId))
                 .map(row -> new Row(row.getId(), row.getAnnouncementComplex().getSourceComplexName(),
                         row.getHousingTypeName(), row.getHousingTypeName(),
-                        row.getAnnouncementComplex().linkedComplex(), row.getHousingType(), row.getExpectedMoveInMonth(), row.getSupplyCategory(),
+                        row.getAnnouncementComplex().soleComplex(),
+                        row.getAnnouncementComplex().linkedComplexes(), row.getHousingType(), row.getExpectedMoveInMonth(), row.getSupplyCategory(),
                         row.getExclusiveArea(), row.getSupplyArea(), row.isAdminModified()))
                 .toList();
         return new SupplySheet(visible,
@@ -165,6 +167,90 @@ public final class SupplySheet {
         return total;
     }
 
+    /**
+     * 공고의 모집수 합계. 기관이 예비입주자 모집으로 분류하지 않았어도 공급표에 모집수가 하나도 없고 예비자 수만 있으면 예비입주자 모집이다.
+     * 모집수도 예비자 수도 모르는 공급행이 있으면, 아는 수만 더해 전체처럼 보이지 않게 null이다.
+     */
+    public Integer recruitmentTotal(boolean classifiedAsWaitlist) {
+        if (!countsEveryRow()) {
+            return null;
+        }
+        Integer total = total(Kind.WINNER);
+        return classifiedAsWaitlist || total == null ? waitlistTotal() : total;
+    }
+
+    private boolean countsEveryRow() {
+        return rows.stream().allMatch(row -> cells(row.id()).stream().anyMatch(cell -> quotasByCell.containsKey(cell.id())));
+    }
+
+    /**
+     * 예비입주자만 모집하는 공고의 모집수 합계. 공고문이 행마다 모집수나 예비자 수 가운데 하나만 적기도 해서, 모집수가 없는 행은 예비자
+     * 수를 모집수로 센다. 둘 다 적은 행은 같은 사람을 두 번 세지 않게 모집수만 센다.
+     */
+    private Integer waitlistTotal() {
+        List<Quota> reserveOnly = reserveOnlyQuotas();
+        Integer total = total(Kind.WINNER);
+        if (reserveOnly.isEmpty()) {
+            return total;
+        }
+        return (total == null ? 0 : total) + reserveOnly.stream().mapToInt(Quota::count).sum();
+    }
+
+    /** 모집수가 없는 행에 적힌 예비자 수. */
+    private List<Quota> reserveOnlyQuotas() {
+        Set<Long> winnerRows = quotas.stream().filter(quota -> quota.kind() == Kind.WINNER)
+                .flatMap(quota -> rowsOf(quota).stream()).collect(Collectors.toSet());
+        Set<Long> reserveOnlyRows = rows.stream().map(Row::id).filter(id -> !winnerRows.contains(id))
+                .collect(Collectors.toSet());
+        return quotas.stream()
+                .filter(quota -> quota.kind() == Kind.RESERVE
+                        && rowsOf(quota).stream().anyMatch(reserveOnlyRows::contains))
+                .toList();
+    }
+
+    /**
+     * 모집수 합계({@code total}) 가운데 예비입주자로 모집하는 수. 모집수와 예비자 수가 같은 칸은 같은 사람을 두 번 적은 것이라 예비입주자
+     * 모집이다. 모집수를 다른 칸과 함께 쓰는 칸은 바로 입주할 집을 모집하는 것이다. 모집수가 하나도 없거나 공고 전체가 예비입주자 모집이면 합계와 같고, 합계나 공급표를 모르면 null이다.
+     */
+    public Integer waitlistCount(boolean classifiedAsWaitlist, Integer total) {
+        if (total == null || rows.stream().allMatch(row -> cells(row.id()).isEmpty())) {
+            return null;
+        }
+        if (total(Kind.WINNER) == null || recruitsWaitlistOnly(classifiedAsWaitlist)) {
+            return total;
+        }
+        int waitlist = 0;
+        if (classifiedAsWaitlist) {
+            // 예비입주자로 분류한 공고의 합계(waitlistTotal)에는 모집수가 없는 행의 예비자 수가 들어 있다.
+            waitlist = reserveOnlyQuotas().stream().mapToInt(Quota::count).sum();
+        }
+        for (Row row : rows) {
+            Integer count = rowCount(row.id(), Kind.WINNER);
+            if (count != null && !cells(row.id()).isEmpty() && cells(row.id()).stream().allMatch(this::isWaitlist)) {
+                waitlist += count;
+            }
+        }
+        return waitlist;
+    }
+
+    /** 기관 분류는 틀릴 때가 있어 공급표가 다르게 말하면 공급표를 따른다. */
+    private boolean recruitsWaitlistOnly(boolean classifiedAsWaitlist) {
+        List<Cell> visible = rows.stream().flatMap(row -> cells(row.id()).stream()).toList();
+        if (classifiedAsWaitlist) {
+            return visible.stream().noneMatch(cell -> ownCount(cell, Kind.WINNER) != null
+                    && ownCount(cell, Kind.RESERVE) != null && !sameOwnCounts(cell));
+        }
+        return visible.stream().allMatch(this::isWaitlist);
+    }
+
+    private boolean isWaitlist(Cell cell) {
+        return ownCount(cell, Kind.RESERVE) != null && (quotasOf(cell, Kind.WINNER).isEmpty() || sameOwnCounts(cell));
+    }
+
+    private boolean sameOwnCounts(Cell cell) {
+        return Objects.equals(ownCount(cell, Kind.WINNER), ownCount(cell, Kind.RESERVE));
+    }
+
     private List<Quota> quotasOf(Cell cell, Kind kind) {
         return quotasByCell.getOrDefault(cell.id(), List.of()).stream()
                 .filter(quota -> quota.kind() == kind)
@@ -177,11 +263,16 @@ public final class SupplySheet {
 
     /**
      * 보이는 공급행 하나. 이름·면적은 화면에 보일 값으로, 공고 단지 이름과 행의 신청형 이름·면적이다. 원천 단지명·형명은 공개 응답의
-     * 원문 칸이다. 단지는 공고 단지가 이은 단지다(공고↔단지 연결은 공고 단지로 정한다).
+     * 원문 칸이다. 단지는 공고 단지가 이은 단지다(공고↔단지 연결은 공고 단지로 정한다). complexes는 이은 단지 전부이고, complex는 한 곳만
+     * 이었을 때 그 단지다. 여러 곳을 이은 행의 모집수와 금액은 그 단지들을 합친 것이라 단지 하나의 값으로 쓰지 않는다.
      */
     public record Row(long id, String sourceComplexName, String sourceHousingTypeName, String displayTypeName,
-            HousingComplex complex, HousingType housingType, YearMonth expectedMoveInMonth,
+            HousingComplex complex, List<HousingComplex> complexes, HousingType housingType, YearMonth expectedMoveInMonth,
             SupplyCategory supplyCategory, BigDecimal exclusiveArea, BigDecimal supplyArea, boolean adminModified) {
+
+        public Row {
+            complexes = List.copyOf(complexes);
+        }
     }
 
     /** 공급표 칸: 이 공급행의 이 공급대상. groups는 공급대상 분류다. */

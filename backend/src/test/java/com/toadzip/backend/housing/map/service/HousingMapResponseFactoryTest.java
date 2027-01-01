@@ -113,7 +113,7 @@ class HousingMapResponseFactoryTest {
 
     private static ComplexSummaryRow row(long complexId, String name) {
         return new ComplexSummaryRow(
-                complexId, name, null, "41", "41130", "행복주택", "LH",
+                complexId, name, null, "41", "41130", "4113010100", "행복주택", "LH",
                 decimal("37.4"), decimal("127.1"), null, null, null, null,
                 null, null, null, null, null, null, null, null,
                 null,

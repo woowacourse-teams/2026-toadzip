@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, createEvent, fireEvent, render, screen } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { HousingResultsPanel } from './HousingResultsPanel'
@@ -8,6 +8,8 @@ let mobile = true
 
 beforeEach(() => {
   mobile = true
+  // 끈 빠르기는 시각을 정해 준 테스트에서만 본다. 실제 시각을 쓰면 컴퓨터가 바쁠 때 휙 민 것으로 바뀐다.
+  vi.spyOn(Event.prototype, 'timeStamp', 'get').mockReturnValue(1)
   vi.stubGlobal('innerHeight', 800)
   vi.stubGlobal('matchMedia', () => ({
     get matches() { return mobile },
@@ -42,20 +44,20 @@ function renderPanel() {
   </HousingResultsPanel>)
 }
 
-it('지역 목록은 25%로 열고 접었다 다시 열어도 같은 내용과 기본 높이를 보여준다', () => {
+it('지역 목록은 38%로 열고 접었다 다시 열어도 같은 내용과 기본 높이를 보여준다', () => {
   function RegionPanel() {
     const [visible, setVisible] = useState(true)
     return <><button onClick={() => setVisible(true)}>지역 목록 다시 보기</button>
-      <HousingResultsPanel title="수원시 단지" visible={visible} onCollapse={() => setVisible(false)} initialMobileHeightPercent={25}>
+      <HousingResultsPanel title="수원시 단지" visible={visible} onCollapse={() => setVisible(false)} initialMobileHeightPercent={38}>
         <button>첫 단지 보기</button>
       </HousingResultsPanel></>
   }
   render(<RegionPanel />)
-  expect(screen.getByRole('slider')).toHaveAttribute('aria-valuenow', '25')
+  expect(screen.getByRole('slider')).toHaveAttribute('aria-valuenow', '38')
   fireEvent.keyDown(screen.getByRole('slider'), { key: 'End' })
   fireEvent.click(screen.getByRole('button', { name: '목록 접기' }))
   fireEvent.click(screen.getByRole('button', { name: '지역 목록 다시 보기' }))
-  expect(screen.getByRole('slider')).toHaveAttribute('aria-valuenow', '25')
+  expect(screen.getByRole('slider')).toHaveAttribute('aria-valuenow', '38')
   expect(screen.getByRole('button', { name: '첫 단지 보기' })).toBeVisible()
 })
 
@@ -340,4 +342,58 @@ it('1/4 높이에서 가로로 회전했다가 돌아와도 세로 높이와 스
   fireEvent(window, new Event('resize'))
   expect(handle).toHaveAttribute('aria-valuenow', '25')
   expect(content.scrollTop).toBe(120)
+})
+
+/** 걸린 시간을 정해 끈다. 손을 떼기 직전의 빠르기로 휙 밀었는지 가린다. */
+function dragFor(handle: HTMLElement, from: number, to: number, ms: number) {
+  const at = (event: Event, timeStamp: number) => { Object.defineProperty(event, 'timeStamp', { value: timeStamp }); fireEvent(handle, event) }
+  at(createEvent.pointerDown(handle, { clientY: from, button: 0, pointerId: 1 }), 1000)
+  at(createEvent.pointerMove(handle, { clientY: (from + to) / 2, pointerId: 1 }), 1000 + ms / 2)
+  at(createEvent.pointerMove(handle, { clientY: to, pointerId: 1 }), 1000 + ms)
+  at(createEvent.pointerUp(handle, { clientY: to, pointerId: 1 }), 1000 + ms)
+}
+
+it('휙 밀면 끝까지 펴거나 처음 높이로 돌리고, 천천히 끌면 끈 만큼만 움직인다', () => {
+  render(<DismissiblePanel />)
+  const handle = screen.getByRole('slider', { name: '목록 높이' })
+  dragFor(handle, 600, 510, 110)
+  expect(handle).toHaveAttribute('aria-valuetext', '크게 펼침')
+  dragFor(handle, 100, 190, 110)
+  expect(handle).toHaveAttribute('aria-valuetext', '절반 펼침')
+  fireEvent.keyDown(handle, { key: 'End' })
+  dragFor(handle, 100, 190, 900)
+  expect(handle).toHaveAttribute('aria-valuenow', '87.75')
+})
+
+it('천천히 끌어 필터 줄에 걸치면 줄 바로 아래나 끝까지 중 가까운 쪽에 멈춘다', () => {
+  vi.stubGlobal('innerHeight', 800)
+  render(<div className="housing-explorer"><div className="housing-map-filter"><div role="toolbar" /><div role="toolbar" data-testid="filters" /></div><DismissiblePanel /></div>)
+  vi.spyOn(screen.getByTestId('filters'), 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 70, 390, 60))
+  const handle = screen.getByRole('slider', { name: '목록 높이' })
+  const stopAt = (top: number) => {
+    fireEvent.keyDown(handle, { key: 'End' })
+    const height = document.querySelector('.housing-results')!.getBoundingClientRect().height
+    dragFor(handle, 0, height - (800 - top), 900)
+    return Number(handle.getAttribute('aria-valuenow'))
+  }
+  expect(stopAt(300)).toBe(62.5)
+  expect(stopAt(110)).toBe((800 - 138) / 8)
+  expect(stopAt(40)).toBe(100)
+})
+
+it('내용이 먼저 비워져도 시트가 다 내려갈 때까지는 보이던 내용을 둔다', () => {
+  vi.useFakeTimers()
+  try {
+    const Region = ({ region }: { readonly region: string | null }) => <HousingResultsPanel title={region === null ? '지역 단지' : `${region} 단지`} visible={region !== null} onCollapse={() => {}}>
+      {region !== null && <p>{region} 첫 단지</p>}
+    </HousingResultsPanel>
+    const { rerender } = render(<Region region="용산구" />)
+    rerender(<Region region={null} />)
+    expect(screen.getByText('용산구 첫 단지')).toBeInTheDocument()
+    expect(screen.getByText('용산구 단지')).toBeInTheDocument()
+    act(() => vi.advanceTimersByTime(300))
+    expect(screen.queryByText('용산구 첫 단지')).not.toBeInTheDocument()
+  } finally {
+    vi.useRealTimers()
+  }
 })

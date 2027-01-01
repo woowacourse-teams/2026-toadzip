@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { RegionFilterFields } from './RegionFilterFields'
 import { districtRegionOptionsForProvince } from '../../housing/publicHousingRegion'
@@ -46,4 +46,23 @@ it('공고에서 하위 구 전체를 선택하고 기존 단지 필터의 부�
   fireEvent.change(screen.getByLabelText('시·군·구'), { target: { value: '41465' } })
   expect(screen.getByLabelText('읍·면·동')).toHaveValue('')
   expect(topicDraftFromForm('region', new FormData(container.querySelector('form')!))).toEqual({ regionCode: '41465' })
+})
+
+it('시·도를 고르면 하위 지역이 올 때까지 시·도를 그대로 두었다가 한 번에 바꾼다', async () => {
+  render(<form><RegionFilterFields grid initialRegionCode="" messageId="region-message" loadingMessage="불러오는 중"
+    repository={{ search: async () => regions }} styles={{ field: '', regionFields: '', regionError: '' }} /></form>)
+  fireEvent.click(screen.getByRole('radio', { name: '서울' }))
+  expect(screen.getByRole('group', { name: '시·도 선택' })).toBeVisible()
+  expect(screen.queryByText(/하위 지역이 없어요|불러오고 있어요/)).not.toBeInTheDocument()
+  const districts = await screen.findByRole('group', { name: '시·군·구 선택' })
+  expect(within(districts).getByRole('radio', { name: '종로구' })).toBeInTheDocument()
+  expect(screen.queryByRole('group', { name: '시·도 선택' })).not.toBeInTheDocument()
+})
+
+it('하위 지역이 늦게 오면 다음 단계로 넘어가 불러오는 중이라고 알린다', async () => {
+  render(<form><RegionFilterFields grid initialRegionCode="" messageId="region-message" loadingMessage="불러오는 중"
+    repository={{ search: () => new Promise(() => {}) }} styles={{ field: '', regionFields: '', regionError: '' }} /></form>)
+  fireEvent.click(screen.getByRole('radio', { name: '서울' }))
+  expect(await screen.findByText('지역을 불러오고 있어요.')).toBeVisible()
+  expect(screen.getByRole('group', { name: '시·군·구 선택' })).toBeVisible()
 })

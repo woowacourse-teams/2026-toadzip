@@ -69,8 +69,9 @@ export function RequestPreparation({ announcementName, pdf, extraction, onExtrac
 
 /** 검토 단계와 같은 자리의 하단 버튼 줄. 추출이 끝나야 검토 버튼을 누를 수 있다. */
 /** 하단 상태는 오른쪽 추출 상태(status)와 같은 기준으로 적는다. 추출 중이나 실패 뒤에 '추출 전'이라고 하지 않는다. */
-export function PreparationFooter({ ready, needsRepair = false, status, onReview }: { ready: boolean; needsRepair?: boolean; status: ExtractionState['status']; onReview: () => void }) {
-  const [title, detail] = ready ? ['추출을 마쳤습니다', '다음 화면에서 기존 값과 비교하고 반영할 값을 고릅니다.']
+export function PreparationFooter({ ready, resuming = false, needsRepair = false, status, onReview }: { ready: boolean; resuming?: boolean; needsRepair?: boolean; status: ExtractionState['status']; onReview: () => void }) {
+  const [title, detail] = resuming ? ['검토하던 내용이 있습니다', '고친 값을 그대로 이어서 검토합니다.']
+    : ready ? ['추출을 마쳤습니다', '다음 화면에서 기존 값과 비교하고 반영할 값을 고릅니다.']
     : needsRepair ? ['추출 결과를 수정해야 합니다', '오류를 확인한 뒤 다시 추출하세요.']
     : status === 'running' ? ['추출 중입니다', '보통 1~3분 걸립니다. 끝나면 검토할 수 있습니다.']
     : status === 'failed' ? ['추출하지 못했습니다', '오류를 확인한 뒤 다시 추출하세요.']
@@ -104,6 +105,7 @@ function ExtractionStatus({ extraction, hasPdf, parsed, checks, onExtract, onCan
   return <div className={styles.extractionResult}>
     <p role={mismatched ? 'alert' : 'status'} className={mismatched ? styles.error : styles.notice}>{mismatched ? `현재 공고와 다른 PDF일 수 있습니다 · ${identity}`
       : `주택형 ${parsed.value.sheet.housingTypes.length}개 · 대상별 칸 ${parsed.value.sheet.cells.length}개 · 일정 ${parsed.value.schedules.length}개 · 미확인 ${parsed.value.unresolved.length}개 · ${identity}`}</p>
+    {!parsed.value.sheet.housingTypes.length && <p role="alert" className={styles.warningNote}>주택형을 읽지 못했습니다. 추출 결과 검토하기에서 단지와 주택형을 직접 추가할 수 있습니다.</p>}
     {extraction.saved && <p className={styles.hint}>{savedAt(extraction.saved.createdAt)}에 {extraction.saved.fileName}에서 추출해 저장한 결과를 불러왔습니다.</p>}
     <p className={styles.hint}>전체 {result.totalPages}쪽 중 {result.pages.join(', ')}쪽을 읽었습니다.{tokens && ` 토큰 ${tokens}`}</p>
     {result.warnings.length > 0 && <section aria-labelledby="pdf-extraction-warnings"><h4 id="pdf-extraction-warnings">확인할 점 {result.warnings.length}개</h4><ul>{result.warnings.map(warning => <li key={warning}>{warning}</li>)}</ul></section>}

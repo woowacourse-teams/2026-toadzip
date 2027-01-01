@@ -11,8 +11,10 @@ import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
 import com.toadzip.backend.announcement.domain.RecruitmentType;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
 import com.toadzip.backend.announcement.schedule.domain.AnnouncementApplicationSchedule;
+import com.toadzip.backend.announcement.schedule.domain.AnnouncementSchedule;
 import com.toadzip.backend.announcement.schedule.domain.ApplicationScheduleState;
 import com.toadzip.backend.announcement.schedule.domain.ApplicationStatus;
+import com.toadzip.backend.announcement.schedule.domain.ScheduleType;
 import com.toadzip.backend.announcement.schedule.dto.VerifiedApplicationSchedulesRequest;
 import com.toadzip.backend.announcement.schedule.dto.VerifiedApplicationSchedulesRequest.Schedule;
 import com.toadzip.backend.announcement.schedule.service.VerifiedApplicationScheduleService;
@@ -28,6 +30,7 @@ import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.EnumSet;
 import java.util.List;
@@ -46,6 +49,7 @@ import org.springframework.web.context.WebApplicationContext;
  * 접수 상태를 보이는 화면들이 같은 공고에 같은 답을 내는지 본다. 접수 상태는 저장하지 않고 조회 때 조회 SQL로 계산하며, 관리자 공고
  * 목록, 단지 목록·상세, 사용자 공고 목록의 상태 필터, 사용자 공고 목록·상세 응답이 모두 그 SQL을 범위만 바꿔 쓴다. 범위나 끼우는 방식이
  * 어긋나면 필터로 찾은 공고가 다른 상태로 보이므로, 같은 상황을 모든 화면의 API로 조회해 답을 맞춘다. 오늘은 2026-09-15다.
+ * 마감 시각은 DB의 현재 시각과 견주므로 그 사례만 실제 오늘로 본다.
  */
 @IntegrationTest
 @Transactional
@@ -237,6 +241,39 @@ class ApplicationStatusParityIntegrationTest {
         assertSameAnswerIn(announcement, applying, ApplicationStatus.APPLYING, 15, 16, 1);
         assertSameAnswerIn(announcement, conditional, ApplicationStatus.CONDITIONAL, 15, 15, null);
         assertSameAnswerIn(announcement, upcoming, ApplicationStatus.BEFORE_APPLICATION, 18, 19, 3);
+    }
+
+    @Test
+    void 오늘_마감_시각이_지난_공고는_목록_필터와_응답과_상세와_단지가_모두_마감이다() throws Exception {
+        LocalDate today = LocalDate.now(ZoneId.of("Asia/Seoul"));
+        clock.fixAt(Instant.now(), ZoneId.of("Asia/Seoul"));
+        Announcement passed = lastDayAnnouncement(today, LocalTime.of(0, 1));
+        Announcement remaining = lastDayAnnouncement(today, LocalTime.of(23, 59));
+
+        assertLastDayStatus(passed, complex(passed, "11140"), ApplicationStatus.CLOSED);
+        assertLastDayStatus(remaining, complex(remaining, "11680"), ApplicationStatus.APPLYING);
+    }
+
+    private void assertLastDayStatus(Announcement announcement, HousingComplex complex, ApplicationStatus expected)
+            throws Exception {
+        String regionCode = complex.getAddress().getCityCountyDistrictCode();
+        List<String> complexStatuses = JsonPath.read(body(get("/api/v1/complexes").param("regionCode", regionCode)),
+                "$.data.items[?(@.complexId == " + complex.getId()
+                        + ")].representativeAnnouncement.applicationStatus");
+
+        assertThat(sqlAnswer(announcement).get("applicationStatus")).as("조회 SQL 상태").isEqualTo(expected.name());
+        assertThat(listedBy(announcement, null)).as("공고 목록 상태 필터").containsExactly(expected);
+        assertThat(listItem(announcement, null).get("applicationStatus")).as("공고 목록").isEqualTo(expected.name());
+        assertThat(detail(announcement).get("applicationStatus")).as("공고 상세").isEqualTo(expected.name());
+        assertThat(complexStatuses).as("단지 목록").containsExactly(expected.name());
+    }
+
+    private Announcement lastDayAnnouncement(LocalDate today, LocalTime endTime) {
+        Announcement announcement = announcements.saveAndFlush(fixture(1, 2)
+                .applicationPeriod(today.minusDays(1), today).build());
+        entityManager.persist(AnnouncementSchedule.create(announcement, ScheduleType.APPLICATION, "접수",
+                today.minusDays(1).atTime(10, 0), today.atTime(endTime), 0));
+        return announcement;
     }
 
     /** 공고 전체 일정으로 보는 곳들: 조회 SQL(관리자 공고 목록), 사용자 공고 목록의 상태 필터와 응답, 사용자 공고 상세. */

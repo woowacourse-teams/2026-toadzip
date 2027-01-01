@@ -71,6 +71,9 @@ describe('ruleText', () => {
     const assets = { ...age, operator: 'MONEY_CEILING', field: 'FAMILY_TOTAL_ASSETS', minimum: null, maximum: 417_000_000 }
     expect(ruleText({ ...age, operator: 'ANY', field: null, minimum: null, maximum: null, children: [assets, equals('FAMILY_TYPE', 'SINGLE_PARENT'), couple] }))
       .toBe('가족 총자산 41,700만원 이하 또는 가족 형태 한부모 또는 (가족 형태 부부·예비부부 그리고 자녀가 있거나 임신 중)')
+    // 가족 형태만 묶인 조건은 항목 이름을 한 번만 적는다.
+    expect(ruleText({ ...age, operator: 'ANY', field: null, minimum: null, maximum: null, children: [equals('FAMILY_TYPE', 'UNMARRIED'), equals('FAMILY_TYPE', 'SINGLE_PARENT')] }))
+      .toBe('가족 형태 미혼 또는 한부모')
   })
 
   it('출산자녀 가산 단계는 자녀 수 코드·상한 없는 값(1800) 대신 몇 명일 때 어떤 기준인지로 읽는다', () => {
@@ -267,7 +270,7 @@ describe('EligibilityDraftPanel', () => {
     api.load.mockResolvedValue(draft(content('REVIEWED')))
     api.apply.mockImplementation(async (_id: string, _current: RuleSet, value: Content) => ({ ruleSet: draft(value, 2), published: false, saved: true, reason: '요청이 충돌했습니다.' }))
     render(<EligibilityDraftPanel announcementId="12" pdfSha256={'a'.repeat(64)}
-      applied={{ published: false, notices: ['공고가 아직 공개 전이라 신청자격은 저장만 했습니다. 공고를 공개한 뒤 보정을 다시 적용하면 사용자에게 반영됩니다.'], error: null }} />)
+      applied={{ published: false, notices: ['공고가 아직 공개 전이라 신청자격은 저장만 했습니다. 공고를 공개한 뒤 신청자격을 다시 반영하면 사용자에게 보입니다.'], error: null }} />)
 
     expect(await screen.findByText('신청자격을 저장했습니다.')).toBeInTheDocument()
     expect(screen.getByText(/아직 사용자 화면에 반영되지 않은 신청자격입니다/)).toBeInTheDocument()

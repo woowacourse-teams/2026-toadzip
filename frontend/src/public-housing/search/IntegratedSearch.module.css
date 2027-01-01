@@ -1,114 +1,35 @@
-.top {
-  display: grid;
-  gap: 0.9rem;
-}
+.top { display: grid; gap: 0.9rem; }
+.withSelection { gap: 8px; }
 
-.withSelection {
-  gap: 8px;
-}
+.header { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+/* 지우기는 '검색 결과 닫기'가 맡는다. */
+.top input::-webkit-search-cancel-button { display: none; }
+.header h2 { margin: 0; padding-left: var(--ds-space-3); font-size: var(--ds-text-title); font-weight: 700; }
 
-.header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-}
+.group + .group,
+.group + .emptySummary { margin-top: var(--ds-space-3); }
 
-.header h2 {
-  margin: 0;
-  font-size: var(--ds-text-title);
-  font-weight: 750;
-}
+.groupHeading { margin: 0; padding: var(--ds-space-3) var(--ds-space-3) var(--ds-space-1); color: var(--ds-color-label); font-size: var(--ds-text-body); font-weight: 600; }
 
-.group + .group {
-  border-top: 1px solid var(--border);
-}
+.message { margin: 0; padding: var(--ds-space-3); color: var(--ds-color-label); font-size: var(--ds-text-body); }
 
-.groupHeading {
-  margin: 0;
-  padding: var(--ds-space-3);
-  background: #f4f6f8;
-  font-size: var(--ds-text-control-lg);
-  font-weight: 750;
-}
-
-.message {
-  margin: 0;
-  padding: var(--ds-space-3);
-  color: var(--muted);
-  font-size: var(--ds-text-caption);
-}
-
-.result {
-  display: grid;
-  width: 100%;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 0.2rem 0.6rem;
-  padding: var(--ds-space-3);
-  border: 0;
-  border-top: 1px solid #f1f5f9;
-  background: transparent;
-  text-align: left;
-  cursor: pointer;
-  font-size: var(--ds-text-body);
-}
-
-.result:hover,
-.result:focus-visible {
-  background: var(--ds-color-action-soft);
-}
-
+.result { display: grid; width: 100%; min-height: 52px; align-content: center; gap: 2px; padding: 10px var(--ds-space-3); border: 0; background: transparent; color: var(--ds-color-text); font-size: var(--ds-text-body); line-height: 1.5; text-align: left; word-break: keep-all; overflow-wrap: anywhere; cursor: pointer; transition: background-color 120ms ease; }
+.result strong { font-size: var(--ds-text-control-lg); font-weight: 600; }
 .result > span,
-.result > time {
-  color: #64748b;
-  font-size: var(--ds-text-caption);
-}
+.result > time { color: var(--ds-color-label); font-size: var(--ds-text-body); }
+.result > .period b { color: var(--ds-color-text); font-size: var(--ds-text-control-lg); font-weight: 600; }
+.result > .status { display: flex; margin-bottom: 2px; }
+.result:hover { background: var(--ds-color-surface-subtle); }
+.result:focus-visible { outline: 2px solid var(--ds-color-action); outline-offset: -2px; background: var(--ds-color-surface-subtle); }
+.result[aria-current] { background: var(--ds-color-selected); }
+.result:disabled { color: var(--ds-color-label); cursor: default; }
 
-.result strong {
-  grid-column: 1 / -1;
-}
+.group li + li { border-top: 1px solid var(--ds-color-divider); }
 
-.result > .status {
-  display: flex;
-  grid-column: 1 / -1;
-}
+.more { width: 100%; }
 
-.group + .emptySummary {
-  border-top: 1px solid var(--border);
-}
+.regionRow { display: grid; align-items: center; grid-template-columns: minmax(0, 1fr) 52px; }
+.regionRow .result { min-width: 0; }
+.regionRow > button + button { width: 40px; height: 40px; min-height: 40px; justify-self: center; padding: 8px; }
 
-.result:focus-visible {
-  outline: 2px solid var(--ds-color-action);
-  outline-offset: -2px;
-  background: var(--ds-color-action-soft);
-}
-
-.result:disabled {
-  color: var(--muted);
-  cursor: default;
-}
-
-.result .unavailable {
-  grid-column: 1 / -1;
-  color: #6b5900;
-}
-
-.more {
-  width: 100%;
-}
-
-.regionRow {
-  display: grid;
-  align-items: stretch;
-  grid-template-columns: minmax(0, 1fr) 52px;
-  border-top: 1px solid #f1f5f9;
-}
-.regionRow .result { min-width: 0; min-height: 52px; align-content: center; border-top: 0; }
-.regionRow > button + button {
-  align-self: center;
-  justify-self: center;
-  width: 40px;
-  height: 40px;
-  min-height: 40px;
-  padding: 8px;
-}
+@media (prefers-reduced-motion: reduce) { .result { transition: none; } }

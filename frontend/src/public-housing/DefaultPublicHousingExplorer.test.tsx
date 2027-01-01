@@ -150,10 +150,10 @@ describe('LocalPublicHousingExplorer', () => {
 
     await screen.findByRole('searchbox', { name: '지역, 지하철역, 단지, 공고 검색' })
     fireEvent.click(screen.getByRole('button', { name: '지역 필터 열기' }))
-    const detailFilter = screen.getByRole('region', { name: '지역 필터' })
+    const detailFilter = screen.getByRole('region', { name: '지역' })
     fireEvent.click(within(detailFilter).getByRole('radio', { name: '서울' }))
 
-    const district = within(detailFilter).getByRole('group', { name: '시·군·구 선택' })
+    const district = await within(detailFilter).findByRole('group', { name: '시·군·구 선택' })
     expect(await within(district).findByRole('radio', { name: '중구' }))
       .toHaveAttribute('value', '11140')
     expect(screen.queryByText('세부 지역을 불러오지 못했습니다.'))

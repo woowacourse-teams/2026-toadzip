@@ -102,7 +102,7 @@ public class UserNotificationRepository {
                         String type = "ANNOUNCEMENT_CREATED";
                         if (row.getString("content") != null) {
                             content = json.readValue(row.getString("content"), NotificationContent.class);
-                            type = content.type();
+                            type = content.inboxType();
                         }
                         item = new Item(Long.toString(row.getLong("id")), type,
                                 Long.toString(row.getLong("announcement_id")), row.getString("title"),

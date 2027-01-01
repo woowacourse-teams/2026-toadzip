@@ -114,7 +114,7 @@ public class AdminAnnouncementManagementService {
         if (!restore && announcements.existsByPreviousAnnouncementAndAdminDeletedFalse(announcement)) {
             throw new AdminDataConflictException("이 공고를 참조하는 정정·취소 공고가 있습니다. 후속 공고를 확인해 주세요.");
         }
-        if (restore && (announcementComplexes.existsByAnnouncementIdAndHousingComplexAdminDeletedTrue(id)
+        if (restore && (announcementComplexes.existsByAnnouncementIdAndHousingComplexesAdminDeletedTrue(id)
                 || agencyComplexes.existsByAnnouncementIdAndHousingComplexAdminDeletedTrue(id))) {
             throw new AdminDataTrashedException("연결된 단지를 먼저 복구해 주세요.");
         }

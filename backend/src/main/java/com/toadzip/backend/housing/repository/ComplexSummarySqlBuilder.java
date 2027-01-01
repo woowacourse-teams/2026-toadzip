@@ -27,39 +27,28 @@ final class ComplexSummarySqlBuilder {
             """ + BOUNDS_PREDICATE + ")\n";
 
     private static final String AREA_RANGE_COLUMNS = """
-                   MIN(housing_type.exclusive_area) AS exclusive_area_min,
-                   MAX(housing_type.exclusive_area) AS exclusive_area_max,
-                   MIN(%1$s) AS deposit_min,
-                   MAX(%1$s) AS deposit_max,
-                   MIN(%2$s) AS monthly_rent_min,
-                   MAX(%2$s) AS monthly_rent_max
-            """.formatted(HousingTypePriceSql.deposit("housing_type", "type_price"),
-                    HousingTypePriceSql.monthlyRent("housing_type", "type_price"));
-
-    private static final String TYPE_PRICE_JOIN = HousingTypePriceSql.join("housing_type", "type_price");
-
-    private static final String AREA_RANGE_QUERY = """
-            , area_range AS (
-                SELECT housing_type.housing_complex_id,
-            """ + AREA_RANGE_COLUMNS + """
-                FROM housing_types housing_type
-            """ + TYPE_PRICE_JOIN + """
-                WHERE housing_type.admin_deleted = false
-                GROUP BY housing_type.housing_complex_id
-            )
+                   MIN(offer.exclusive_area) AS exclusive_area_min,
+                   MAX(offer.exclusive_area) AS exclusive_area_max,
+                   MIN(offer.deposit) AS deposit_min,
+                   MAX(offer.deposit) AS deposit_max,
+                   MIN(offer.monthly_rent) AS monthly_rent_min,
+                   MAX(offer.monthly_rent) AS monthly_rent_max
             """;
 
+    /** 조회마다 고른 금액·면적 조건으로 바꿔 넣는 자리. */
+    private static final String PRICE_AREA_SCOPE = "/* price area scope */";
+
+    /**
+     * 단지마다 그 단지의 주택형과 집만 색인으로 찾아 금액·면적 범위를 낸다. 모든 단지의 범위를 한 번에 묶어 두고 잇는 방식은, 되풀이해 실행한
+     * 질의(공용 실행 계획)가 단지마다 그 묶음을 처음부터 다시 읽어 목록이 열 배 넘게 느려진다.
+     */
     private static final String AREA_RANGE_JOIN = """
-            LEFT JOIN area_range ON area_range.housing_complex_id = housing_complex.id
-            """;
-
-    private static final String MAP_AREA_RANGE_JOIN = """
             LEFT JOIN LATERAL (
                 SELECT
-            """ + AREA_RANGE_COLUMNS + """
-                FROM housing_types housing_type
-            """ + TYPE_PRICE_JOIN + """
-                WHERE housing_type.housing_complex_id = housing_complex.id AND housing_type.admin_deleted = false
+            """ + AREA_RANGE_COLUMNS + "FROM " + HousingTypePriceSql.OFFERS + """
+                 offer
+                WHERE offer.housing_complex_id = housing_complex.id
+            """ + PRICE_AREA_SCOPE + """
             ) area_range ON TRUE
             """;
 
@@ -69,6 +58,7 @@ final class ComplexSummarySqlBuilder {
                    housing_complex.image_url,
                    housing_complex.province_code,
                    housing_complex.city_county_district_code,
+                   housing_complex.legal_dong_code,
                    housing_complex.supply_type AS rental_type,
                    housing_complex.provider AS agency_code,
                    housing_complex.latitude,
@@ -95,10 +85,17 @@ final class ComplexSummarySqlBuilder {
             """;
 
     private static final String BASE_SUMMARY_QUERY = HousingComplexRepresentativeSql.WITH_CLAUSE
-            + AREA_RANGE_QUERY + summaryQuery("housing_complexes", AREA_RANGE_JOIN);
+            + summaryQuery("housing_complexes");
 
     private static final String MAP_SUMMARY_QUERY = HousingComplexRepresentativeSql.WITH_CLAUSE
-            + VIEWPORT_QUERY + summaryQuery("viewport_complexes", MAP_AREA_RANGE_JOIN);
+            + VIEWPORT_QUERY + summaryQuery("viewport_complexes");
+
+    /** {@link ComplexSummaryCursor.RecruitingDateValue}와 같은 글자. 이어진 공고가 없는 단지는 null이라 맨 뒤다. */
+    private static final String RECRUITING_FIRST_KEY = """
+            (CASE WHEN %s NOT IN (%s) THEN '1:' ELSE '0:' END
+                || to_char(representative.posted_date, 'YYYY-MM-DD')) COLLATE "C\""""
+            .formatted(ApplicationScheduleSql.status("representative", ScheduleScope.complex("housing_complex.id")),
+                    ApplicationScheduleSql.finishedLiterals());
 
     private static final String MAP_ORDER = """
             ORDER BY housing_complex.id
@@ -143,10 +140,10 @@ final class ComplexSummarySqlBuilder {
                 "SELECT COUNT(*) FROM (" + query.sql() + ") matching_complexes", query.parameters());
     }
 
-    private static String summaryQuery(String complexTable, String areaRangeJoin) {
+    private static String summaryQuery(String complexTable) {
         return SUMMARY_QUERY.formatted(
                 ApplicationScheduleSql.status("representative", ScheduleScope.complex("housing_complex.id")),
-                ApplicationScheduleSql.displayPeriodColumns("representative"), complexTable, areaRangeJoin);
+                ApplicationScheduleSql.displayPeriodColumns("representative"), complexTable, AREA_RANGE_JOIN);
     }
 
     private String boundsPredicate(MapBounds bounds) {
@@ -161,7 +158,9 @@ final class ComplexSummarySqlBuilder {
         Map<String, Object> parameters = new HashMap<>(boundsParameters(condition.bounds()));
         parameters.putAll(predicate.parameters());
         parameters.put("today", condition.filters().today());
-        return new FilteredSummaryQuery(baseQuery + predicate.sql(), parameters);
+        String scopedQuery = baseQuery.replace(PRICE_AREA_SCOPE,
+                filterPredicateBuilder.priceAreaConditions(condition.filters(), "offer"));
+        return new FilteredSummaryQuery(scopedQuery + predicate.sql(), parameters);
     }
 
     private ComplexSummarySqlQuery pageQuery(
@@ -246,6 +245,7 @@ final class ComplexSummarySqlBuilder {
 
     private static Map<ComplexSort, SortSpec> sortSpecs() {
         Map<ComplexSort, SortSpec> specifications = Map.of(
+                ComplexSort.RECRUITING_FIRST, new SortSpec(RECRUITING_FIRST_KEY, Direction.DESC),
                 ComplexSort.LATEST_ANNOUNCEMENT, new SortSpec("representative.posted_date", Direction.DESC),
                 ComplexSort.DEPOSIT_ASC, new SortSpec("area_range.deposit_min", Direction.ASC),
                 ComplexSort.MONTHLY_RENT_ASC, new SortSpec("area_range.monthly_rent_min", Direction.ASC),

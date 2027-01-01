@@ -206,7 +206,7 @@
 .page button:focus-visible,.page a:focus-visible{outline:3px solid var(--ds-color-action);outline-offset:4px}
 .tasks{grid-column:1/-1}
 .tasksScope{font-size:var(--admin-text-meta);color:var(--ds-color-muted);margin-left:4px}
-.stageList{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin:0;padding:0;list-style:none}
+.stageList{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;margin:0;padding:0;list-style:none}
 .stageList a{display:flex;flex-direction:column;gap:4px;padding:8px 12px;box-sizing:border-box;height:100%;border-radius:var(--admin-radius-inner);background:var(--ds-color-surface-subtle);border:1px solid transparent;font-size:var(--admin-text-label);color:var(--ds-color-label);min-height:68px}
 .stageList a[data-action]{background:var(--ds-color-status-upcoming-surface)}
 .stageList a[data-action]>span:first-child::before{content:'';display:inline-block;width:6px;height:6px;margin:0 6px 1px 0;border-radius:50%;background:var(--ds-color-status-upcoming);vertical-align:middle}
@@ -248,7 +248,7 @@
   .grid { gap:12px; }
 }
 @container operations (max-width:800px) {
-  .stageList { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .stageList { grid-template-columns:repeat(4,minmax(0,1fr)); }
 }
 @container operations (max-width:688px) {
   .grid, .taskRows { grid-template-columns:minmax(0,1fr); }

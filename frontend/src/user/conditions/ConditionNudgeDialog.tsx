@@ -1,9 +1,10 @@
 import { useId, useRef } from 'react'
 import { Button } from '../../design-system/components/Button'
+import { Icon } from '../../design-system/components/Icon'
 import { IconButton } from '../../design-system/components/IconButton'
 import { ConditionModal } from './ConditionModal'
 import type { NudgeVariant } from './ConditionsContext'
-import { CloseIcon, StatusMark } from './conditionIcons'
+import { StatusMark } from './conditionIcons'
 import styles from './ConditionNudgeDialog.module.css'
 
 function Title({ variant, draftExists }: { readonly variant: NudgeVariant; readonly draftExists: boolean }) {
@@ -24,14 +25,14 @@ export function ConditionNudgeDialog({ variant, draftExists, onStart, onLater }:
   const titleRef = useRef<HTMLHeadingElement>(null)
   return <ConditionModal variant="sheet" labelledBy={titleId} focusRef={titleRef} onCancel={onLater}>
     <div className={styles.content}>
-      <div className={styles.close}><IconButton label="닫기" onClick={onLater}><CloseIcon size={24} /></IconButton></div>
+      <div className={styles.close}><IconButton label="닫기" onClick={onLater}><Icon name="close" size={24} /></IconButton></div>
       <h2 id={titleId} ref={titleRef} tabIndex={-1}><Title variant={variant} draftExists={draftExists} /></h2>
       <div className={styles.preview} aria-hidden="true">
         <small>결과는 이렇게 보여요</small>
         <ul>
           <li><StatusMark status="ok" size={18} className={styles.mark} />청년<span className={styles.pill} data-status="ok">지원 가능</span></li>
           <li><StatusMark status="tri" size={18} className={styles.mark} />신혼부부<span className={styles.pill} data-status="tri">입력 필요</span></li>
-          <li><StatusMark status="no" size={18} className={styles.mark} />고령자<span className={styles.pill} data-status="no">미충족</span></li>
+          <li><StatusMark status="no" size={18} className={styles.mark} />고령자<span className={styles.pill} data-status="no">맞지 않음</span></li>
         </ul>
       </div>
       <div className={styles.actions}>

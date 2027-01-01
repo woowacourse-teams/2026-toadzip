@@ -2,16 +2,11 @@
   font-family: var(--ds-font-family-ui);
   line-height: var(--ds-line-height-body);
 }
-/* 공고 상세의 다른 섹션처럼 흰 블록으로 둔다. */
-.accordion {
-  padding: 0 var(--ds-space-5);
-  border-radius: 16px;
-  background: var(--ds-color-surface);
-}
 .accordion h3 {
   margin: 0;
   font-size: var(--ds-text-title);
   font-weight: 700;
+  letter-spacing: -0.03em;
   line-height: var(--ds-line-height-title);
 }
 .accordion h3 button {
@@ -33,48 +28,89 @@
   font-weight: 400;
 }
 .chevron {
-  transition: transform 150ms ease;
+  transition: transform 240ms ease;
 }
 .chevron[data-expanded='true'] {
   transform: rotate(180deg);
 }
-.downloadList, .choices {
+.choices {
   padding: 0;
   margin: 0;
   list-style: none;
 }
-.downloadList li {
+.fileGroup {
+  padding-bottom: var(--ds-space-4);
+}
+.fileGroup h4 {
+  margin: 0;
+  color: var(--ds-color-label);
+  font-size: var(--ds-text-caption);
+  font-weight: 600;
+}
+.fileGroup ul {
+  padding: 0;
+  margin: 4px 0 0;
+  list-style: none;
+}
+.fileGroup li {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--ds-space-3);
-  padding: var(--ds-space-3) 0;
+}
+.fileGroup li + li {
   border-top: 1px solid var(--ds-color-divider);
 }
-.downloadList li > div:first-child {
+/* 이름 어디를 눌러도 파일이 열린다. */
+.file {
+  display: flex;
   min-width: 0;
+  min-height: 56px;
+  flex: 1;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 8px 12px 0;
+  border: 0;
+  background: none;
+  color: var(--ds-color-text);
+  font-size: var(--ds-text-body);
+  line-height: 1.45;
+  text-align: left;
 }
-.downloadList strong, .downloadList small {
-  display: block;
+.file > span:last-child {
+  min-width: 0;
   overflow-wrap: anywhere;
 }
-.downloadList strong {
-  margin-top: var(--ds-space-1);
-  font-size: var(--ds-text-body);
-  font-weight: 500;
+.file:hover:not(:disabled) > span:last-child {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
-.attachmentActions {
+.format {
   display: grid;
-  flex: 0 0 auto;
-  grid-template-columns: repeat(2, var(--ds-icon-control-lg));
-  gap: var(--ds-space-1);
+  width: 44px;
+  height: 24px;
+  flex: none;
+  place-items: center;
+  border-radius: 6px;
+  background: var(--ds-color-status-neutral-surface);
+  color: var(--ds-color-label);
+  font-size: 11px;
+  font-weight: 700;
 }
 .iconDownloadAction {
-  display: contents;
+  flex: none;
+  color: var(--ds-color-label);
+}
+/* 누르는 자리는 그대로 두고 그림만 글자에 맞춰 줄여, 오른쪽 끝을 구분선 끝에 맞춘다. */
+.iconDownloadAction button {
+  color: inherit;
+  justify-items: end;
+}
+.iconDownloadAction svg {
+  width: 18px;
+  height: 18px;
 }
 .iconDownloadAction small {
-  grid-column: 1 / -1;
-  max-width: calc(2 * var(--ds-icon-control-lg) + var(--ds-space-1));
+  display: block;
+  max-width: 96px;
 }
 .dialog {
   width: min(1000px, calc(100% - 48px));
@@ -213,9 +249,20 @@
 }
 .preview {
   display: flex;
+  position: relative;
   flex: 1;
   min-height: 0;
   flex-direction: column;
+}
+.viewer { display: contents; }
+.cover {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  background: var(--ds-color-surface);
 }
 .viewerHint {
   flex: 0 0 auto;

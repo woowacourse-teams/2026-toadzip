@@ -52,5 +52,5 @@ it('반영할 값이 없으면 같음·변경 없음으로, 적용할 일정에 
   expect(first()).toHaveTextContent('유형·이름·시작·종료 중 빈 값이 있습니다.')
   included.unmount()
   render0(blank, false)
-  expect(within(first()).getByRole('button', { name: '일정 1 적용' })).toBeDisabled()
+  expect(within(first()).getByRole('button', { name: '일정 1 이 일정 반영' })).toBeDisabled()
 })

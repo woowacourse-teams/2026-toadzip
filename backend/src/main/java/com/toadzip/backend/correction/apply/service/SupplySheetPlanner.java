@@ -60,8 +60,9 @@ class SupplySheetPlanner {
                 SupplySheetRules.touchedIds(before, after));
         rules.checkOneComplexPerAnnouncementComplex(after.housingTypes(), links);
         warnings.addAll(adminLinks.warnings(links));
-        var replaced = changed ? replacedNumberOnlyTypes.warnings(announcement.getId(), after) : List.<String>of();
-        warnings.addAll(replaced);
+        var replaced = changed ? replacedNumberOnlyTypes.notices(announcement.getId(), after)
+                : List.<ReplacedNumberOnlyTypes.Notice>of();
+        replaced.forEach(notice -> warnings.add(notice.message()));
         return new SupplySheetPlan(before, after, sheet.housingTypeKeys(), sheet.targetAdminModified(), warnings, replaced, links,
                 rules.candidates(after), changed);
     }

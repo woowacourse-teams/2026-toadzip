@@ -1,78 +1,75 @@
 .inbox { color: var(--ds-color-text); font: inherit; }
-.toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
-.toolbar p { margin: 0; color: var(--ds-color-muted); font-size: 13px; }
+.toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.toolbar p { margin: 0; color: var(--ds-color-label); font-size: var(--ds-text-body); }
 .toolbarActions { display: flex; gap: 4px; }
-.textButton, .moreButton, .deleteButton { min-height: 44px; padding: 8px 12px; border: 1px solid var(--ds-color-divider); border-radius: var(--ds-radius-control); background: var(--ds-color-surface); color: var(--ds-color-label); font: inherit; font-size: 13px; white-space: nowrap; cursor: pointer; }
-.textButton { border-color: transparent; }
-.textButton:hover, .moreButton:hover { background: var(--ds-color-surface-subtle); }
+.textButton, .moreButton, .deleteButton { min-height: 44px; padding: 8px 4px; border: 0; border-radius: 4px; background: transparent; color: var(--ds-color-text); font: inherit; font-size: var(--ds-text-body); font-weight: 600; white-space: nowrap; cursor: pointer; }
+.textButton { margin-left: 8px; }
+.textButton:hover, .moreButton:hover { text-decoration: underline; text-underline-offset: 3px; }
 .inbox button:disabled { opacity: .45; cursor: default; }
 .inbox :is(button,input):focus-visible { outline: 2px solid var(--ds-color-action); outline-offset: 3px; }
 .list { list-style: none; padding: 0; margin: 0; }
 .list li { border-bottom: 1px solid var(--ds-color-divider); }
-.itemButton, .content { display: grid; gap: 6px; text-align: left; color: var(--ds-color-text); overflow-wrap: anywhere; }
-.itemButton { width: 100%; padding: 18px 12px; border: 0; border-radius: 0; background: transparent; font: inherit; cursor: pointer; }
-.itemButton:hover, .selectRow:hover { background: var(--ds-color-action-soft); }
-.list strong { font-size: 14px; line-height: 1.6; font-weight: 600; }
-.list time, .unavailable { color: var(--ds-color-muted); font-size: 12px; line-height: 1.5; }
-.unread { background: var(--ds-color-action-soft); }
-.unreadLabel { color: var(--ds-color-action); font-size: 11px; font-weight: 600; }
+.itemButton, .content { display: grid; gap: 4px; text-align: left; color: var(--ds-color-text); overflow-wrap: anywhere; word-break: keep-all; }
+.itemButton { position: relative; width: 100%; padding: 16px 0; border: 0; border-radius: 0; background: transparent; font: inherit; cursor: pointer; }
+.itemButton:hover, .selectRow:hover { background: var(--ds-color-surface-subtle); }
+.list strong { font-size: var(--ds-text-section); line-height: 1.5; font-weight: 600; }
+.list time, .unavailable { color: var(--ds-color-label); font-size: var(--ds-text-caption); line-height: 1.5; }
+/* 안 읽은 알림은 바탕색 대신 제목 앞 점과 굵기로 구분한다. */
+.unread strong::before { display: inline-block; width: 7px; height: 7px; margin: 0 7px 2px 0; border-radius: 50%; background: var(--ds-color-brand); content: ''; vertical-align: middle; }
+.unread strong { font-weight: 700; }
 .read strong { font-weight: 500; }
 .empty { padding: 48px 0; text-align: center; line-height: 1.6; }
-.empty p + p { color: var(--ds-color-muted); font-size: 13px; }
+.empty p + p { color: var(--ds-color-label); font-size: var(--ds-text-body); }
 .editHeader { position: sticky; top: calc(-1 * var(--inbox-scroll-padding, 0px)); z-index: 1; margin-top: calc(-1 * var(--inbox-scroll-padding, 0px)); padding-top: var(--inbox-scroll-padding, 0px); background: var(--ds-color-surface); }
 .editHeader .toolbar { margin-bottom: 0; }
 .editHeader .textButton { min-height: 36px; padding-block: 6px; }
 .editToolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; padding: 0 0 8px; border-bottom: 1px solid var(--ds-color-divider); background: var(--ds-color-surface); }
-.editToolbar p { flex-basis: 100%; margin: 4px 0 0; color: var(--ds-color-muted); font-size: 12px; line-height: 1.6; }
-.selectAll { display: flex; gap: 10px; align-items: center; min-height: 36px; cursor: pointer; font-size: 13px; }
-.selectRow { display: flex; align-items: flex-start; gap: 12px; padding: 18px 12px; cursor: pointer; }
-.inbox input[type='checkbox'] { flex-shrink: 0; width: 18px; height: 18px; margin: 2px 0; accent-color: var(--ds-color-action); cursor: pointer; }
+.editToolbar p { flex-basis: 100%; margin: 4px 0 0; color: var(--ds-color-label); font-size: 12px; line-height: 1.6; }
+.selectAll { display: flex; gap: 10px; align-items: center; min-height: 36px; cursor: pointer; font-size: var(--ds-text-body); }
+.selectRow { display: flex; align-items: flex-start; gap: 12px; padding: 16px 0; cursor: pointer; }
+.inbox input[type='checkbox'] { flex-shrink: 0; width: 20px; height: 20px; margin: 2px 0; accent-color: var(--ds-color-text); cursor: pointer; }
 .content { min-width: 0; flex: 1; }
 .deleteButton { color: var(--ds-color-text); }
 .editToolbar .deleteButton { min-height: 36px; padding: 0 12px; font-size: 12px; }
 .moreButton { display: block; width: 100%; margin-top: 16px; }
-.feedback { font-size: 13px; line-height: 1.6; }
+.feedback { font-size: var(--ds-text-body); line-height: 1.6; }
 .dialogActions { display: flex; gap: 8px; }
 .dialogActions > button { flex: 1; }
 .badge { display: inline-flex; justify-content: center; align-items: center; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 12px; background: var(--ds-color-brand); color: var(--ds-color-on-brand); font-size: 11px; font-weight: 700; }
 
-.scheduleLabel { color: var(--ds-color-action); font-size: 12px; font-weight: 700; }
-.announcementMessage { color: var(--ds-color-label); font-size: 13px; line-height: 1.6; }
-.scheduleDetails { margin: 0 12px 18px; padding: 12px 14px; border-radius: var(--ds-radius-control); background: var(--ds-color-surface-subtle); font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
+.scheduleDetails { margin: 0 0 16px; font-size: var(--ds-text-body); line-height: 1.6; overflow-wrap: anywhere; }
 .scheduleHead { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.scheduleName { margin: 0; font-weight: 700; font-size: 14px; }
-.sourceButton { flex: 0 0 auto; gap: 4px; min-height: 30px; padding: 0 10px; font-size: 12px; white-space: nowrap; }
-.period { margin: 6px 0 0; color: var(--ds-color-text); font-weight: 600; }
-.timezone { margin: 0; color: var(--ds-color-muted); font-size: 12px; }
-.scheduleMeta { display: grid; gap: 4px; margin: 8px 0 0; padding-top: 8px; border-top: 1px solid var(--ds-color-divider); }
+.scheduleName { margin: 0; font-weight: 600; }
+.sourceButton { flex: 0 0 auto; gap: 4px; min-height: 36px; padding: 0 12px; font-size: var(--ds-text-caption); white-space: nowrap; }
+.period { margin: 2px 0 0; }
+.timezone { margin: 0; color: var(--ds-color-label); font-size: var(--ds-text-caption); }
+.scheduleMeta { display: grid; gap: 4px; margin: 8px 0 0; }
 .scheduleMeta > div { display: flex; gap: 8px; }
-.scheduleMeta dt { flex: 0 0 auto; color: var(--ds-color-muted); }
+.scheduleMeta dt { flex: 0 0 auto; color: var(--ds-color-label); }
 .scheduleMeta dd { margin: 0; }
 /* 같은 공고 알림 묶음: 최근 알림을 대표로 보여 주고 펼치면 시간 순 목록 */
 .group { background: transparent; }
-.group.unread > .groupHeader { background: var(--ds-color-action-soft); }
-.groupHeader { display: flex; width: 100%; align-items: flex-end; gap: 12px; padding: 18px 12px; border: 0; background: transparent; color: var(--ds-color-text); font: inherit; text-align: left; cursor: pointer; }
-.groupHeader:hover { background: var(--ds-color-action-selected); }
+.groupHeader { display: flex; width: 100%; align-items: flex-end; gap: 12px; padding: 16px 0; border: 0; background: transparent; color: var(--ds-color-text); font: inherit; text-align: left; cursor: pointer; }
+.groupHeader:hover { background: var(--ds-color-surface-subtle); }
 .groupHeader:focus-visible { outline: 2px solid var(--ds-color-action); outline-offset: -2px; }
 .groupMeta { display: grid; flex: 0 0 auto; justify-items: end; gap: 8px; }
-.groupUnread { padding: 1px 7px; border-radius: 999px; background: var(--ds-color-brand); color: var(--ds-color-on-brand); font-size: 11px; font-weight: 700; }
-.groupCount { display: inline-flex; align-items: center; gap: 2px; color: var(--ds-color-label); font-size: 12px; font-weight: 600; white-space: nowrap; }
-.chevron { width: 14px; height: 14px; transition: transform 0.15s; }
+.groupUnread { font-size: var(--ds-text-caption); font-weight: 600; }
+.groupCount { display: inline-flex; align-items: center; gap: 2px; font-size: var(--ds-text-caption); font-weight: 600; white-space: nowrap; }
+.chevron { width: 18px; height: 18px; transition: transform 0.15s; }
 .chevron[data-open] { transform: rotate(180deg); }
-.groupItems { margin: 0 0 0 12px; padding: 0; border-left: 2px solid var(--ds-color-brand-tint); list-style: none; }
+.groupItems { margin: 0 0 0 16px; padding: 0; list-style: none; }
 .groupItems > li:last-child { border-bottom: 0; }
 @media (prefers-reduced-motion: reduce) { .chevron { transition: none; } }
 .groupItems { padding-top: 12px; }
 .groupItems > li { border-bottom: 0; }
 .nestedUnread .scheduleName::before { content: ''; display: inline-block; width: 6px; height: 6px; margin: 0 6px 2px 0; border-radius: 50%; background: var(--ds-color-brand); vertical-align: middle; }
-.nestedTime { color: var(--ds-color-muted); font-size: 12px; }
+.nestedTime { color: var(--ds-color-label); font-size: 12px; }
 .srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .groupRow { display: flex; align-items: flex-start; }
-.group.unread > .groupRow { background: var(--ds-color-action-soft); }
 .groupRow > .groupHeader { flex: 1; min-width: 0; padding-left: 12px; }
 .groupRow > .groupHeader:hover { background: transparent; }
-.groupRow:hover { background: var(--ds-color-action-selected); }
-.inbox input.groupCheck { margin: 20px 0 0 12px; }
+.groupRow:hover { background: var(--ds-color-surface-subtle); }
+.inbox input.groupCheck { margin: 18px 0 0; }
 .nestedSelect { display: flex; align-items: flex-start; gap: 12px; padding-left: 12px; cursor: pointer; }
 .inbox .nestedSelect input { margin-top: 14px; }
 .nestedSelect .scheduleDetails { margin-left: 0; }

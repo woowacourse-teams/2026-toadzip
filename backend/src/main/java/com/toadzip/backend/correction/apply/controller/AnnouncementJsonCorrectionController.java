@@ -4,7 +4,6 @@ import com.toadzip.backend.correction.apply.dto.AnnouncementJsonCorrection;
 import com.toadzip.backend.correction.apply.service.AnnouncementCorrectionApplyService;
 import com.toadzip.backend.correction.apply.service.AnnouncementJsonCorrectionService;
 import com.toadzip.backend.global.response.ApiResponse;
-import com.toadzip.backend.writeownership.controller.WriteLocked;
 import jakarta.validation.Valid;
 import java.security.Principal;
 import lombok.RequiredArgsConstructor;
@@ -34,7 +33,6 @@ public class AnnouncementJsonCorrectionController {
     }
 
     @PostMapping
-    @WriteLocked
     public ApiResponse<AnnouncementJsonCorrection.Applied> apply(@PathVariable long id,
             @Valid @RequestBody AnnouncementJsonCorrection.Apply request, Principal principal) {
         return new ApiResponse<>(applies.apply(id, request, principal.getName()));

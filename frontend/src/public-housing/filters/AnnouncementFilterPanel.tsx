@@ -3,7 +3,9 @@ import { useFilterMeasurement } from './useFilterMeasurement'
 import { Button } from '../../design-system/components/Button'
 import { IconButton } from '../../design-system/components/IconButton'
 import { Icon } from '../../design-system/components/Icon'
-import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react'
+import { type FormEvent, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { leaveAsPanel } from '../../design-system/exitMotion'
+import { useBackToClose } from '../../design-system/useBackToClose'
 import {
   type PublicHousingRegionRepository,
   publicHousingRegionRepository,
@@ -13,6 +15,7 @@ import {
   RENTAL_TYPE_OPTIONS, ANNOUNCEMENT_STATUS_OPTIONS, AGENCY_OPTIONS, RECRUITMENT_TYPE_OPTIONS,
 } from '../../housing/searchFilterOptions.ts'
 import { RegionFilterFields } from './RegionFilterFields.tsx'
+import { RentalTypeGuide } from './RentalTypeGuide.tsx'
 import { announcementFiltersFromForm } from './searchFilterForm.ts'
 import { searchFiltersSignature } from './searchFilterLocation.ts'
 import styles from './AnnouncementFilterPanel.module.css'
@@ -21,17 +24,21 @@ interface AnnouncementFilterPanelProps {
   readonly filters: AnnouncementSearchFilters
   readonly onApply: (filters: AnnouncementSearchFilters) => void
   readonly regionRepository?: PublicHousingRegionRepository
-  readonly resultSummary?: ReactNode
-  /** 내 조건 기준 지원 가능 공고만 보기 */
-  readonly eligibilityFilter?: { readonly checked: boolean; readonly onToggle: () => void }
+  /** 필터 버튼 왼쪽에 놓는 목록 탭 */
+  readonly tabs?: ReactNode
+  /** 지금 조건에 맞는 공고 수. 아직 모르면 null */
+  readonly resultCount?: number | null
+  /** 지금 목록에 보이는 공고를 고른 조건. 새 목록을 기다리는 동안은 filters와 다르다. */
+  readonly shownFiltersKey?: string
 }
 
 export function AnnouncementFilterPanel({
   filters,
   onApply,
   regionRepository = publicHousingRegionRepository,
-  resultSummary,
-  eligibilityFilter,
+  tabs,
+  resultCount = null,
+  shownFiltersKey,
 }: AnnouncementFilterPanelProps) {
   const mobile = useMobileViewport()
   const [open, setOpen] = useState(false)
@@ -41,14 +48,20 @@ export function AnnouncementFilterPanel({
   const rootRef = useRef<HTMLElement>(null)
   const measurement = useFilterMeasurement('announcement', open ? 'all' : null, mobile ? 'mobile' : 'desktop', rootRef, filters)
   const formRef = useRef<HTMLFormElement>(null)
+  const attachForm = useCallback((form: HTMLFormElement) => {
+    formRef.current = form
+    const leave = leaveAsPanel(form)
+    return () => {
+      formRef.current = null
+      leave?.()
+    }
+  }, [])
   const toggleRef = useRef<HTMLButtonElement>(null)
   const closeRef = useRef<HTMLButtonElement>(null)
   const restoreFocusRef = useRef(false)
+  const [appliedKey, setAppliedKey] = useState<string | null>(null)
   const panelId = 'announcement-search-filter-panel'
   const summaryId = `${panelId}-summary`
-  const sortDescriptionId = `${panelId}-sort-description`
-  const sort = filters.sort ?? 'DEADLINE'
-  const latestSelected = sort === 'LATEST' || sort === 'LATEST_ASC'
   const appliedCount = appliedFilterCount(filters)
   const filtersKey = searchFiltersSignature(filters)
   const formKey = `${formRevision}:${searchFiltersSignature(formFilters)}`
@@ -77,19 +90,29 @@ export function AnnouncementFilterPanel({
     }
   }, [open, formKey])
 
-  function close(reason: 'close_button' | 'escape' | 'toggle' = 'close_button') {
+  function close(reason: 'apply' | 'close_button' | 'escape' | 'toggle' = 'close_button') {
     measurement.reason(reason)
     restoreFocusRef.current = true
+    setAppliedKey(null)
     setOpen(false)
   }
+
+  useBackToClose(open, () => close('escape'))
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (mobile) return
-    const nextFilters = preserveSort(announcementFiltersFromForm(new FormData(event.currentTarget)))
+    const data = new FormData(event.currentTarget)
+    const nextFilters = withListState(announcementFiltersFromForm(data))
     measurement.apply(nextFilters, 'submit')
     onApply(nextFilters)
+    setAppliedKey(searchFiltersSignature(nextFilters))
   }
+
+  // 바로 닫으면 거르기 전 목록이 먼저 비친다. 목록이 고른 조건으로 바뀔 때 함께 닫는다.
+  useLayoutEffect(() => {
+    if (appliedKey !== null && (shownFiltersKey === undefined || shownFiltersKey === appliedKey)) close('apply')
+  })
 
   function changeFilter(event: FormEvent<HTMLFormElement>) {
     const target = event.target
@@ -98,7 +121,7 @@ export function AnnouncementFilterPanel({
     // Descendant region controls reset after this bubbling change handler.
     if (target.name === 'provinceCode') data.set('districtCode', '')
     if (target.name === 'provinceCode' || target.name === 'districtCode') data.set('neighborhoodCode', '')
-    const next = preserveSort(announcementFiltersFromForm(data))
+    const next = withListState(announcementFiltersFromForm(data))
     const nextSignature = searchFiltersSignature(next)
     if (nextSignature === (pendingSignaturesRef.current.at(-1) ?? filtersKey)) return
     pendingSignaturesRef.current.push(nextSignature)
@@ -107,7 +130,7 @@ export function AnnouncementFilterPanel({
   }
 
   function reset() {
-    const next = preserveSort({})
+    const next = withListState({})
     measurement.reset('all', 'applied')
     measurement.apply(next, 'reset')
     pendingSignaturesRef.current.push(searchFiltersSignature(next))
@@ -117,8 +140,8 @@ export function AnnouncementFilterPanel({
     onApply(next)
   }
 
-  // 필터를 바꿔도 정렬과 보고 있는 탭은 유지한다.
-  function preserveSort(next: AnnouncementSearchFilters): AnnouncementSearchFilters {
+  // 필터를 바꿔도 목록의 정렬과 보고 있는 탭은 그대로 둔다.
+  function withListState(next: AnnouncementSearchFilters): AnnouncementSearchFilters {
     return {
       ...next,
       ...(filters.sort ? { sort: filters.sort } : {}),
@@ -126,41 +149,13 @@ export function AnnouncementFilterPanel({
     }
   }
 
-  function changeSort() {
-    const nextSort = sort === 'LATEST' ? 'LATEST_ASC' : 'LATEST'
-    const next: AnnouncementSearchFilters = { ...filters, sort: nextSort }
-    // A sort change must not discard the desktop filter form's unapplied inputs.
-    pendingSignaturesRef.current.push(searchFiltersSignature(next))
-    onApply(next)
-  }
-
   return (
     <section ref={rootRef} className={styles.panel} aria-label="공고 검색 필터">
       <div className={styles.toolbar} role="group" aria-label="공고 목록 도구">
-        {resultSummary && <div className={styles.resultSummary}>{resultSummary}</div>}
-        <div className={styles.toolbarControls}>
-          {eligibilityFilter && <button className={styles.sort} type="button" role="switch" aria-checked={eligibilityFilter.checked}
-            aria-label="불러온 공고 중 지원 가능한 공고" title="현재 목록에 불러온 공고를 내 신청자격으로 확인합니다." onClick={eligibilityFilter.onToggle}>지원 가능</button>}
-          {!filters.closed && <div className={styles.sortOptions} role="group" aria-label="공고 정렬">
-            <button className={styles.sort} type="button" aria-pressed={latestSelected}
-              aria-describedby={sortDescriptionId} onClick={changeSort}>
-              최신순
-              <svg className={styles.sortArrow} data-direction={sort === 'LATEST_ASC' ? 'ascending' : 'descending'}
-                viewBox="0 0 16 16" fill="none" stroke="currentColor"
-                strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-                <path d="M8 13V3m-4 4 4-4 4 4" />
-              </svg>
-            </button>
-            <span id={sortDescriptionId} className={styles.visuallyHidden}>
-              {!latestSelected ? '현재 마감임박순이에요. 누르면 최신순으로 변경돼요.'
-                : sort === 'LATEST_ASC'
-                  ? '공고일 오름차순으로, 오래된 공고부터 보여드려요. 같은 날짜는 마감임박순이에요.'
-                  : '공고일 내림차순으로, 최근에 올라온 공고부터 보여드려요. 같은 날짜는 마감임박순이에요.'}
-            </span>
-          </div>}
+        {tabs}
           <button
             ref={toggleRef}
-            className={`${styles.toggle} ${appliedCount > 0 ? styles.toggleActive : ''}`}
+            className={styles.toggle}
             type="button"
             aria-label={`공고 필터 ${open ? '접기' : '열기'}`}
             aria-controls={panelId}
@@ -174,19 +169,17 @@ export function AnnouncementFilterPanel({
               }
             }}
           >
-            <span>공고 필터</span>
-            {appliedCount > 0 && <span className={styles.count} aria-hidden="true">{appliedCount}</span>}
+            <Icon name="tune" size={18} />
+            <span>필터{appliedCount > 0 && <b aria-hidden="true"> {appliedCount}</b>}</span>
             <span id={summaryId} className={styles.visuallyHidden}>
               {appliedCount > 0 ? `${appliedCount}개 적용` : '조건 선택'}
             </span>
-            <Icon name="down" className={styles.chevron} />
           </button>
-        </div>
       </div>
 
       {open && (
         <form
-          ref={formRef}
+          ref={attachForm}
           key={formKey}
           id={panelId}
           className={styles.form}
@@ -200,12 +193,8 @@ export function AnnouncementFilterPanel({
           }}
         >
           <div className={styles.header}>
-            <button className={styles.reset} type="button" onClick={reset}>
-              <Icon name="reset" />
-              초기화
-            </button>
             <h2>공고 필터</h2>
-            <IconButton ref={closeRef} className={styles.close} type="button" label="공고 필터 닫기" onClick={() => close()}>
+            <IconButton ref={closeRef} type="button" label="공고 필터 닫기" onClick={() => close()}>
               <Icon name="close" />
             </IconButton>
           </div>
@@ -220,7 +209,6 @@ export function AnnouncementFilterPanel({
                   regionFields: styles.regionFields,
                   field: styles.field,
                   regionError: styles.regionError,
-                  regionMessage: styles.regionMessage,
                 }}
                 repository={regionRepository}
               />
@@ -229,7 +217,7 @@ export function AnnouncementFilterPanel({
                 name="rentalTypes"
                 defaultValues={formFilters.rentalTypes}
                 options={RENTAL_TYPE_OPTIONS}
-                appearance="grid"
+                footer={<RentalTypeGuide />}
               />
               {!filters.closed && <FilterCheckboxGroup
                 label="모집상태"
@@ -252,11 +240,14 @@ export function AnnouncementFilterPanel({
             </div>
           </div>
 
-          {!mobile && <div className={styles.actions}>
-            <Button className={styles.apply} type="submit">
-              공고 필터 적용
-            </Button>
-          </div>}
+          <div className={styles.actions}>
+            <Button variant="secondary" size="lg" onClick={reset}>초기화</Button>
+            {mobile
+              ? <Button className={styles.apply} size="lg" onClick={() => close()}>
+                  {resultCount === null ? '공고 보기' : `공고 ${resultCount.toLocaleString('ko-KR')}건 보기`}
+                </Button>
+              : <Button className={styles.apply} size="lg" type="submit">공고 보기</Button>}
+          </div>
         </form>
       )}
     </section>
@@ -268,10 +259,9 @@ function FilterCheckboxGroup({
   label,
   name,
   options,
-  appearance = 'grid',
+  footer,
 }: {
-  /** grid: 임대유형처럼 칸을 맞춘 회색 칸, pill: 나머지 선택지는 알약 칩 */
-  readonly appearance?: 'grid' | 'pill'
+  readonly footer?: ReactNode
   readonly defaultValues?: readonly string[]
   readonly label: string
   readonly name: string
@@ -281,7 +271,7 @@ function FilterCheckboxGroup({
   return (
     <fieldset className={styles.choiceGroup}>
       <legend>{label}</legend>
-      <div className={styles.choiceOptions} data-appearance={appearance}>
+      <div className={styles.choiceOptions}>
         {options.map(([value, optionLabel]) => (
           <label key={value} className={styles.choice}>
             <input
@@ -294,6 +284,7 @@ function FilterCheckboxGroup({
           </label>
         ))}
       </div>
+      {footer}
     </fieldset>
   )
 }

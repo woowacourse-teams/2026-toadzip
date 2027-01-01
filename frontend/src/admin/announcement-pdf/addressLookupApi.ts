@@ -24,9 +24,14 @@ const coordinate = (value: unknown) => typeof value === 'number' && Number.isFin
 export async function lookupAddresses(keyword: string, signal?: AbortSignal, sourcePnu = ''): Promise<AddressCandidate[]> {
   const result = await requestManagementApi(`/api/admin/addresses?${new URLSearchParams(sourcePnu ? { keyword, sourcePnu } : { keyword })}`, 'GET', undefined, signal)
   if (!Array.isArray(result)) throw new Error('주소 검색 응답 형식이 올바르지 않습니다.')
-  return result.filter(isRecord).filter(item => /^\d{19}$/.test(text(item.pnu))).map(item => ({
+  return withoutRepeats(result.filter(isRecord).filter(item => /^\d{19}$/.test(text(item.pnu))).map(item => ({
     roadAddress: text(item.roadAddress), jibunAddress: text(item.jibunAddress), pnu: text(item.pnu),
     legalDongCode: text(item.legalDongCode), provinceCode: text(item.provinceCode), cityCountyDistrictCode: text(item.cityCountyDistrictCode),
     latitude: coordinate(item.latitude), longitude: coordinate(item.longitude), matchesKeyword: item.matchesKeyword === true, registeredComplexes: registered(item.registeredComplexes),
-  }))
+  })))
+}
+/** 주소 서비스는 건물 이름의 빈칸만 다른 같은 주소를 두 번 주기도 한다. 관리자가 같은 줄을 놓고 고르지 않게 하나만 남긴다. */
+function withoutRepeats(candidates: AddressCandidate[]) {
+  const same = (item: AddressCandidate) => [item.pnu, item.roadAddress, item.jibunAddress].join('|').replace(/\s/g, '')
+  return [...new Map(candidates.toReversed().map(item => [same(item), item])).values()].toReversed()
 }

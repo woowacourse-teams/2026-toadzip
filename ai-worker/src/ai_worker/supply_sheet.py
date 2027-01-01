@@ -30,8 +30,8 @@ class HousingType:
 
 @dataclass(eq=False)
 class Entry:
-    """모집 단위의 공급대상 하나. 단위의 주택형마다 칸(주택형×공급대상) 하나를 차지한다. label은 원문에서 확인한 표기
-    (확인하지 못하면 비어 있다), values는 대상 모집수(supplyHouseholdCount)·예비자 수(reserveCount)·금액(AMOUNT_FIELDS)·
+    """모집 단위의 공급대상 하나. 단위의 주택형마다 칸(주택형×공급대상) 하나를 차지한다. label은 원문에서 확인한 표기나
+    확인하지 못해 미확인(Finding)과 함께 둔 추출 표기(읽지 못하면 비어 있다), values는 대상 모집수(supplyHouseholdCount)·예비자 수(reserveCount)·금액(AMOUNT_FIELDS)·
     신청 조건(applicationCondition)이다."""
 
     label: object
@@ -76,13 +76,14 @@ class Unit:
 class Shared:
     """여러 칸이 함께 쓰는 수량 칸 하나(병합 칸). owners의 단위는 모집수를, 공급대상은 kind 수를 함께 쓴다.
     kind가 None이면 수나 종류를 하나로 읽지 못한 칸이라 묶음을 만들지 않지만, 그 단위의 모집수는 이 칸이 정한다.
-    page·quote는 그 칸이 적힌 원문 행의 근거다."""
+    page·quote는 그 칸이 적힌 원문 행의 근거다. confirmed가 거짓이면 원문 칸에서 확인하지 못한 수라 묶음의 수가 미확인이다."""
 
     kind: str | None
     count: object
     owners: list
     page: object
     quote: object
+    confirmed: bool = True
 
 
 @dataclass(frozen=True)
@@ -205,7 +206,7 @@ class _Emit:
         return len(self.housing_types) - 1
 
     def _target(self, label: str, condition: str) -> int:
-        """같은 표기라도 신청 조건이 다르면 다른 공급대상이다. 표기를 원문에서 확인하지 못한 대상도 버리지 않고 빈 표기로 둔다."""
+        """같은 표기라도 신청 조건이 다르면 다른 공급대상이다. 표기를 읽지 못한 대상도 버리지 않고 빈 표기로 둔다."""
         key = (label, condition)
         if key not in self.target_keys:
             self.target_keys[key] = len(self.targets)
@@ -349,7 +350,8 @@ class _Emit:
         if name == TOTAL:
             if owner in self.rest_quota:
                 return [f"quotas[{self.rest_quota[owner]}].count"]
-            return [f"cells[{cell}].winner" for cell in self.unit_cells[owner]]
+            return self._unconfirmed_shared(owner, COUNT_KINDS[TOTAL]) \
+                or [f"cells[{cell}].winner" for cell in self.unit_cells[owner]]
         return [f"{path}.{name}" if name else path for path in types]
 
     def _entry_paths(self, entry: Entry, name: str) -> list[str]:
@@ -359,12 +361,18 @@ class _Emit:
         if name in ("supplyHouseholdCount", "reserveCount"):
             kind = COUNT_KINDS[name]
             quota = self.own_quota.get((entry, kind))
-            return [f"quotas[{quota}].count"] if quota is not None \
-                else [f"cells[{cell}].{_CELL_COUNT[kind]}" for cell in cells]
+            if quota is not None:
+                return [f"quotas[{quota}].count"]
+            return self._unconfirmed_shared(entry, kind) or [f"cells[{cell}].{_CELL_COUNT[kind]}" for cell in cells]
         if name in AMOUNT_FIELDS:
             lease = self.lease_of.get(entry)
             return [f"leaseTerms[{lease}].{name}"] if lease is not None else [f"cells[{cell}].{name}" for cell in cells]
         return [f"cells[{cell}]" for cell in cells]
+
+    def _unconfirmed_shared(self, owner: object, kind: str) -> list[str]:
+        """그 단위·대상이 함께 쓰는, 원문에서 확인하지 못한 수량 묶음의 자리. 관리자 화면은 묶음의 미확인을 그 수의 자리에서만 찾는다."""
+        return [f"quotas[{quota}].count" for shared, quota in self.shared_quota.items()
+                if not shared.confirmed and shared.kind == kind and any(owner is known for known in shared.owners)]
 
     # ---------- 출력 ----------
 

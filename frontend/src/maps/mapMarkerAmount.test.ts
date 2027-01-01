@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { compactMarkerAmountParts, formatAmount } from './mapMarkerAmount.ts'
+import { compactMarkerAmountParts } from './mapMarkerAmount.ts'
+
+function markerText(amountWon: number | null | undefined) {
+  const parts = compactMarkerAmountParts(amountWon)
+  return parts === null ? '-' : `${parts.digits}${parts.unit}`
+}
 
 describe('COMPACT marker amount', () => {
   it.each([
@@ -29,7 +34,7 @@ describe('COMPACT marker amount', () => {
     [350_000_000, '3.5억'],
     [1_000_000_000, '10억'],
   ])('정책 예시 %s원을 %s로 표시한다', (amountWon, expected) => {
-    expect(formatAmount(amountWon, 'COMPACT')).toBe(expected)
+    expect(markerText(amountWon)).toBe(expected)
   })
 
   it.each([
@@ -50,14 +55,14 @@ describe('COMPACT marker amount', () => {
     [123_456_789_012, '1,234.5억'],
     [Number.MAX_SAFE_INTEGER, '90,071,992.5억'],
   ])('경계와 큰 금액 %s원을 반올림하지 않고 %s로 표시한다', (amountWon, expected) => {
-    expect(formatAmount(amountWon, 'COMPACT')).toBe(expected)
+    expect(markerText(amountWon)).toBe(expected)
   })
 
   it.each([
     null, undefined, -1, 0.1, 10_000.5, Number.NaN,
     Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, Number.MAX_SAFE_INTEGER + 1,
   ])('결측 또는 잘못된 입력 %s을 결측으로 표시한다', amountWon => {
-    expect(formatAmount(amountWon, 'COMPACT')).toBe('-')
+    expect(markerText(amountWon)).toBe('-')
     expect(compactMarkerAmountParts(amountWon)).toBeNull()
   })
 
@@ -70,6 +75,6 @@ describe('COMPACT marker amount', () => {
     [Number.MAX_SAFE_INTEGER, { digits: '90,071,992.5', unit: '억' }],
   ])('마커의 숫자와 단위를 분리해도 같은 표시를 제공한다: %s원', (amountWon, expected) => {
     expect(compactMarkerAmountParts(amountWon)).toEqual(expected)
-    expect(formatAmount(amountWon, 'COMPACT')).toBe(`${expected.digits}${expected.unit}`)
+    expect(markerText(amountWon)).toBe(`${expected.digits}${expected.unit}`)
   })
 })

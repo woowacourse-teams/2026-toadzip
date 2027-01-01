@@ -1,10 +1,13 @@
 import { captureProductEvent, createAnalyticsId } from '../../analytics/productAnalytics'
 import type { MarkerHoverAttribution } from '../../analytics/markerHoverAnalytics'
 import { isMobileViewport } from '../../design-system/useMobileViewport'
-import { COMPLEX_MARKER_ANCHOR_X, COMPLEX_MARKER_HEIGHT, createComplexMarkerButton, markerWidth } from './complexMarkerButton.ts'
+import { COMPLEX_MARKER_HEIGHT, createComplexMarkerButton, markerWidth, openMarkerCard, reservedMarkerWidth, showMarkerMembers, statusOrder } from './complexMarkerButton.ts'
+import { bundleMarkers, bundleSplitZoom, isSpreadZoom, spreadBoxes, type MarkerBox } from './markerCrowding.ts'
+import { offsetCameraTarget } from './mapCamera.ts'
 import { renderedMarkerContentKey, renderedMarkerId, type RenderedMarker } from './markerData.ts'
 import type {
   NaverMapAggregateMarker,
+  NaverMapComplexMarker,
   NaverMapMarker,
 } from './naverMapTypes.ts'
 
@@ -13,12 +16,26 @@ interface MarkerFocusTarget {
   readonly id: string
 }
 
+interface MarkerSize {
+  readonly width: number
+  readonly height: number
+}
+
 export interface CreatedMarker {
   readonly button: HTMLButtonElement
   readonly dispose: () => void
   isInteracting: () => boolean
+  /** 상자에 보이는 단지가 바뀐 뒤 펼친 카드와 강조를 맞춘다. */
+  refreshPreview: () => void
   readonly overlay: naver.maps.Marker
   readonly rendered: RenderedMarker
+  /** 지역 상자가 작은 상자로 바뀌었거나, 단지가 옆 상자에 묶여 숨은 중인지 */
+  collapsed: boolean
+  /** 이 상자가 보여 주는 단지. 둘 이상이면 묶음 상자이고, 비어 있으면 다른 상자에 묶였다. 지역 마커는 늘 비어 있다. */
+  members: readonly NaverMapComplexMarker[]
+  size: MarkerSize
+  /** 보이는 크기가 바뀌면 지도 SDK에도 알린다. */
+  readonly resize: (size: MarkerSize) => void
   presentation: MarkerPresentation | null
 }
 
@@ -43,6 +60,7 @@ interface CreateMarkerOptions {
   readonly interactionGroup?: MarkerInteractionGroup
   readonly hoverAttribution?: (complexId: string) => MarkerHoverAttribution | undefined
   readonly previewScopeId?: () => string
+  readonly visibleCenterOffset?: () => { readonly x: number; readonly y: number } | undefined
   readonly enterDelay?: number
   readonly mapInstance: naver.maps.Map
   readonly maps: typeof naver.maps
@@ -59,6 +77,7 @@ export function createMarker({
   hoverAttribution,
   enterDelay,
   previewScopeId,
+  visibleCenterOffset,
   mapInstance,
   maps,
   marker,
@@ -71,14 +90,15 @@ export function createMarker({
   const button = isAggregate
     ? aggregateMarkerButton(marker.marker)
     : createComplexMarkerButton(marker.marker)
-  const width = isAggregate ? 92 : markerWidth(marker.marker)
-  const height = isAggregate ? 52 : COMPLEX_MARKER_HEIGHT
+  const size = isAggregate ? aggregateMarkerSize(marker.marker, false) : complexMarkerSize([marker.marker])
   const title = isAggregate
     ? aggregateMarkerTitle(marker.marker)
     : undefined
   bindMarkerActivation(button, (event) => {
     if (marker.kind === 'aggregate') {
       onAggregateMarkerSelect(marker.marker)
+    } else if (created.members.length > 1) {
+      zoomIntoBundle(maps, mapInstance, created.members, visibleCenterOffset?.())
     } else {
       const mouse = 'pointerType' in event ? event.pointerType === 'mouse' : event.detail > 0
       const hover = mouse ? hoverAttribution?.(marker.marker.id) : undefined
@@ -86,14 +106,16 @@ export function createMarker({
       else onMarkerSelect?.(marker.marker.id)
     }
   }, controller.signal)
+  const content = createMarkerContent(button, controller.signal, enterDelay)
+  const icon = ({ width, height }: MarkerSize) => ({
+    anchor: new maps.Point(width / 2, isAggregate ? height / 2 : height),
+    content,
+    size: new maps.Size(width, height),
+  })
   const overlay = new maps.Marker({
     clickable: true,
     cursor: 'pointer',
-    icon: {
-      anchor: new maps.Point(isAggregate ? width / 2 : COMPLEX_MARKER_ANCHOR_X, isAggregate ? height / 2 : height),
-      content: createMarkerContent(button, controller.signal, enterDelay),
-      size: new maps.Size(width, height),
-    },
+    icon: icon(size),
     map: mapInstance,
     position: new maps.LatLng(marker.marker.latitude, marker.marker.longitude),
     title,
@@ -102,19 +124,62 @@ export function createMarker({
     button,
     dispose: () => controller.abort(),
     isInteracting: () => false,
+    refreshPreview: () => {},
     overlay,
     rendered: marker,
+    collapsed: false,
+    members: isAggregate ? [] : [marker.marker],
+    size,
+    resize: (nextSize) => {
+      created.size = nextSize
+      // SDK가 마커 내용을 다시 붙이면서 초점이 풀린다.
+      const focused = document.activeElement === button
+      overlay.setIcon(icon(nextSize))
+      if (focused) button.focus({ preventScroll: true })
+    },
     presentation: null,
   }
   if (marker.kind === 'complex') {
-    created.isInteracting = bindMarkerHighlight(button, marker.marker.id, (complexId) => {
+    const { isInteracting, refresh } = bindMarkerHighlight(button, () => created.members, (previewing) => {
       // 펼친 마커는 맨 위로 올리고, 접으면 겹침 순서에서 원래 자리로 돌려놓는다.
-      overlay.setZIndex(complexId !== null ? INTERACTING_Z_INDEX
+      overlay.setZIndex(previewing ? INTERACTING_Z_INDEX
         : created.presentation?.zIndex ?? COMPLEX_BAND * RANK_SPAN)
-      onMarkerHighlight?.(complexId)
-    }, controller.signal, previewScopeId, interactionGroup)
+    }, (complexId) => onMarkerHighlight?.(complexId), controller.signal, previewScopeId, interactionGroup)
+    created.isInteracting = isInteracting
+    created.refreshPreview = refresh
   }
   return created
+}
+
+function complexMarkerSize(members: readonly NaverMapComplexMarker[]): MarkerSize {
+  return { width: markerWidth(members), height: COMPLEX_MARKER_HEIGHT }
+}
+
+/** 묶음을 눌렀을 때 한 번에 갈라지는 배율까지 확대하고, 패널에 가리지 않는 자리 가운데로 옮긴다. */
+function zoomIntoBundle(
+  maps: typeof naver.maps, mapInstance: naver.maps.Map, members: readonly NaverMapComplexMarker[],
+  screenOffset: { readonly x: number; readonly y: number } | undefined,
+) {
+  const middle = (values: readonly number[]) => (Math.min(...values) + Math.max(...values)) / 2
+  const zoom = bundleSplitZoom(members, mapInstance.getZoom(), COMPLEX_BOX)
+  const target = offsetCameraTarget(maps, mapInstance, {
+    latitude: middle(members.map(({ latitude }) => latitude)),
+    longitude: middle(members.map(({ longitude }) => longitude)),
+    zoom,
+    screenOffset,
+  })
+  const center = new maps.LatLng(target.latitude, target.longitude)
+  if (prefersReducedMotion()) {
+    mapInstance.setCenter(center)
+    mapInstance.setZoom(zoom)
+  } else {
+    mapInstance.morph(center, zoom)
+  }
+}
+
+function prefersReducedMotion() {
+  return typeof window.matchMedia === 'function'
+    && window.matchMedia('(prefers-reduced-motion: reduce)').matches
 }
 
 function createMarkerContent(
@@ -127,9 +192,7 @@ function createMarkerContent(
   content.className = 'housing-marker-content'
   motion.append(button)
   content.append(motion)
-  const reducedMotion = typeof window.matchMedia === 'function'
-    && window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  if (enterDelay !== undefined && !reducedMotion) {
+  if (enterDelay !== undefined && !prefersReducedMotion()) {
     motion.className = 'housing-marker-enter'
     motion.style.setProperty('--marker-enter-delay', `${enterDelay}ms`)
     const finishEntry = (event: Event) => {
@@ -148,6 +211,14 @@ function createMarkerContent(
 }
 
 const DRAG_CLICK_TOLERANCE_PX = 5
+/** 접수중, 공고중, 금액을 아는 단지 순서로 상자 자리를 준다. */
+const COMPLEX_BOX: MarkerBox<NaverMapComplexMarker> = {
+  height: COMPLEX_MARKER_HEIGHT,
+  width: reservedMarkerWidth,
+  priority: (marker) => statusOrder(marker) === 2 && marker.deposit === null && marker.monthlyRent === null ? 3 : statusOrder(marker),
+}
+/** 지역 상자가 제자리에서 이보다 멀어지면 모두 작은 상자로 바꾼다(px) */
+const AGGREGATE_MAX_SHIFT = 16
 
 function bindMarkerActivation(
   button: HTMLButtonElement,
@@ -193,11 +264,29 @@ function aggregateMarkerButton(marker: NaverMapAggregateMarker) {
   button.setAttribute('aria-label', aggregateMarkerAriaLabel(marker))
   button.title = aggregateMarkerTitle(marker)
   label.className = 'housing-map-aggregate__label'
-  label.textContent = marker.groupLabel
+  // 작은 상자에서는 '은평구'의 '구'처럼 어디나 붙는 끝 글자를 뺀다.
+  const { shortName, suffix } = aggregateMarkerName(marker)
+  const ending = document.createElement('span')
+  ending.textContent = suffix
+  label.append(shortName, ending)
   count.className = 'housing-map-aggregate__count'
-  count.textContent = `${marker.uniqueComplexCount}곳`
+  count.textContent = String(marker.uniqueComplexCount)
+  button.style.setProperty('--aggregate-width', `${aggregateMarkerSize(marker, false).width}px`)
+  button.style.setProperty('--aggregate-small-width', `${aggregateMarkerSize(marker, true).width}px`)
   button.append(label, count)
   return button
+}
+
+function aggregateMarkerName({ groupLabel }: NaverMapAggregateMarker) {
+  const [, shortName, suffix] = /^(.{2,}?)([시군구]?)$/.exec(groupLabel) ?? [null, groupLabel, '']
+  return { shortName, suffix }
+}
+
+/** '대전·세종·충남'처럼 긴 이름만 글자 수만큼 넓힌다. */
+function aggregateMarkerSize(marker: NaverMapAggregateMarker, small: boolean) {
+  return small
+    ? { width: Math.max(40, aggregateMarkerName(marker).shortName.length * 10 + 10), height: 36 }
+    : { width: Math.max(60, marker.groupLabel.length * 11 + 12), height: 52 }
 }
 
 function aggregateMarkerAriaLabel(marker: NaverMapAggregateMarker) {
@@ -214,6 +303,9 @@ export interface MarkerInteractionGroup {
 
 /** Mouse hover waits briefly so markers the cursor only passes over stay collapsed. */
 export const MARKER_HOVER_DELAY_MS = 150
+/** 카드를 하나 닫은 직후 옆 마커로 옮기면 기다리지 않고 바로 바꿔 보인다. */
+const PREVIEW_HANDOFF_MS = 300
+let previewClosedAt = -Infinity
 
 // Focus restored by code (e.g. after a detail closes) expands a marker only when the
 // last input was the keyboard, like :focus-visible, which jsdom cannot evaluate.
@@ -231,7 +323,8 @@ function trackInputModality() {
 
 function bindMarkerHighlight(
   button: HTMLButtonElement,
-  complexId: string,
+  members: () => readonly NaverMapComplexMarker[],
+  onPreview: (previewing: boolean) => void,
   onHighlight: (complexId: string | null) => void,
   signal: AbortSignal,
   previewScopeId: (() => string) | undefined,
@@ -246,7 +339,10 @@ function bindMarkerHighlight(
   let directFocus = false
   let keyboardAt = -Infinity
   let previewTimer: number | null = null
-  let highlighted = false
+  let previewing = false
+  let highlightedId: string | null = null
+  /** 묶음 상자는 단지 하나를 가리키지 않아 목록 강조와 단지 기록에서 뺀다. */
+  const onlyComplexId = () => members().length === 1 ? members()[0].id : null
   const fallbackScope = createAnalyticsId()
   document.addEventListener('keydown', event => { if (event.key === 'Tab') keyboardAt = performance.now() }, { capture: true, signal })
   const clearPreview = () => { if (previewTimer !== null) window.clearTimeout(previewTimer); previewTimer = null }
@@ -258,17 +354,25 @@ function bindMarkerHighlight(
     if (previewTimer !== null) return
     previewTimer = window.setTimeout(() => {
       previewTimer = null
-      if (signal.aborted || !button.isConnected || button.closest('[inert], [hidden], [aria-hidden="true"]') || document.visibilityState !== 'visible') return
+      const complexId = onlyComplexId()
+      if (complexId === null || signal.aborted || !button.isConnected || button.closest('[inert], [hidden], [aria-hidden="true"]') || document.visibilityState !== 'visible') return
       if ([...document.querySelectorAll('dialog[open], [role="dialog"][aria-modal="true"]')].some(dialog => !dialog.contains(button) && (dialog.getAttribute('aria-modal') !== 'false' || !dialog.classList.contains('housing-detail-layer')))) return
       captureProductEvent('map_marker_previewed', { complex_id: complexId, method: pointerInside ? 'pointer' : 'keyboard' }, { dedupeKey: `marker-preview:${previewScopeId?.() ?? fallbackScope}:${complexId}` })
     }, 500)
   }
   const updateHighlight = () => {
-    const next = (focused && keyboardFocused) || pointerShown
-    if (next !== highlighted) {
-      highlighted = next
+    const next = members().length > 0 && ((focused && keyboardFocused) || pointerShown)
+    if (next !== previewing) {
+      previewing = next
+      if (next) openMarkerCard(button, members())
+      else previewClosedAt = performance.now()
       button.classList.toggle('is-previewing', next)
-      onHighlight(next ? complexId : null)
+      onPreview(next)
+    }
+    const nextId = next ? onlyComplexId() : null
+    if (nextId !== highlightedId) {
+      highlightedId = nextId
+      onHighlight(nextId)
     }
     updatePreview()
   }
@@ -279,6 +383,11 @@ function bindMarkerHighlight(
     pointerInside = false
     pointerShown = false
     directFocus = false
+    updateHighlight()
+  }
+  const refresh = () => {
+    if (members().length === 0) deactivate()
+    else if (previewing) openMarkerCard(button, members())
     updateHighlight()
   }
   const claim = () => {
@@ -295,30 +404,51 @@ function bindMarkerHighlight(
     if (!isPress(event)) return
     claim()
     clearHoverTimer()
+    if (press) return
+    press = { id: event.pointerId, x: event.clientX, y: event.clientY }
     pointerInside = true
-    pointerShown = true
-    updateHighlight()
+    // 지도를 끌거나 확대하려고 댄 손가락에는 카드가 비치지 않게, 잠깐 누르고 있을 때만 펼친다.
+    startHover()
   }, { signal })
+  // 누른 채 지도를 끌거나 두 손가락으로 확대하면 카드를 바로 접는다.
+  let press: { id: number; x: number; y: number } | null = null
+  const cancelPress = (event: PointerEvent) => {
+    if (!press) return
+    const moved = event.pointerId === press.id
+      && Math.hypot(event.clientX - press.x, event.clientY - press.y) > DRAG_CLICK_TOLERANCE_PX
+    if (event.type === 'pointerdown' ? event.pointerId === press.id : !moved) return
+    press = null
+    clearHoverTimer()
+    pointerInside = false
+    pointerShown = false
+    updateHighlight()
+  }
+  window.addEventListener('pointerdown', cancelPress, { capture: true, signal })
+  window.addEventListener('pointermove', cancelPress, { capture: true, signal })
   const releasePress = (event: PointerEvent) => {
     if (!isPress(event)) return
+    press = null
+    clearHoverTimer()
     pointerInside = false
     pointerShown = false
     updateHighlight()
   }
   button.addEventListener('pointerup', releasePress, { signal })
   button.addEventListener('pointercancel', releasePress, { signal })
+  const startHover = () => {
+    if (pointerShown || hoverTimer !== null) return
+    hoverTimer = window.setTimeout(() => {
+      hoverTimer = null
+      pointerShown = pointerInside
+      updateHighlight()
+    }, performance.now() - previewClosedAt < PREVIEW_HANDOFF_MS ? 0 : MARKER_HOVER_DELAY_MS)
+  }
   // Pointer events tell a real mouse apart from the mouse events a touch tap emulates.
   button.addEventListener('pointerenter', (event) => {
     if (event.pointerType !== 'mouse') return
     claim()
     pointerInside = true
-    if (!pointerShown && hoverTimer === null) {
-      hoverTimer = window.setTimeout(() => {
-        hoverTimer = null
-        pointerShown = pointerInside
-        updateHighlight()
-      }, MARKER_HOVER_DELAY_MS)
-    }
+    startHover()
     updateHighlight()
   }, { signal })
   button.addEventListener('pointerleave', (event) => {
@@ -340,7 +470,7 @@ function bindMarkerHighlight(
     directFocus = false
     updateHighlight()
   }, { signal })
-  return () => focused || pointerInside
+  return { isInteracting: () => focused || pointerInside, refresh }
 }
 
 export function clearMarkers(markers: readonly CreatedMarker[]) {
@@ -353,6 +483,7 @@ export function clearMarkers(markers: readonly CreatedMarker[]) {
 export function applyMarkerPresentation(
   createdMarkers: readonly CreatedMarker[],
   markers: readonly NaverMapMarker[],
+  zoom: number,
 ) {
   const selectedIds = new Set(
     markers.filter(({ selected }) => selected).map(({ id }) => id),
@@ -360,6 +491,8 @@ export function applyMarkerPresentation(
   const highlightedIds = new Set(
     markers.filter(({ highlighted }) => highlighted).map(({ id }) => id),
   )
+  spreadAggregateMarkers(createdMarkers, zoom)
+  bundleCrowdedMarkers(createdMarkers, selectedIds, zoom)
   const ranks = stackingRanks(createdMarkers)
   createdMarkers.forEach((created) => {
     const { button, overlay, rendered, presentation } = created
@@ -374,11 +507,13 @@ export function applyMarkerPresentation(
     }
     if (presentation?.selected !== selected) {
       button.classList.toggle('is-selected', selected)
-      if (rendered.kind === 'complex') {
+      if (created.members.length === 1) {
         button.setAttribute('aria-pressed', String(selected))
       }
     }
     if (presentation?.highlighted !== highlighted) {
+      // 묶음에 들어간 단지도 자기 자리에 자기 카드를 연다.
+      if (highlighted && rendered.kind === 'complex') openMarkerCard(button, [rendered.marker])
       button.classList.toggle('is-highlighted', highlighted)
     }
     if (presentation?.zIndex !== zIndex && !created.isInteracting()) {
@@ -416,10 +551,88 @@ function markerZIndex(marker: RenderedMarker, selected: boolean, highlighted: bo
   if (highlighted) {
     return HIGHLIGHTED_BAND
   }
-  if (marker.kind === 'aggregate') {
-    return AGGREGATE_BAND
-  }
-  return COMPLEX_BAND
+  return marker.kind === 'aggregate' ? AGGREGATE_BAND : COMPLEX_BAND
+}
+
+/**
+ * 지역 상자는 화면 안에서 모두 같은 모양이다. 서로 겹치면 비켜 놓고, 제자리에서 너무 멀어지면 모두 함께 작은 상자로 바꾼다.
+ * 일부만 바꾸면 모양 차이가 뜻이 있는 구분처럼 읽힌다.
+ */
+function spreadAggregateMarkers(createdMarkers: readonly CreatedMarker[], zoom: number) {
+  const aggregates = createdMarkers.filter(({ rendered }) => rendered.kind === 'aggregate')
+  const spread = (small: boolean) => spreadBoxes(aggregates.flatMap(({ rendered }) => rendered.kind === 'aggregate' ? [{
+    id: renderedMarkerId(rendered), latitude: rendered.marker.latitude, longitude: rendered.marker.longitude,
+    ...aggregateMarkerSize(rendered.marker, small),
+  }] : []), zoom)
+  const roomy = spread(false)
+  const small = [...roomy.values()].some(({ x, y }) => Math.hypot(x, y) > AGGREGATE_MAX_SHIFT)
+  const shifts = small ? spread(true) : roomy
+  shiftMarkers(aggregates, shifts)
+  updateShapes(aggregates, ({ rendered, size }) => ({
+    collapsed: small, size: rendered.kind === 'aggregate' ? aggregateMarkerSize(rendered.marker, small) : size,
+  }))
+}
+
+function shiftMarkers(createdMarkers: readonly CreatedMarker[], shifts: ReturnType<typeof spreadBoxes>) {
+  createdMarkers.forEach(({ button, rendered }) => {
+    const shift = shifts.get(renderedMarkerId(rendered))
+    button.style.translate = shift ? `${shift.x}px ${shift.y}px` : ''
+  })
+}
+
+/**
+ * 겹치는 단지는 한 상자로 묶고, 충분히 확대하면 묶지 않고 비켜 놓는다.
+ * 고른 단지는 묶지 않고 늘 자기 상자로 맨 위에 둔다. 다른 상자는 그 아래에 깔릴 뿐 사라지지 않는다.
+ */
+function bundleCrowdedMarkers(createdMarkers: readonly CreatedMarker[], selectedIds: ReadonlySet<string>, zoom: number) {
+  const complexes = createdMarkers.filter(({ rendered }) => rendered.kind === 'complex')
+  const markers = complexes.flatMap(({ rendered }) => rendered.kind === 'complex' ? [rendered.marker] : [])
+  const spread = isSpreadZoom(zoom)
+  shiftMarkers(complexes, spread ? spreadBoxes(markers.map((marker) => ({
+    id: marker.id, latitude: marker.latitude, longitude: marker.longitude, ...complexMarkerSize([marker]),
+  })), zoom) : new Map())
+  const alone = spread ? markers : markers.filter(({ id }) => selectedIds.has(id))
+  const bundles = spread ? [] : bundleMarkers(
+    markers.filter(({ id }) => !selectedIds.has(id)),
+    zoom,
+    // 선택이 풀린 단지는 새로 온 것으로 보아, 그동안 자리를 지킨 묶음을 밀어내지 않는다.
+    new Set(complexes.filter(({ collapsed, presentation }) => !collapsed && presentation && !presentation.selected)
+      .map(({ rendered }) => renderedMarkerId(rendered))),
+    COMPLEX_BOX,
+  )
+  const membersByBox = new Map([...alone.map((marker) => [marker]), ...bundles].map((members) => [members[0].id, members]))
+  const changed = complexes.filter((created) => {
+    const members = membersByBox.get(renderedMarkerId(created.rendered)) ?? []
+    if (members.length === created.members.length && members.every((member, index) => member === created.members[index])) return false
+    created.members = members
+    if (members.length > 0) showMarkerMembers(created.button, members)
+    // 묶여 숨은 단지에는 초점도 가지 않는다.
+    created.button.toggleAttribute('inert', members.length === 0)
+    return true
+  })
+  updateShapes(changed, ({ members }) => members.length === 0
+    ? { collapsed: true, size: { width: 0, height: 0 } }
+    : { collapsed: false, size: complexMarkerSize(members) })
+  changed.forEach(({ refreshPreview }) => refreshPreview())
+}
+
+function updateShapes(
+  createdMarkers: readonly CreatedMarker[],
+  shapeOf: (created: CreatedMarker) => { readonly collapsed: boolean, readonly size: MarkerSize },
+) {
+  const changed = createdMarkers.filter((created) => {
+    const { collapsed, size } = shapeOf(created)
+    if (created.collapsed === collapsed && created.size.width === size.width && created.size.height === size.height) return false
+    created.collapsed = collapsed
+    created.resize(size)
+    // 새로 들어온 마커는 상자로 나왔다가 줄어들지 않고 처음부터 줄어든 모양으로 나온다.
+    if (created.presentation === null) created.button.classList.toggle('is-collapsed', collapsed)
+    return true
+  })
+  if (changed.length === 0) return
+  // 다시 붙은 자리를 먼저 그리게 해야 모양이 끊기지 않고 이어서 바뀐다.
+  void changed[0].button.offsetWidth
+  changed.forEach(({ button, collapsed }) => button.classList.toggle('is-collapsed', collapsed))
 }
 
 /** 지역 묶음은 단지가 많은 곳을, 단지 마커는 남쪽(화면 아래)에 있는 것을 위에 둔다. */

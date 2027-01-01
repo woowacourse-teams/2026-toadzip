@@ -15,6 +15,7 @@ import com.toadzip.backend.correction.extraction.domain.PdfExtractionInput.Publi
 import com.toadzip.backend.correction.publication.domain.AutoPublicationCheck.FieldChange;
 import com.toadzip.backend.correction.publication.domain.AutoPublicationCheck.NoticeComplex;
 import com.toadzip.backend.housing.domain.AgencyCode;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.HashSet;
 import java.util.List;
@@ -26,6 +27,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.test.util.ReflectionTestUtils;
 
 class AutoPublicationCheckTest {
@@ -398,6 +400,41 @@ class AutoPublicationCheckTest {
                     "주택형·전용면적 연결 확인: 가람 46");
             assertHeld(() -> AutoPublicationCheck.pickHousingType(List.of(6L), taken, true, "가람", "59"),
                     "여러 세부 주택타입의 연결을 확인하세요: 59");
+        }
+
+        @Test
+        void 새_단지의_주택형은_전용면적이_있고_세부_주택타입이_하나일_때만_만든다() {
+            BigDecimal area = new BigDecimal("36.5");
+
+            assertThatCode(() -> AutoPublicationCheck.verifyNewHousingType(new HashSet<>(), area, false, "가람", "36A"))
+                    .doesNotThrowAnyException();
+            assertThatCode(() -> AutoPublicationCheck.verifyNewHousingType(new HashSet<>(), area, false, "가람",
+                    "36A (고령자)")).doesNotThrowAnyException();
+            assertHeld(() -> AutoPublicationCheck.verifyNewHousingType(new HashSet<>(), null, false, "가람", "36A"),
+                    "주택형·전용면적 연결 확인: 가람 36A");
+            assertHeld(() -> AutoPublicationCheck.verifyNewHousingType(new HashSet<>(), BigDecimal.ZERO, false, "가람",
+                    "36A"), "주택형·전용면적 연결 확인: 가람 36A");
+            assertHeld(() -> AutoPublicationCheck.verifyNewHousingType(new HashSet<>(), area, true, "가람", "36A"),
+                    "여러 세부 주택타입의 연결을 확인하세요: 36A");
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"26A·26B", "26A/26B", "26A, 26B", "26Aㆍ26B", "26A 26B"})
+        void 새_단지의_주택형_이름을_이어_적었으면_몇_개를_만들지_사람이_본다(String joined) {
+            assertHeld(() -> AutoPublicationCheck.verifyNewHousingType(new HashSet<>(), new BigDecimal("26.5"), false,
+                    "가람", joined), "여러 세부 주택타입의 연결을 확인하세요: " + joined);
+        }
+
+        @Test
+        void 새_단지에_같은_이름의_주택형이_되풀이되면_만들지_않고_다른_단지의_같은_이름은_만든다() {
+            Set<String> taken = new HashSet<>();
+            BigDecimal area = new BigDecimal("36.5");
+            AutoPublicationCheck.verifyNewHousingType(taken, area, false, "가람", "36A");
+
+            assertThatCode(() -> AutoPublicationCheck.verifyNewHousingType(taken, area, false, "나래", "36A"))
+                    .doesNotThrowAnyException();
+            assertHeld(() -> AutoPublicationCheck.verifyNewHousingType(taken, area, false, "가람", "36A(청년)"),
+                    "주택형·전용면적 연결 확인: 가람 36A(청년)");
         }
 
         @Test

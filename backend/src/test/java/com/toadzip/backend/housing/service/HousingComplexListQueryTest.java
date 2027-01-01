@@ -118,7 +118,7 @@ class HousingComplexListQueryTest {
 
         ArgumentCaptor<HousingComplexSearchCondition> captor =
                 ArgumentCaptor.forClass(HousingComplexSearchCondition.class);
-        verify(repository).findPage(captor.capture(), eq(ComplexSort.LATEST_ANNOUNCEMENT), isNull(), eq(21));
+        verify(repository).findPage(captor.capture(), eq(ComplexSort.RECRUITING_FIRST), isNull(), eq(21));
         assertNull(captor.getValue().bounds());
         assertEquals(RegionCode.setOf(Set.of("11110", "11140")), captor.getValue().filters().regionCodes());
         assertTrue(response.items().isEmpty());
@@ -195,7 +195,7 @@ class HousingComplexListQueryTest {
                 ArgumentCaptor.forClass(HousingComplexSearchCondition.class);
         verify(repository).findPage(
                 conditionCaptor.capture(),
-                eq(ComplexSort.LATEST_ANNOUNCEMENT),
+                eq(ComplexSort.RECRUITING_FIRST),
                 isNull(),
                 eq(21)
         );
@@ -218,7 +218,7 @@ class HousingComplexListQueryTest {
                 ArgumentCaptor.forClass(HousingComplexSearchCondition.class);
         verify(repository).findPage(
                 conditionCaptor.capture(),
-                eq(ComplexSort.LATEST_ANNOUNCEMENT),
+                eq(ComplexSort.RECRUITING_FIRST),
                 isNull(),
                 eq(21)
         );
@@ -239,7 +239,7 @@ class HousingComplexListQueryTest {
                 ArgumentCaptor.forClass(HousingComplexSearchCondition.class);
         verify(repository).findPage(
                 conditionCaptor.capture(),
-                eq(ComplexSort.LATEST_ANNOUNCEMENT),
+                eq(ComplexSort.RECRUITING_FIRST),
                 isNull(),
                 eq(21)
         );
@@ -258,7 +258,7 @@ class HousingComplexListQueryTest {
     ) {
         assertThrows(
                 InvalidComplexRequestException.class,
-                () -> service.getComplexes(request, ComplexSort.LATEST_ANNOUNCEMENT, null, 20)
+                () -> service.getComplexes(request, ComplexSort.RECRUITING_FIRST, null, 20)
         );
 
         verifyNoInteractions(repository);
@@ -358,7 +358,7 @@ class HousingComplexListQueryTest {
 
     @ParameterizedTest(name = "{0}")
     @EnumSource(ComplexSort.class)
-    void 다섯_정렬은_반환한_페이지의_마지막_row값으로_typed_다음_커서를_만든다(
+    void 모든_정렬은_반환한_페이지의_마지막_row값으로_typed_다음_커서를_만든다(
             ComplexSort sort
     ) {
         when(repository.findPage(any(), eq(sort), isNull(), eq(3))).thenReturn(List.of(
@@ -376,7 +376,7 @@ class HousingComplexListQueryTest {
     }
 
     @Test
-    void v1_커서는_default_최신공고_정렬에서_해석해_repository에_전달한다() {
+    void v1_커서는_최신공고_정렬에서_해석해_repository에_전달한다() {
         ComplexSummaryCursor decoded = new ComplexSummaryCursor(
                 ComplexSort.LATEST_ANNOUNCEMENT,
                 new ComplexSummaryCursor.DateValue(LocalDate.of(2026, 8, 20)),
@@ -385,7 +385,8 @@ class HousingComplexListQueryTest {
         when(repository.findPage(any(), eq(ComplexSort.LATEST_ANNOUNCEMENT), eq(decoded), eq(2)))
                 .thenReturn(List.of());
 
-        service.getComplexes(baseSearchRequest(), null, legacyCursor("2026-08-20", 9L), 1);
+        service.getComplexes(baseSearchRequest(), ComplexSort.LATEST_ANNOUNCEMENT,
+                legacyCursor("2026-08-20", 9L), 1);
 
         verify(repository).findPage(any(), eq(ComplexSort.LATEST_ANNOUNCEMENT), eq(decoded), eq(2));
     }
@@ -635,6 +636,7 @@ class HousingComplexListQueryTest {
                 null,
                 "99",
                 "99999",
+                "9999910100",
                 "HAPPY_HOUSING",
                 "LH",
                 new BigDecimal("37.500000"),
@@ -843,6 +845,7 @@ class HousingComplexListQueryTest {
                 "https://example.com/thumbnail.png",
                 "11",
                 "11140",
+                "1114010100",
                 "HAPPY_HOUSING",
                 "LH",
                 new BigDecimal("37.500000"),
@@ -881,6 +884,7 @@ class HousingComplexListQueryTest {
                 null,
                 "11",
                 "11140",
+                "1114010100",
                 "NATIONAL_RENTAL",
                 "SH",
                 new BigDecimal("37.500000"),
@@ -904,6 +908,7 @@ class HousingComplexListQueryTest {
 
     private ComplexSummaryCursor expectedCursor(ComplexSort sort) {
         ComplexSummaryCursor.SortValue primaryValue = switch (sort) {
+            case RECRUITING_FIRST -> new ComplexSummaryCursor.RecruitingDateValue(true, LocalDate.of(2026, 8, 20));
             case LATEST_ANNOUNCEMENT -> new ComplexSummaryCursor.DateValue(LocalDate.of(2026, 8, 20));
             case DEPOSIT_ASC -> new ComplexSummaryCursor.DecimalValue(new BigDecimal("50000000"));
             case MONTHLY_RENT_ASC -> new ComplexSummaryCursor.DecimalValue(new BigDecimal("200000"));

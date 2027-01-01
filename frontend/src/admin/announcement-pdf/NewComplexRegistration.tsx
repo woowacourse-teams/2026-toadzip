@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
+import { CoordinatePicker } from './CoordinatePicker'
 import { Button } from '../../design-system/components/Button'
 import { labels, rentals } from '../management/fields'
+import { useUnsavedChanges } from '../management/useUnsavedChanges'
 import { AdminRegistrationApiError, createHousingComplex } from '../registration/api'
 import { rentalTypeOptions } from '../registration/registrationOptions'
 import { type AddressCandidate, type RegisteredComplex, lookupAddresses } from './addressLookupApi'
 import { type Neighborhood, NeighborhoodPicker } from './NeighborhoodPicker'
+import { savedCoordinate as coordinate } from './savedCoordinate'
 import styles from './PdfCorrection.module.css'
 
 type Props = { index: number; defaultName: string; defaultAddress?: string; defaultHouseholds?: number | null; defaultParking?: number | null
@@ -17,8 +20,6 @@ type Props = { index: number; defaultName: string; defaultAddress?: string; defa
   onSelectExisting: (complex: { id: number; name: string }) => void }
 const PNU = /^\d{19}$/
 type RegionCodes = Pick<AddressCandidate, 'legalDongCode' | 'provinceCode' | 'cityCountyDistrictCode'>
-/** 서버는 좌표를 소수 여섯 자리(약 0.1m)까지 받는다. 주소 검색 좌표는 여덟 자리라 맞춰 보낸다. */
-const coordinate = (value: number) => Math.round(value * 1e6) / 1e6
 const rentalLabel = (value: string | null) => rentalTypeOptions.find(option => option.value === value)?.label ?? null
 const fieldLabels: Record<string, string> = { 'address.latitude': '위도', 'address.longitude': '경도', 'address.pnu': 'PNU', 'address.roadAddress': '주소',
   totalHouseholdCount: '전체 세대수', totalParkingCount: '주차대수', name: '단지명', completionDate: '준공일' }
@@ -36,6 +37,8 @@ export function NewComplexRegistration({ linking, onCreatingChange, index, defau
   const sourcePnu = PNU.test(defaultPnu) ? defaultPnu : ''
   const [values, setValues] = useState({ name: defaultName, address: initialAddress, pnu: sourcePnu, latitude: '', longitude: '',
     households: households === null ? '' : String(households), parking: defaultParking === null ? '' : String(defaultParking), completionDate: '' })
+  const [touched, setTouched] = useState(false)
+  useUnsavedChanges(touched)
   const lookupRequest = useRef<AbortController | null>(null)
   // 주소·좌표를 직접 적는다. 검색 결과가 없거나 검색을 쓸 수 없거나 고른 주소에 좌표가 없을 때 켠다.
   const [manual, setManual] = useState(false)
@@ -143,7 +146,7 @@ export function NewComplexRegistration({ linking, onCreatingChange, index, defau
     }
     finally { setBusy(false); onCreatingChange?.(false) }
   }
-  return <fieldset className={styles.newComplex} disabled={busy || linking} aria-label={`주택형 ${index + 1} 새 단지 등록`}>
+  return <fieldset className={styles.newComplex} disabled={busy || linking} onChange={() => setTouched(true)} aria-label={`주택형 ${index + 1} 새 단지 등록`}>
     <label>단지명<input value={values.name} maxLength={255} onChange={set('name')} /></label>
     {/* 공급유형은 공고 값을 쓴다. 원천에 유형이 없는 공고(SH)처럼 비어 있을 때만 여기서 고른다. */}
     {!rentalType && <label>공급유형<select value={type} onChange={event => setType(event.target.value)}><option value="">선택하세요</option>{rentals.map(item => <option key={item} value={item}>{labels[item] ?? item}</option>)}</select></label>}
@@ -174,6 +177,10 @@ export function NewComplexRegistration({ linking, onCreatingChange, index, defau
     {/* 검색으로 주소를 채우면 숨기고, 직접 적어야 할 때만 등록에 꼭 필요한 주소·좌표·읍면동을 펼친다. */}
     {manual && <div className={styles.registrationGrid} role="group" aria-label="주소 직접 입력">
       <label className={styles.fullWidth}>주소(도로명 또는 지번)<input value={values.address} maxLength={255} onChange={set('address')} /></label>
+      <CoordinatePicker key={values.address} region={codes?.legalDongCode} onPick={(latitude, longitude) => {
+        lookupRequest.current?.abort(); setSearching(false)
+        setValues(current => ({ ...current, latitude: String(coordinate(latitude)), longitude: String(coordinate(longitude)) }))
+      }} />
       <label>위도<input value={values.latitude} type="number" step="0.000001" onChange={set('latitude')} /></label>
       <label>경도<input value={values.longitude} type="number" step="0.000001" onChange={set('longitude')} /></label>
       {!addressCodes && values.address.trim() && <div className={`${styles.fullWidth} ${styles.neighborhoodPicker}`}><NeighborhoodPicker address={values.address} selected={neighborhood} onChange={setNeighborhood} /></div>}

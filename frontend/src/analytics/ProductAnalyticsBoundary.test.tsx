@@ -70,16 +70,16 @@ it('starts a fresh current-page visit only when consent becomes valid', () => {
 })
 
 
-it('랜딩은 수집하지 않고 시작하기로 이동한 탐색 화면만 수집한다', () => {
+it('수집 대상이 아닌 화면은 세지 않고 지도로 이동한 뒤부터 수집한다', () => {
   function Start() {
     const navigate = useNavigate()
-    return <button onClick={() => void navigate('/explore')}>시작하기</button>
+    return <button onClick={() => void navigate('/explore')}>지도 열기</button>
   }
-  render(<MemoryRouter><ProductAnalyticsBoundary /><Start /></MemoryRouter>)
+  render(<MemoryRouter initialEntries={['/privacy']}><ProductAnalyticsBoundary /><Start /></MemoryRouter>)
   expect(setProductPageActive).toHaveBeenLastCalledWith(false)
   expect(captureProductEvent).not.toHaveBeenCalled()
   expect(captureWebPageView).not.toHaveBeenCalled()
-  fireEvent.click(screen.getByRole('button', { name: '시작하기' }))
+  fireEvent.click(screen.getByRole('button', { name: '지도 열기' }))
   expect(setProductPageActive).toHaveBeenLastCalledWith(true)
   expect(captureProductEvent).toHaveBeenCalledOnce()
   expect(captureWebPageView).toHaveBeenCalledOnce()

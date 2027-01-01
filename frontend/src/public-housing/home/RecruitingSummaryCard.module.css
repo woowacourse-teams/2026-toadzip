@@ -1,0 +1,82 @@
+.card {
+  position: absolute;
+  z-index: 110;
+  right: var(--explorer-nav-inset, 12px);
+  bottom: var(--explorer-bottom-card-gap, 20px);
+  left: var(--explorer-nav-inset, 12px);
+  display: flex;
+  box-sizing: border-box;
+  min-height: 76px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--ds-color-surface);
+  box-shadow: 0 2px 12px rgb(0 0 0 / 14%);
+  color: var(--ds-color-text);
+  font-family: var(--ds-font-family-ui);
+  text-align: left;
+  cursor: pointer;
+  animation: rise 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.card[hidden] {
+  display: none;
+}
+
+.card:active {
+  background: var(--ds-color-selected);
+}
+
+.card:focus-visible {
+  outline: 2px solid var(--ds-color-action);
+  outline-offset: 2px;
+}
+
+/* 의견 안내(445)에 덮여 있어도 키보드로 들어오면 보여야 한다. */
+:global(.housing-explorer:not([data-focus-input="pointer"])) .card:focus-visible {
+  z-index: 446;
+}
+
+.card strong,
+.card small {
+  display: block;
+}
+
+.card strong {
+  font-size: var(--ds-text-money);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.4;
+}
+
+.card small {
+  margin-top: 2px;
+  color: var(--ds-color-label);
+  font-size: var(--ds-text-body);
+}
+
+.card em {
+  color: var(--ds-color-text);
+  font-style: normal;
+  font-weight: 600;
+}
+
+.card em[data-urgent] {
+  color: var(--ds-color-error-text);
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card {
+    animation: none;
+  }
+}

@@ -17,6 +17,8 @@ const RECRUITMENT: Record<string, string> = { RECRUITING: '모집', UNKNOWN: '�
  * '직접 수정'을 누르면 탭 이름·조건 값·공고문에서 확인할 자격을 고쳐 곧바로 반영할 수 있다(EligibilityEditor).
  *
  * pdfActions가 false면(관리자 공고 상세의 신청자격 탭) PDF로 다시 반영하는 버튼과 PDF 안내를 두지 않는다.
+ * direct면(매입임대 공고 상세) 보정을 거치지 않고 이 화면에서 추출만으로 바로 반영한다. 매입임대의 공급정보는 주택목록에서 오기 때문이다. 반영하기 전에는 다른
+ * 화면과 같이 서버 변환 미리보기를 보인다. notice는 제목 아래에 그대로 둘 내용이다(읽은 공고문과 읽기 버튼).
  * onEvidence가 없으면(PDF 창이 없는 적용 결과 화면) 근거 버튼을 두지 않는다.
  * applied는 보정 적용 결과 화면이 넘기는, 서버가 보정과 함께 반영한 신청자격 결과다(그 결과를 알리고 지금 신청자격을 보인다). 서버가 신청자격을
  * 반영하지 않은 적용(신청자격 없이 공개)이면 null이고, 적용 결과 화면이 아니면 넘기지 않는다. 적용 결과 화면에서는 아직 신청자격이 없어도 반영 버튼을 둔다.
@@ -28,7 +30,8 @@ const RECRUITMENT: Record<string, string> = { RECRUITING: '모집', UNKNOWN: '�
  * warnings는 워커가 신청자격을 읽으며 남긴 경고('숫자 확인 필요' 등)다. 이전 워커는 숫자가 원문과 맞지 않아도 판정에 썼으므로, 요건 문구가 같은 조건·목록 곁에
  * 어떻게 확인했는지와 함께 보이고, 어디에도 붙지 않은 경고만 위에 모은다. warnings가 없으면(적용 결과 화면) 숫자 대조 결과는 말하지 않는다.
  */
-export function EligibilityDraftPanel({ announcementId, pdfSha256, onEvidence, applied, extracted, extractedAt, warnings, pdfActions = true }: { announcementId: string; pdfSha256: string | null; onEvidence?: (item: Evidence) => void; applied?: AppliedEligibility | null; extracted?: ExtractedEligibility | null; extractedAt?: string | null; warnings?: string[]; pdfActions?: boolean }) {
+export function EligibilityDraftPanel({ comparison, announcementId, pdfSha256, onEvidence, applied, extracted, extractedAt, warnings, pdfActions = true, direct = false, notice }: { announcementId: string; pdfSha256: string | null; onEvidence?: (item: Evidence) => void; applied?: AppliedEligibility | null; extracted?: ExtractedEligibility | null; extractedAt?: string | null; warnings?: string[]; pdfActions?: boolean; direct?: boolean; notice?: ReactNode
+  comparison?: { count: number; checked: boolean; onChange: (checked: boolean) => void } }) {
   const [current, setCurrent] = useState<RuleSet | null>(null)
   const [editing, setEditing] = useState(false)
   const [loaded, setLoaded] = useState(false)
@@ -41,6 +44,8 @@ export function EligibilityDraftPanel({ announcementId, pdfSha256, onEvidence, a
   // 이 화면에서 다시 반영한 추출. 추출 시각이 브라우저 시계에서 온 경우에도 다시 반영한 뒤에는 바뀔 내용으로 보지 않는다.
   const [reflectedAt, setReflectedAt] = useState<string | null>(null)
   const afterApply = applied !== undefined
+  const inDetail = !pdfActions || direct
+  const whenApplied = direct ? '반영하면' : '보정 내용을 적용하면'
   const newer = pdfActions && !afterApply && !!current?.updatedAt && !!extractedAt && extractedAt !== reflectedAt
     && Date.parse(current.updatedAt) < Date.parse(extractedAt)
   const previewing = loaded && (!current || newer) && !afterApply && !!extracted && !!pdfSha256
@@ -102,7 +107,7 @@ export function EligibilityDraftPanel({ announcementId, pdfSha256, onEvidence, a
   async function exclude(content: Content, scopeId: string, check: Check) {
     if (!current) return
     if (!(await confirm({ title: '이 조건을 판정에서 뺄까요?',
-      body: `"${check.label}" 조건을 공고문에서 확인할 자격으로 옮기고 ${current.status === 'PUBLISHED' ? '사용자 화면에 곧바로 반영합니다' : '저장한 뒤 사용자 화면 반영을 시도합니다'}. 이 조건이 걸린 신청 경로는 '지원 가능'으로 확정하지 않게 됩니다. 되돌리려면 'PDF로 보정'에서 신청자격을 다시 반영해야 합니다.`,
+      body: `"${check.label}" 조건을 공고문에서 확인할 자격으로 옮기고 ${current.status === 'PUBLISHED' ? '사용자 화면에 곧바로 반영합니다' : '저장한 뒤 사용자 화면 반영을 시도합니다'}. 이 조건이 걸린 신청 경로는 '지원 가능'으로 확정하지 않게 됩니다. 되돌리려면 ${direct ? '' : "'PDF로 보정'에서 "}신청자격을 다시 반영해야 합니다.`,
       confirmLabel: '판정에서 빼기' }))) return
     void run(async () => {
       const applied = await applyEligibility(announcementId, current, moveToDirectCheck(content, scopeId, check.id))
@@ -137,32 +142,50 @@ export function EligibilityDraftPanel({ announcementId, pdfSha256, onEvidence, a
   }
   const actions = <div className={styles.actions}>
     {current && !upcoming && <Button variant="secondary" onClick={() => { setMessage(null); setEditing(true) }} disabled={busy}>직접 수정</Button>}
-    {pdfActions && (current || afterApply) && <Button onClick={() => void create()} disabled={busy || !loaded || !pdfSha256}>{current ? 'PDF 추출로 다시 반영' : '신청자격 반영하기'}</Button>}
+    {pdfActions && (current || afterApply || (direct && pdfSha256)) && <Button onClick={() => void create()} disabled={busy || !loaded || !pdfSha256}>{current ? 'PDF 추출로 다시 반영' : '신청자격 반영하기'}</Button>}
   </div>
   const title = <h2 id="eligibility-draft-title">신청자격</h2>
-  return <section className={pdfActions ? undefined : layout.detail} aria-labelledby="eligibility-draft-title">
-    {pdfActions ? title : <header className={layout.header}>{title}{actions}</header>}
-    {upcoming && <p><strong>보정 내용을 적용하면 아래 조건으로 신청자격이 바뀝니다.</strong>{live ? ' 적용하기 전까지 사용자 화면에는 이전 신청자격이 나갑니다.' : ''}</p>}
+  return <section className={inDetail ? layout.detail : undefined} aria-labelledby="eligibility-draft-title">
+    {inDetail ? <header className={layout.header}>{title}{actions}</header> : title}
+    {notice}
+    {comparison && extracted && <section className={styles.eligibilitySource} aria-label="신청자격 원문 대조">
+      <strong>PDF에서 읽은 신청자격 · {comparison.count}개</strong>
+      <p>원문과 대조한 뒤 보정과 함께 반영합니다. 저장된 조건이 바뀔 수 있습니다.</p>
+      {extracted.groups.map((group, index) => <details key={index}>
+        <summary>{group.title} · {group.requirements.length + group.qualifications.length}개</summary>
+        <ul>{group.requirements.map((item, at) => <li key={at}>{item.text}{' '}
+          {item.evidence && onEvidence ? <button type="button" className={styles.stTextButton} onClick={() => onEvidence(item.evidence!)}>PDF {item.evidence.page}쪽</button>
+            : <strong className={styles.removalNote}>근거 위치 미확인</strong>}
+          <Reasons reasons={requirementWarnings({ label: item.text, kind: KIND_NAMES[item.kind] }, warnings ?? [])} />
+        </li>)}
+          {group.qualifications.map((label, at) => <li key={at}>{label}</li>)}</ul>
+      </details>)}
+      {extracted.exclusions.map((item, index) => <details key={index}><summary>신청 제한 · {item.title}</summary>{item.body}</details>)}
+      <label><input type="checkbox" checked={comparison.checked} onChange={event => comparison.onChange(event.target.checked)} />신청자격을 PDF 원문과 대조했습니다</label>
+    </section>}
+    {upcoming && <p><strong>{whenApplied} 아래 조건으로 신청자격이 바뀝니다.</strong>{live ? ` ${direct ? '반영' : '적용'}하기 전까지 사용자 화면에는 이전 신청자격이 나갑니다.` : ''}</p>}
     {current && !upcoming && !live && <div className={`${styles.warningNote} ${layout.pending}`}>
       <p className={layout.pendingLine}><strong>아직 사용자 화면에 반영되지 않은 신청자격입니다.</strong> 사용자에게는 아래 내용이 나가지 않고, 이전에 반영한 신청자격이 있으면 그것이 나갑니다.</p>
-      <p className={layout.pendingLine}>공고가 공개 전이면 공고를 공개한 뒤 보정을 다시 적용하면 반영됩니다. 공개된 공고라면 &lsquo;직접 수정&rsquo;으로 저장하거나 &lsquo;PDF로 보정&rsquo;을 다시 적용하면 반영을 다시 시도하고, 반영하지 못하면 이유를 알려 줍니다.</p>
+      <p className={layout.pendingLine}>{!direct ? <>공고가 공개 전이면 공고를 공개한 뒤 보정을 다시 적용하면 반영됩니다. 공개된 공고라면 &lsquo;직접 수정&rsquo;으로 저장하거나 &lsquo;PDF로 보정&rsquo;을 다시 적용하면 반영을 다시 시도하고, 반영하지 못하면 이유를 알려 줍니다.</>
+        : <>공고를 공개한 뒤 &lsquo;PDF 추출로 다시 반영&rsquo;을 누르거나 &lsquo;직접 수정&rsquo;으로 저장하면 반영됩니다.</>}</p>
     </div>}
     {pdfActions && current && !upcoming && live && <p>사용자 화면에 나가는 신청자격입니다. 잘못 읽힌 조건만 &lsquo;판정에서 빼기&rsquo;(공고문에서 확인할 자격으로 내려가고, 그 신청 경로는 &lsquo;지원 가능&rsquo;으로 확정하지 않습니다)나 &lsquo;직접 수정&rsquo;으로 고칩니다.</p>}
-    {pdfActions && actions}
-    {newer && !upcoming && preview?.error && <p role="alert" className={styles.warningNote}>{`보정 내용을 적용하면 신청자격이 새 PDF 추출로 바뀌는데, 바뀔 내용을 불러오지 못해 지금 저장된 신청자격을 보입니다. ${preview.error}`}</p>}
+    {!inDetail && actions}
+    {newer && !upcoming && preview?.error && <p role="alert" className={styles.warningNote}>{`${whenApplied} 신청자격이 새 PDF 추출로 바뀌는데, 바뀔 내용을 불러오지 못해 지금 저장된 신청자격을 보입니다. ${preview.error}`}</p>}
     {upcoming && <Converted content={upcoming} warnings={warnings} numbers={numbers} onEvidence={onEvidence} />}
-    {pdfActions && !pdfSha256 && <p className={styles.hint}>PDF를 열면 신청자격을 반영할 수 있습니다.</p>}
+    {!inDetail && !pdfSha256 && <p className={styles.hint}>PDF를 열면 신청자격을 반영할 수 있습니다.</p>}
     {message && !scoped && <Message message={message} />}
     {notices.length > 0 && <div className={styles.warningNote}><p><strong>확인할 점</strong></p><ul>{notices.map(item => <li key={item}>{item}</li>)}</ul></div>}
     {loose.length > 0 && <div className={styles.warningNote}><p><strong>PDF에서 읽으며 확인할 점</strong></p><ul>{loose.map(item => <li key={item}>{item}</li>)}</ul></div>}
     {loaded && !current && !afterApply && (extracted && preview?.content
       ? <>
-        <p>보정 내용을 적용하면 아래 조건과 저장된 공급정보로 신청자격이 만들어져 사용자 화면에 곧바로 반영됩니다.</p>
+        <p>{whenApplied} 아래 조건과 저장된 공급정보로 신청자격이 만들어져 사용자 화면에 곧바로 반영됩니다.</p>
         <Converted content={preview.content} warnings={warnings} numbers={numbers} onEvidence={onEvidence} />
       </>
+      : comparison ? preview?.error && <p role="alert" className={styles.warningNote}>판정 조건 미리보기를 불러오지 못했습니다. {preview.error}</p>
       : extracted
       ? <>
-        <p>보정 내용을 적용하면 아래 내용과 저장된 공급정보로 신청자격이 만들어져 사용자 화면에 곧바로 반영됩니다.</p>
+        <p>{whenApplied} 아래 내용과 저장된 공급정보로 신청자격이 만들어져 사용자 화면에 곧바로 반영됩니다.</p>
         {preview?.error && <p role="alert" className={styles.warningNote}>{`판정 조건 미리보기를 불러오지 못해 뽑은 내용을 그대로 보입니다. ${preview.error}`}</p>}
         {extracted.groups.map((group, index) => <section key={index} aria-label={group.title}>
           <h3>{group.title}</h3>
@@ -253,7 +276,7 @@ function CheckRow({ check, content, warnings, numbers, evidenceButton, onExclude
     <div className={layout.main}>
       <p className={layout.rule}>
         {view.label && <strong className={layout.label}>{view.label}</strong>}<span>{view.value}</span>
-        {check.appliesWhen && <span className={styles.hint}> (가산 대상은 공고문에서 확인)</span>}
+        {check.appliesWhen && <span className={styles.hint}>{check.rule.operator === 'AGE_RANGE' ? ' (예외 대상은 공고문에서 확인)' : ' (가산 대상은 공고문에서 확인)'}</span>}
       </p>
       {view.tiers.length > 0 && <ul className={layout.tiers}>{view.tiers.map((tier, index) => <li key={index}>{`${tier.when}: ${tier.value}`}
         {tier.doubled && <span className={layout.doubled}><strong>확인 필요</strong> 같은 조건에 기준이 둘 적혀 있어 느슨한 쪽으로 판정합니다. 공고문과 다르면 직접 수정하세요.</span>}</li>)}</ul>}
@@ -278,5 +301,6 @@ function Reasons({ reasons }: { reasons: string[] }) {
 }
 
 function errorText(error: unknown) {
+  if (error instanceof TypeError) return '신청자격 서버에 연결하지 못했습니다. 연결을 확인하고 다시 시도하세요.'
   return error instanceof Error ? error.message : '신청자격을 처리하지 못했습니다. 다시 시도해 주세요.'
 }

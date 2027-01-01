@@ -9,6 +9,7 @@ import java.util.List;
 public record MemberNotificationSettingsResponse(String userId, long settingsRevision, List<Target> targets) {
     public record Target(NotificationTargetType targetType, String targetId, String targetName,
                          String noticeVersion, Instant requestedAt, Instant expiresAt,
-                         ApplicationStatus status, LocalDate applicationStartDate, LocalDate applicationEndDate) {
+                         ApplicationStatus status, LocalDate applicationStartDate, LocalDate applicationEndDate,
+                         boolean eligibleOnly) {
     }
 }

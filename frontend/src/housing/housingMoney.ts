@@ -54,3 +54,16 @@ export function formatHousingMoneyReadable(value: number | null | undefined): st
   ].filter((part) => part !== null)
   return `${parts.join(' ')}원`
 }
+
+/** 보증금은 만원 아래를 버려 짧게 적는다. 예: 24,567,000원 → '2,456만원' */
+export function depositLabel(value: number) {
+  return value < 10_000 ? formatHousingMoneyWon(value) : formatHousingMoneyReadable(Math.floor(value / 10_000) * 10_000)
+}
+
+/**
+ * 보증금만 내는 집과 월세를 내는 집이 섞인 단지면 월세를 '0~246,900원'으로 적는다.
+ * 가장 낮은 보증금과 월세 0원은 서로 다른 집의 값이라, '0원부터'로 적으면 없는 조합으로 읽힌다.
+ */
+export function mixedRentLabel(minimum: number | null, maximum: number | null) {
+  return minimum === 0 && maximum !== null && maximum > 0 ? `0~${formatHousingMoneyWon(maximum)}` : null
+}

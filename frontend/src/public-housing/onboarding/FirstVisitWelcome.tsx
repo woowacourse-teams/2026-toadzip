@@ -1,5 +1,5 @@
 import { captureProductEvent, createAnalyticsId } from '../../analytics/productAnalytics'
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Button } from '../../design-system/components/Button.tsx'
 import { SearchGroup } from '../search/IntegratedSearch.tsx'
@@ -7,6 +7,7 @@ import { integratedSearchRepository, type IntegratedSearchRepository, type Searc
 import styles from './FirstVisitWelcome.module.css'
 import { starterPlaces, type StarterPlace } from './starterPlaces.ts'
 import { useSearchSuggestionsKeyboard } from '../search/useSearchSuggestionsKeyboard.ts'
+import { closeDialog, showDialog } from '../../design-system/exitMotion.ts'
 
 const COMPLETED_KEY = 'toadzip:welcome-completed'
 const WELCOME_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000
@@ -67,13 +68,13 @@ function WelcomeDialog({
   const normalizedQuery = query.trim().replace(/\s+/g, ' ')
   const canSearch = normalizedQuery.replaceAll(' ', '').length >= 2
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const dialog = dialogRef.current
-    dialog?.showModal()
+    showDialog(dialog)
     primaryRef.current?.focus({ preventScroll: true })
     let cancelled = false
     queueMicrotask(() => { if (!cancelled && dialog?.open) captureProductEvent('welcome_shown', { exposure_id: exposureId }, { dedupeKey: `welcome:${exposureId}` }) })
-    return () => { cancelled = true; dialog?.close() }
+    return () => { cancelled = true; closeDialog(dialog) }
   }, [exposureId])
 
   useEffect(() => {

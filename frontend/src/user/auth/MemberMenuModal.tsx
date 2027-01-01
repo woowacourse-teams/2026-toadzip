@@ -1,16 +1,24 @@
 import { setReplaySensitive } from '../../analytics/productAnalytics'
 import { useLayoutEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
-import { NotificationInbox } from '../../notifications/NotificationInbox'
+import { NotificationInbox, type InboxView } from '../../notifications/NotificationInbox'
 import { useNotificationInterests } from '../../notifications/interest/NotificationInterestContext'
 import { NotificationSettings } from '../../notifications/interest/NotificationSettings'
 import { Icon } from '../../design-system/components/Icon'
 import styles from './MemberMenuModal.module.css'
+import { closeDialog, showDialog } from '../../design-system/exitMotion'
 
-export function MemberMenuModal({ view, onClose, returnFocusRef, children, inboxOnly = false }: {
+/** 알림에서 연 공고의 상세. 모바일에서는 보관함 위로 올라와 덮는다. */
+const DETAIL_LAYER = '.housing-detail-layer'
+
+export function MemberMenuModal({ view, onClose, onOpenAnnouncement, restoredInbox = null, returnFocusRef, children, inboxOnly = false }: {
   readonly inboxOnly?: boolean
   readonly view: 'inbox' | 'settings' | 'account'
   readonly onClose: () => void
+  /** 정하지 않으면 바로 공고 주소로 간다. */
+  readonly onOpenAnnouncement?: (announcementId: string, left: InboxView) => void
+  /** 알림에서 연 공고를 닫고 돌아왔으면 떠나기 전 모습 */
+  readonly restoredInbox?: InboxView | null
   readonly returnFocusRef: RefObject<HTMLElement | null>
   readonly children?: ReactNode
 }) {
@@ -29,20 +37,26 @@ export function MemberMenuModal({ view, onClose, returnFocusRef, children, inbox
   const receivedRef = useRef<HTMLButtonElement>(null)
   const settingsRef = useRef<HTMLButtonElement>(null)
   const tabId = useId()
+  const opening = useRef(false)
+  const returning = useRef(restoredInbox !== null)
+  const openAnnouncement = onOpenAnnouncement && ((announcementId: string, left: InboxView) => {
+    opening.current = true
+    onOpenAnnouncement(announcementId, left)
+  })
   useLayoutEffect(() => {
     const previous = returnFocusRef.current ?? document.activeElement
     const dialog = dialogRef.current
     setReplaySensitive('member_menu', true)
-    dialog?.showModal()
+    showDialog(dialog, returning.current)
     closeRef.current?.focus({ preventScroll: true })
     return () => {
-      dialog?.close()
+      closeDialog(dialog, opening.current ? DETAIL_LAYER : undefined)
       setReplaySensitive('member_menu', false)
       if (previous instanceof HTMLElement && previous.isConnected) previous.focus({ preventScroll: true })
     }
   }, [returnFocusRef])
 
-  return createPortal(<dialog ref={dialogRef} className={`${styles.dialog} ph-no-capture`} aria-labelledby={titleId} aria-modal="true"
+  return createPortal(<dialog ref={dialogRef} className={`${styles.dialog} ph-no-capture`} aria-labelledby={titleId} aria-modal="true" data-panel={inboxOnly || undefined}
     onCancel={(event) => { event.preventDefault(); onClose() }}
     onKeyDown={(event) => event.stopPropagation()}
     onClick={(event) => {
@@ -57,7 +71,7 @@ export function MemberMenuModal({ view, onClose, returnFocusRef, children, inbox
       </button>
     </header>
     {view !== 'account' ? <>
-      {inboxOnly ? <div className={`${styles.panel} ${styles.inboxPanel}`}><NotificationInbox onNavigate={onClose} /></div> : <>
+      {inboxOnly ? <div className={`${styles.panel} ${styles.inboxPanel}`}><NotificationInbox onOpen={openAnnouncement} restored={restoredInbox} /></div> : <>
       <div className={styles.tabs} role="tablist" aria-label="알림 구분"
         onKeyDown={(event) => {
           if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
@@ -72,7 +86,7 @@ export function MemberMenuModal({ view, onClose, returnFocusRef, children, inbox
           aria-controls={`${tabId}-panel-settings`} tabIndex={activeTab === 'settings' ? 0 : -1} onClick={() => setActiveTab('settings')}>알림 설정</button>
       </div>
       <div className={styles.panel} id={`${tabId}-panel-received`} role="tabpanel" aria-labelledby={`${tabId}-received`} hidden={activeTab !== 'received'} tabIndex={0}>
-        {activeTab === 'received' && <NotificationInbox onNavigate={onClose} />}
+        {activeTab === 'received' && <NotificationInbox onOpen={openAnnouncement} restored={restoredInbox} />}
       </div>
       <div className={styles.panel} id={`${tabId}-panel-settings`} role="tabpanel" aria-labelledby={`${tabId}-settings`} hidden={activeTab !== 'settings'} tabIndex={0}>
         {activeTab === 'settings' && <NotificationSettings />}
@@ -80,7 +94,7 @@ export function MemberMenuModal({ view, onClose, returnFocusRef, children, inbox
       </>}
       <div className={styles.footer}>
         <div ref={feedbackRef} />
-        <button className={styles.confirm} type="button" onClick={onClose}>확인</button>
+        {!inboxOnly && <button className={styles.confirm} type="button" onClick={onClose}>확인</button>}
       </div>
     </> : <div className={styles.account}>{children}</div>}
   </dialog>, document.body)

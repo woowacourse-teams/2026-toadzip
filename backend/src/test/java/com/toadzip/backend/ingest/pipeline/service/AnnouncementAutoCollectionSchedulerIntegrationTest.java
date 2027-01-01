@@ -96,7 +96,7 @@ class AnnouncementAutoCollectionSchedulerIntegrationTest {
     @Test
     void 운영_홈에서_끄면_다음_확인부터_시작하지_않고_지표를_비우며_다시_켜면_서버를_다시_띄우지_않고_시작한다() {
         finished(DataPipelineType.ANNOUNCEMENT_SYNC, DataPipelineExecutionStatus.COMPLETED, Duration.ofHours(2));
-        recentlySucceededBoards();
+        recentlySucceededOthers();
         try (var ignored = executionLock.tryAcquire(UUID.randomUUID()).orElseThrow()) {
             scheduler.startDue();
         }
@@ -124,7 +124,7 @@ class AnnouncementAutoCollectionSchedulerIntegrationTest {
     @Test
     void 한_시간이_지난_LH를_자동으로_시작하고_주_1회_전체_수집을_마쳤으면_막_마감된_공고까지만_받는다() {
         finished(DataPipelineType.ANNOUNCEMENT_SYNC, DataPipelineExecutionStatus.COMPLETED, Duration.ofHours(2));
-        recentlySucceededBoards();
+        recentlySucceededOthers();
 
         scheduler.startDue();
 
@@ -140,7 +140,7 @@ class AnnouncementAutoCollectionSchedulerIntegrationTest {
     @Test
     void 전체_수집에서_일주일이_지났으면_LH를_전체로_받아_마감_뒤_한_달_안의_공고도_받는다() {
         finished(DataPipelineType.ANNOUNCEMENT_SYNC, DataPipelineExecutionStatus.COMPLETED, Duration.ofDays(8));
-        recentlySucceededBoards();
+        recentlySucceededOthers();
 
         scheduler.startDue();
 
@@ -153,7 +153,7 @@ class AnnouncementAutoCollectionSchedulerIntegrationTest {
     void LH_공고_일부만_정제에_실패한_실행도_성공으로_세어_연속_실패로_올리지_않고_전체_수집으로도_센다() {
         Instant partialAt = finished(DataPipelineType.ANNOUNCEMENT_SYNC, DataPipelineExecutionStatus.FAILED,
                 DataPipelineFailureCause.PARTIAL, Duration.ofHours(2));
-        recentlySucceededBoards();
+        recentlySucceededOthers();
 
         scheduler.startDue();
 
@@ -171,7 +171,7 @@ class AnnouncementAutoCollectionSchedulerIntegrationTest {
                 Duration.ofHours(3));
         finished(DataPipelineType.ANNOUNCEMENT_SYNC, DataPipelineExecutionStatus.FAILED,
                 DataPipelineFailureCause.ALL_TARGETS_FAILED, Duration.ofMinutes(5));
-        recentlySucceededBoards();
+        recentlySucceededOthers();
         long before = executions.count();
 
         scheduler.startDue();
@@ -187,7 +187,7 @@ class AnnouncementAutoCollectionSchedulerIntegrationTest {
     void 증분_수집만_일부_실패로_끝났으면_전체_수집으로_세지_않아_다음_실행을_전체로_받는다() {
         finished(DataPipelineType.ANNOUNCEMENT_SYNC, DataPipelineExecutionStatus.FAILED,
                 DataPipelineFailureCause.PARTIAL, DataPipelineCollectionScope.INCREMENTAL, Duration.ofHours(2));
-        recentlySucceededBoards();
+        recentlySucceededOthers();
 
         scheduler.startDue();
 
@@ -223,9 +223,14 @@ class AnnouncementAutoCollectionSchedulerIntegrationTest {
                 .gauge().value()).isNaN();
     }
 
-    private void recentlySucceededBoards() {
+    private void recentlySucceededOthers() {
         finished(DataPipelineType.SH_ANNOUNCEMENT_COLLECTION, DataPipelineExecutionStatus.COMPLETED, Duration.ofMinutes(10));
         finished(DataPipelineType.GH_ANNOUNCEMENT_COLLECTION, DataPipelineExecutionStatus.COMPLETED, Duration.ofMinutes(10));
+        finished(DataPipelineType.FLOOR_PLAN_COLLECTION, DataPipelineExecutionStatus.COMPLETED, Duration.ofMinutes(10));
+        finished(DataPipelineType.RECRUITMENT_RESULT_COLLECTION, DataPipelineExecutionStatus.COMPLETED,
+                Duration.ofMinutes(10));
+        finished(DataPipelineType.MAINTENANCE_FEE_COLLECTION, DataPipelineExecutionStatus.COMPLETED,
+                Duration.ofMinutes(10));
     }
 
     private Instant finished(DataPipelineType type, DataPipelineExecutionStatus status, Duration ago) {

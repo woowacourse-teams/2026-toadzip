@@ -256,6 +256,10 @@ const ANNOUNCEMENT_DETAIL = {
       supplyType: 'RESUPPLY',
       totalSupplyHouseholdCount: null,
       targets: [],
+      complexes: [{ complexId: 102, name: '푸른빌', address: null, totalHouseholdCount: null, overviewImageUrl: null }],
+      homes: [{ housingComplexId: 102, buildingDong: null, unitNumber: '201', unitTypeName: null, exclusiveArea: 19.8, roomCount: null, floorLabel: '2층', elevatorInstalled: null, genderLimit: null,
+        leases: [{ supplyTargetId: 402, target: null, deposit: 0, monthlyRent: null, maxConvertedDeposit: null, minConvertedMonthlyRent: null, noDepositMonthlyRent: 90000 }] }],
+      homesGrouped: true,
     },
   ],
   competition: { actualRate: 0, predictedRate: null },
@@ -496,6 +500,9 @@ describe('공공주택 HTTP repository', () => {
           housingType: null,
           occupancyExpectedYearMonth: null,
           targets: [],
+          complexes: [{ complexId: '102', name: '푸른빌' }],
+          homes: [{ complexId: '102', unitNumber: '201', leases: [{ supplyTargetId: '402', deposit: 0, monthlyRent: null, noDepositMonthlyRent: 90000 }] }],
+          homesGrouped: true,
         },
       ],
       competition: { actualRate: 0, predictedRate: null },
@@ -714,6 +721,24 @@ describe('공공주택 HTTP repository', () => {
       regionCode, agencyCodes: 'LH', cursor: 'region-page', size: '20',
     })
     expect(page.items[0].complexId).toBe('17')
+  })
+
+  it('임대주택일 수 없는 면적은 모르는 면적으로 다룬다', async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(jsonResponse({
+      data: { items: [{ ...LIST_ITEM, exclusiveAreaMin: 30.49, exclusiveAreaMax: 3_049 }], nextCursor: null, hasNext: false },
+    }))
+    const page = await createRepository(fetchMock, 'https://api.example.test')
+      .findComplexPage(null, null, 20, new AbortController().signal, { regionCode: '11' })
+    expect(page.items[0]).toMatchObject({ exclusiveAreaMin: 30.49, exclusiveAreaMax: null })
+  })
+
+  it('임대주택 면적으로 읽는 가장 큰 값은 300㎡다', async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(jsonResponse({
+      data: { items: [{ ...LIST_ITEM, exclusiveAreaMin: 300, exclusiveAreaMax: 300.01 }], nextCursor: null, hasNext: false },
+    }))
+    const page = await createRepository(fetchMock, 'https://api.example.test')
+      .findComplexPage(null, null, 20, new AbortController().signal, { regionCode: '11' })
+    expect(page.items[0]).toMatchObject({ exclusiveAreaMin: 300, exclusiveAreaMax: null })
   })
 
   it('단지 목록 필터를 query로 직렬화한다', async () => {
@@ -1014,6 +1039,15 @@ describe('공공주택 응답 계약', () => {
       items: [{ ...ANNOUNCEMENT_ITEM, winnerAnnouncementAt: '2027.02.24' }] } })).toThrow(PublicHousingContractError)
   })
 
+  it('공고 목록 항목의 달력 일정을 읽고 이전 API처럼 없으면 비워 둔다', () => {
+    const page = { nextCursor: null, hasNext: false }
+    const event = { kind: 'APPLICATION', name: '봉동 접수', startAt: '2026-12-29T10:00:00', endAt: '2026-12-29T17:00:00' }
+    const decode = (item: object) => toAnnouncementPage(decodeAnnouncementPageEnvelope({ data: { ...page, items: [item] } })).items[0]?.calendarEvents
+    expect(decode({ ...ANNOUNCEMENT_ITEM, calendarEvents: [event] })).toEqual([event])
+    expect(decode(ANNOUNCEMENT_ITEM)).toEqual([])
+    expect(() => decode({ ...ANNOUNCEMENT_ITEM, calendarEvents: [{ ...event, endAt: '2026.12.29' }] })).toThrow(PublicHousingContractError)
+  })
+
   it('공고문 확인 여부를 목록·상세에서 읽고 이전 API처럼 없으면 확인된 것으로 둔다', () => {
     const page = { nextCursor: null, hasNext: false }
     const item = (changes: object) => toAnnouncementPage(decodeAnnouncementPageEnvelope({ data: { ...page,
@@ -1030,6 +1064,27 @@ describe('공공주택 응답 계약', () => {
     expect(() => detail({ supplyConfirmed: null })).toThrowError(
       expect.objectContaining<Partial<PublicHousingContractError>>({ path: '$.data.supplyConfirmed' }),
     )
+  })
+
+  it('공급대상의 보증금과 월세가 모두 0이면 모르는 금액으로, 한쪽만 0이면 실제 0원으로 읽는다', () => {
+    const [row] = ANNOUNCEMENT_DETAIL.supplyRows
+    const amounts = (deposit: number | null, monthlyRent: number | null) => {
+      const target = toAnnouncementDetail(decodeAnnouncementDetailEnvelope({ data: { ...ANNOUNCEMENT_DETAIL,
+        supplyRows: [{ ...row, targets: [{ ...row.targets[0], deposit, monthlyRent }] }] } })).supplyRows[0]?.targets[0]
+      return [target?.deposit, target?.monthlyRent]
+    }
+    expect(amounts(0, 0)).toEqual([null, null])
+    expect(amounts(0, 250_000)).toEqual([0, 250_000])
+    expect(amounts(180_000_000, 0)).toEqual([180_000_000, 0])
+  })
+
+  it('단지의 이번 공급조건도 둘 다 0이면 조건은 남기고 금액만 모르는 것으로 읽는다', () => {
+    const [housingType] = COMPLEX_DETAIL.housingTypes
+    const conditions = (deposit: number, monthlyRent: number) => toComplexDetail(decodeComplexDetailEnvelope({ data: { ...COMPLEX_DETAIL,
+      housingTypes: [{ ...housingType, currentSupplyConditions: [{ ...housingType.currentSupplyConditions[0], deposit, monthlyRent }] }] } }))
+      .housingTypes[0]!.currentSupplyConditions.map((condition) => [condition.deposit, condition.monthlyRent])
+    expect(conditions(0, 0)).toEqual([[null, null]])
+    expect(conditions(0, 250_000)).toEqual([[0, 250_000]])
   })
 
   it('단지 상세의 공급조건·현재 공고에서 공고문 확인 여부를 읽고 없으면 확인된 것으로 둔다', () => {

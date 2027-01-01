@@ -2,6 +2,7 @@ package com.toadzip.backend.ingest.lh.translation;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.toadzip.backend.announcement.domain.AgencyAnnouncementSnapshot;
 import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.ingest.collection.fixture.LhAnnouncementDetailFixtures;
 import com.toadzip.backend.ingest.lh.collection.announcementcatalog.domain.LhAnnouncementCatalogSnapshot;
@@ -86,6 +87,37 @@ class LhAnnouncementTranslatorTest {
         assertThat(translator.translate(translator.source(catalog("임대 모집", "2026.10.20", "99"), List.of()))).isEmpty();
     }
 
+    @Test
+    void 매입임대는_접수_기간과_함께_번역하고_주택목록이_없으면_이미_있는_공고에만_쓰게_한다() throws IOException {
+        List<LhAnnouncementDetailSourceView> details = LhAnnouncementDetailFixtures.sources(PAN_ID,
+                response("/ingest/lh/detail-136-excerpt.json"));
+        List<LhAnnouncementDetailSourceView> withoutHomeList = details.stream()
+                .filter(row -> row.getName() == null || !row.getName().endsWith(".xlsx")).toList();
+
+        AgencyAnnouncementTranslation translation = translator.translate(
+                translator.source(purchasedCatalog(), details)).orElseThrow();
+
+        assertThat(translation.snapshot().supplyType()).isEqualTo(RentalType.PURCHASED_RENTAL);
+        assertThat(translation.snapshot().schedule()).isEqualTo(new AgencyAnnouncementSnapshot.Schedule(
+                LocalDate.of(2026, 10, 27), LocalDate.of(2026, 10, 29), LocalDate.of(2026, 11, 26)));
+        assertThat(translation.complexHints()).isEmpty();
+        assertThat(withoutHomeList).hasSize(details.size() - 1);
+        assertThat(translation.continuesOnly()).isFalse();
+        assertThat(translator.translate(translator.source(purchasedCatalog(), withoutHomeList)).orElseThrow().continuesOnly()).isTrue();
+    }
+
+    private static LhAnnouncementCatalogSourceView purchasedCatalog() {
+        return LhAnnouncementCatalogSourceView.read(1L, Instant.EPOCH, Instant.EPOCH, true,
+                new LhAnnouncementCatalogSnapshot(PAN_ID, "03", "13", "26", "136", "일반 매입임대주택 입주자 모집 공고",
+                        "공고중", "2026.10.07", "2026.10.07", "2026.10.29", "https://apply.lh.or.kr/" + PAN_ID, null));
+    }
+
+    private JsonNode response(String path) throws IOException {
+        try (InputStream input = getClass().getResourceAsStream(path)) {
+            return JsonMapper.builder().build().readTree(input);
+        }
+    }
+
     private static LhAnnouncementCatalogSourceView catalog(String name, String closingDate) {
         return catalog(name, closingDate, "07");
     }
@@ -102,12 +134,10 @@ class LhAnnouncementTranslatorTest {
 
     /** 실응답 발췌. 서류제출 대상자 발표일을 주면 그 날짜로 바꾼다. */
     private List<LhAnnouncementDetailSourceView> details(String documentTargetDate) throws IOException {
-        try (InputStream input = getClass().getResourceAsStream("/ingest/lh/detail-062-excerpt.json")) {
-            JsonNode response = JsonMapper.builder().build().readTree(input);
-            if (documentTargetDate != null) {
-                ((ObjectNode) response.get(1).get("dsSplScdl").get(0)).put("PPR_SBM_OPE_ANC_DT", documentTargetDate);
-            }
-            return LhAnnouncementDetailFixtures.sources(PAN_ID, response);
+        JsonNode response = response("/ingest/lh/detail-062-excerpt.json");
+        if (documentTargetDate != null) {
+            ((ObjectNode) response.get(1).get("dsSplScdl").get(0)).put("PPR_SBM_OPE_ANC_DT", documentTargetDate);
         }
+        return LhAnnouncementDetailFixtures.sources(PAN_ID, response);
     }
 }

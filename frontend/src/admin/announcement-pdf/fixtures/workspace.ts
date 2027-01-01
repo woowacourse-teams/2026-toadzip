@@ -55,7 +55,7 @@ export function workspaceOf(sheet: SupplySheet, { id = 29, events = [] as JsonWo
 /** 서버 단지 찾기가 공고문 주소로 단지를 정한 결과(LINKED). links는 공급표 단지명마다 [단지 ID, 단지 이름]이다. */
 export function linkedResolutions(links: Record<string, [number, string]>): ComplexResolutions {
   return { missingFromSheet: [], complexes: Object.entries(links).map(([sheetName, [id, name]]) => ({ sheetName, name: sheetName, address: null, totalHouseholdCount: null, agencyComplex: null,
-    outcome: 'LINKED', housingComplexId: id, housingComplexName: name, candidates: [{ housingComplexId: id, name, roadAddress: null, supplyType: null, totalHouseholdCount: null, renamable: true }], reason: null })) }
+    outcome: 'LINKED', housingComplexId: id, housingComplexName: name, candidates: [{ housingComplexId: id, name, roadAddress: null, supplyType: null, totalHouseholdCount: null, renamable: true, sameName: false }], reason: null })) }
 }
 /** 광주 공고문 단지명(첨단H-1BL)은 지금 단지명(광주첨단H-1BL)과 다르다. 서버 단지 찾기가 공고문 주소로 지금 단지를 찾은 결과다. */
 export const gwangjuLinked = () => linkedResolutions({ '첨단H-1BL': [962, '광주첨단H-1BL'], '첨단H-2BL': [960, '광주첨단H-2BL'], '첨단H-3BL': [961, '광주첨단H-3BL'] })

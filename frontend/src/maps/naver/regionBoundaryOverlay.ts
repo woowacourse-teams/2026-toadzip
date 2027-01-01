@@ -23,9 +23,13 @@ export function createRegionBoundaryOverlay(
   path.setAttribute('stroke-linejoin', 'round')
   svg.append(path)
 
+  let idleListener: naver.maps.MapEventListener | null = null
+
   class BoundaryOverlay extends maps.OverlayView {
     onAdd() {
       this.getPanes().overlayLayer.appendChild(svg)
+      // 지도가 움직이는 도중에 그린 자리는 이동이 끝난 화면과 어긋난다.
+      idleListener = maps.Event.addListener(map, 'idle', () => this.draw())
     }
 
     draw() {
@@ -50,6 +54,8 @@ export function createRegionBoundaryOverlay(
     }
 
     onRemove() {
+      if (idleListener) maps.Event.removeListener(idleListener)
+      idleListener = null
       svg.remove()
     }
   }

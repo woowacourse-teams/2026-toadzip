@@ -1,0 +1,51 @@
+.panel { display: grid; gap: 16px; }
+.panel p { margin: 0; }
+.panel h3 { margin: 0; }
+.panel small { color: var(--ds-color-label); font-size: var(--admin-text-meta); }
+/* 관리자 공통 label은 세로 배치라, 버튼처럼 보이는 파일 고르기를 section.panel로 먼저 적용되게 한다. */
+section.panel .file {
+  position: relative; display: inline-flex; flex-direction: row; align-items: center; min-height: var(--admin-control-height); padding: 0 16px; box-sizing: border-box;
+  border: 1px solid var(--ds-color-border-base); border-radius: var(--admin-radius-control); background: var(--ds-color-surface);
+  color: var(--ds-color-label); font-weight: var(--admin-weight-medium); white-space: nowrap; cursor: pointer;
+}
+section.panel .file:hover { background: var(--ds-color-surface-subtle); }
+section.panel .file:focus-within { outline: 2px solid var(--ds-color-action); outline-offset: 3px; }
+section.panel .file[data-disabled] { opacity: .5; cursor: not-allowed; }
+.files, .buildings { margin: 0; padding: 0; list-style: none; }
+.files li { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 0; border-top: 1px solid var(--ds-color-divider); }
+.files span { min-width: 0; overflow-wrap: anywhere; }
+/* 신청자격을 읽은 공고문. 신청자격 패널의 머리 바로 아래에 놓인다. */
+.notice { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 12px 0; }
+.notice > div { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.notice small { color: var(--ds-color-label); font-size: var(--admin-text-meta); }
+.notice > p { flex-basis: 100%; margin: 0; }
+section.panel .differs { color: var(--ds-color-status-upcoming); font-weight: var(--admin-weight-medium); }
+section.panel .reserve { display: inline-flex; align-items: center; gap: 8px; }
+section.panel .reserve input { width: 104px; text-align: right; font-variant-numeric: tabular-nums; }
+.panel td > small { display: block; margin-top: 4px; }
+.open { display: grid; gap: 8px; }
+.settled > summary { cursor: pointer; }
+.buildings li {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px 24px; align-items: center;
+  padding: 12px 0; border-top: 1px solid var(--ds-color-divider);
+}
+.open .buildings li { align-items: start; }
+.buildings li > div:first-child { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.place { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; }
+.place > span { min-width: 0; overflow-wrap: anywhere; }
+.place small { display: block; }
+.choices { display: grid; gap: 12px; }
+.choices :global(.admin-inline) { align-items: flex-end; }
+.choices :global(.admin-inline) > label { flex: 1; min-width: 160px; }
+.choices :global(.complex-picker) { margin: 0; }
+.choices > button { justify-self: start; height: auto; padding-block: 6px; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+.reason { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-right: auto; }
+/* 저장 막대가 상세 본문의 안쪽 여백까지만 차지하게 한다. */
+section.panel > :global(.admin-save-bar) { align-items: center; flex-wrap: wrap; margin-inline: -20px; padding-inline: 20px; }
+/* 좁은 화면의 상세 본문은 안쪽 여백이 더 작다. */
+@media (max-width: 700px) {
+  section.panel > :global(.admin-save-bar) { margin-inline: -16px; padding-inline: 16px; }
+}
+@container (max-width: 720px) {
+  .buildings li { grid-template-columns: minmax(0, 1fr); }
+}

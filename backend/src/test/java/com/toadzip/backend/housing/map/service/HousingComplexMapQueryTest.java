@@ -437,6 +437,7 @@ class HousingComplexMapQueryTest {
                 null,
                 "11",
                 "11140",
+                "1114010100",
                 rentalType,
                 agencyCode,
                 new BigDecimal("37.500000"),

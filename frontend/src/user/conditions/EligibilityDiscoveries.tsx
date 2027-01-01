@@ -10,6 +10,7 @@ import { RequestError } from '../../design-system/components/RequestError'
 import { useConditions } from './ConditionsContext'
 import { ConditionsConflictError, type EligibilityDiscovery } from './conditionsModel'
 import styles from './EligibilityDiscoveries.module.css'
+import { readableAnnouncementTitle } from '../../housing/announcementTitle'
 import { announcementPath } from '../../explorer-location/detailLocation'
 
 interface DiscoveryRow {
@@ -49,7 +50,7 @@ export function EligibilityDiscoveries({ onBrowseAnnouncements }: { readonly onB
       // Reading a discovery must not increment the announcement view count.
       const raw = await requestPublicHousingJson(fetch, `${getApiBaseUrl()}/api/v1/announcements/${encodeURIComponent(discovery.announcementId)}`, controller.signal)
       const detail = toAnnouncementDetail(decodeAnnouncementDetailEnvelope(raw))
-      return { discovery, title: detail.title ?? '모집 공고', options }
+      return { discovery, title: detail.title ? readableAnnouncementTitle(detail.title) : '모집 공고', options }
     }
     const load = async () => {
       try {
@@ -98,7 +99,8 @@ export function EligibilityDiscoveries({ onBrowseAnnouncements }: { readonly onB
       if (caught instanceof ConditionsConflictError) refresh()
     } finally { if (activeKey.current === key) setBusy(null) }
   }
-  if (!ready) return null
+  // 새 소식이 없으면 자리를 차지하지 않는다. 30초마다 다시 확인해 생기면 보인다.
+  if (!ready || !message && (current ? current.rows.length === 0 && !current.unscanned : !error)) return null
   const row = current?.rows[0] ?? null
   const more = current !== null && (current.rows.length > VISIBLE_ROWS || current.unscanned)
   return <section className={styles.section} aria-labelledby={heading}>
@@ -112,9 +114,8 @@ export function EligibilityDiscoveries({ onBrowseAnnouncements }: { readonly onB
       </IconButton>
     </header>
     {current ? row ? <DiscoveryCard row={row} busy={busy !== null} onAcknowledge={() => { void acknowledge(row.discovery) }} />
-      : <p className={styles.empty}>지금은 새로 지원 가능한 공고가 없어요.</p>
-      : error ? <RequestError title="새 지원 가능 공고를 불러오지 못했어요" onRetry={refresh} />
-      : <p className={styles.empty} role="status">새로 확인된 공고를 불러오고 있어요.</p>}
+      : null
+      : error ? <RequestError title="새 지원 가능 공고를 불러오지 못했어요" onRetry={refresh} /> : null}
     {current && more && <button type="button" className={styles.more} onClick={onBrowseAnnouncements}>다른 공고는 공고 목록에서 보기<Chevron /></button>}
     {current && error && <p className={styles.note} role="status">새 안내를 다시 확인하지 못했어요. 잠시 후 다시 시도해 주세요.</p>}
     {message && <p className={styles.note} role="status">{message}</p>}

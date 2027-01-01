@@ -68,7 +68,7 @@ public class ShAnnouncementListParser {
         require(html != null && !html.isBlank(), "SH HTML 응답이 비어 있습니다.");
         Document document = Jsoup.parse(html);
         if (document.selectFirst("#mainform .mentcount") != null) {
-            require(required(document, "#mainform input[name=itm_seq_1]").attr("value").equals("1")
+            require(required(document, "#mainform input[name=itm_seq_1]").attr("value").equals("0")
                     && required(document, "#mainform input[name=srchWord]").attr("value").equals("모집")
                     && required(document, "#mainform input[name=multi_itm_seqsStr]").attr("value")
                             .equals(ShAnnouncementExternalRepository.BOARD_TYPES),

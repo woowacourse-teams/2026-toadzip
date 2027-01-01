@@ -130,8 +130,9 @@ def test_pages_outside_the_notice_stage_get_their_tables_detected_and_a_failed_d
     result = _read(document, texts, _selected(notice_pages=[1]))
 
     assert (result.pages, result.page_texts) == ([1, 2], ["2. 신청자격", "총자산 3억 3,700만원 이하"])
-    # 그 쪽에서 확인할 수 있는 글은 쪽 전체 글과 모델이 본 글이다. 원본 쪽 번호로 찾는다.
-    assert "3억 3,700만원" in result.source_texts(texts)[2] and set(result.source_texts(texts)) == {1, 2}
+    # 신청자격 쪽에서 확인할 수 있는 글은 쪽 전체 글과 모델이 본 글이고, 나머지 쪽은 쪽 전체 글이다. 원본 쪽 번호로 찾는다.
+    assert result.source_texts([*texts, "붙임 서식"]) == {
+        1: f"{texts[0]}\n2. 신청자격", 2: f"{texts[1]}\n총자산 3억 3,700만원 이하", 3: "붙임 서식"}
 
 
 def test_a_table_on_a_page_outside_the_notice_stage_is_detected_and_placed_once():
@@ -199,3 +200,16 @@ def test_only_applicant_group_names_of_the_supply_table_are_passed_on():
 
     assert _read(document, texts, _selected(target_values=grouped)).applicant_groups == ["「가」군", "나군(일반)"]
     assert _read(document, texts, _selected(target_values=by_target)).applicant_groups == []
+
+
+def test_a_table_on_a_page_the_other_stages_did_not_choose_is_read_when_the_homes_are_attached():
+    # 공급 단계가 없는 공고다. '임대보증금' 칸 때문에 공급표로 본 표를 빼면 읽을 단계가 없다.
+    document = pymupdf.open()
+    document.new_page().insert_text((20, 60), "세부내역은 첨부 “주택내역” 참조", fontname="korea", fontsize=8)
+    page = grid_page(document, [["순위", "임대보증금", "총자산", "자동차", "나이", "비고"], ["2순위", "2,000,000", "345,000,000", "45,420,000", "19", ""]])
+    page.insert_text((20, 30), "3. 신청자격", fontname="korea", fontsize=8)
+    deadline = time.monotonic() + 60
+    texts = pages.page_texts(document, deadline)
+    selected = pages.prompt_pages(document, [1], deadline)
+
+    assert "345,000,000" in eligibility_pages.read(document, texts, selected, deadline).text

@@ -30,6 +30,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.BiPredicate;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -104,21 +105,28 @@ final class SupplySheetRules {
     /**
      * 공고 단지 하나는 단지 하나에 이어진다(공고↔단지 연결은 공고 단지로 정한다). 주택형이 고른 단지는 저장 뒤 그 공고 단지의 연결 단지
      * (이번 관리자 연결, 없으면 지금 연결)와 같아야 한다. 아직 단지에 이어지지 않은 공고 단지와 저장 때 만들 공고 단지(단지명)는 처음 고른
-     * 단지로 이어지므로 같은 공고 단지의 주택형이 서로 다른 단지를 고르면 막는다. 이번 관리자 연결을 따라갈 주택형(plan.fillKeys)은
-     * 보지 않는다.
+     * 단지로 이어지므로 같은 공고 단지의 주택형이 서로 다른 단지를 고르면 막는다. 건물 여러 곳에 이은 공고 단지는 이번 관리자 연결 없이
+     * 단지를 고르면 막는다(고른 한 곳만 남고 나머지 연결이 사라진다). 이번 관리자 연결을 따라갈 주택형(plan.fillKeys)은 보지 않는다.
      */
     void checkOneComplexPerAnnouncementComplex(List<SupplySheetView.HousingType> types,
             List<AnnouncementComplexAdminLinks.Plan> links) {
         Map<String, Long> linked = new HashMap<>();
         stored.announcementComplexes().stream()
-                .filter(complex -> complex.linkedComplex() != null)
-                .forEach(complex -> linked.put("ac:" + complex.getId(), complex.linkedComplex().getId()));
+                .filter(complex -> complex.soleComplex() != null)
+                .forEach(complex -> linked.put("ac:" + complex.getId(), complex.soleComplex().getId()));
         links.forEach(link -> linked.put("ac:" + link.target().getId(), link.complex().getId()));
+        Set<String> severalBuildings = stored.announcementComplexes().stream()
+                .filter(complex -> complex.linkedComplexIds().size() > 1).map(complex -> "ac:" + complex.getId())
+                .filter(place -> !linked.containsKey(place)).collect(Collectors.toSet());
         Set<String> following = links.stream().flatMap(link -> link.fillKeys().stream()).collect(Collectors.toSet());
         for (var type : types) {
             if (type.housingComplexId() == null || following.contains(type.key())) { continue; }
             String place = type.announcementComplexId() != null ? "ac:" + type.announcementComplexId()
                     : "name:" + type.complexName();
+            if (severalBuildings.contains(place)) {
+                throw new AdminDataInvalidException(type.complexName() + " · " + type.name()
+                        + ": 건물 여러 곳에 이어진 공고 단지입니다. 단지를 비워 두면 이어진 건물을 그대로 따릅니다.");
+            }
             Long complexId = linked.putIfAbsent(place, type.housingComplexId());
             if (complexId != null && !complexId.equals(type.housingComplexId())) {
                 throw new AdminDataInvalidException(type.complexName() + " · " + type.name()
@@ -180,22 +188,11 @@ final class SupplySheetRules {
             }
             ids.put(type.key(), type.id());
         }
-        for (var type : input) {
-            if (type.id() != null) { continue; }
-            beforeById.values().stream().filter(stored -> !claimed.contains(stored.id()) && sameHousingType(stored, type))
-                    .findFirst().ifPresent(stored -> {
-                        claimed.add(stored.id());
-                        ids.put(type.key(), stored.id());
-                    });
-        }
-        Set<String> naturalKeys = new HashSet<>();
-        for (var type : input) {
-            String place = type.announcementComplexId() != null ? "ac:" + type.announcementComplexId() : "name:" + type.complexName().strip();
-            if (!naturalKeys.add(place + "\u0000" + type.name().strip())) {
-                throw new AdminDataInvalidException(type.complexName().strip() + " · " + type.name().strip()
-                        + ": 한 단지에서 주택형(신청형)은 하나입니다. 한 줄로 합치세요.");
-            }
-        }
+        // 이름이 같은 주택형이 둘이면 같은 단지 주택타입에 이은 주택형을 먼저 찾아 서로의 ID를 바꿔 갖지 않게 한다.
+        claimStored(beforeById.values(), input, claimed, ids, (stored, type) -> type.housingTypeId() != null
+                && type.housingTypeId().equals(stored.housingTypeId()) && sameHousingType(stored, type));
+        claimStored(beforeById.values(), input, claimed, ids, SupplySheetRules::sameHousingType);
+        checkDuplicateNames(input);
         var ownComplexes = stored.announcementComplexes().stream()
                 .collect(Collectors.toMap(AnnouncementComplex::getId, Function.identity()));
         Map<String, SupplySheetView.HousingType> result = new LinkedHashMap<>();
@@ -205,6 +202,38 @@ final class SupplySheetRules {
             result.put(type.key(), housingType(type, id, previous, ownComplexes));
         }
         return result;
+    }
+
+    /** ID 없이 보낸 주택형마다 아직 짝이 없는 저장된 주택형을 하나씩 짝지어 claimed와 ids에 더한다. */
+    private static void claimStored(Collection<SupplySheetView.HousingType> before, List<SupplySheetInput.HousingType> input,
+            Set<Long> claimed, Map<String, Long> ids,
+            BiPredicate<SupplySheetView.HousingType, SupplySheetInput.HousingType> same) {
+        for (var type : input) {
+            if (ids.containsKey(type.key())) { continue; }
+            before.stream().filter(stored -> !claimed.contains(stored.id()) && same.test(stored, type)).findFirst()
+                    .ifPresent(stored -> {
+                        claimed.add(stored.id());
+                        ids.put(type.key(), stored.id());
+                    });
+        }
+    }
+
+    /**
+     * 한 단지에 이름이 같은 주택형을 두 줄로 보내면 거절한다. 단지에 이름이 같고 면적이 다른 주택타입이 있어(55.81㎡·55.96㎡ 두 '55')
+     * 줄마다 서로 다른 주택타입에 이었으면 다른 주택형이므로 받는다.
+     */
+    private static void checkDuplicateNames(List<SupplySheetInput.HousingType> input) {
+        Map<String, Set<Long>> linkedTypes = new HashMap<>();
+        for (var type : input) {
+            String place = type.announcementComplexId() != null ? "ac:" + type.announcementComplexId() : "name:" + type.complexName().strip();
+            var linked = linkedTypes.computeIfAbsent(place + "\u0000" + type.name().strip(), key -> new HashSet<>());
+            boolean first = linked.isEmpty();
+            boolean added = linked.add(type.housingTypeId());
+            if (!first && (!added || linked.contains(null))) {
+                throw new AdminDataInvalidException(type.complexName().strip() + " · " + type.name().strip()
+                        + ": 한 단지에서 주택형(신청형)은 하나입니다. 한 줄로 합치세요.");
+            }
+        }
     }
 
     private SupplySheetView.HousingType housingType(SupplySheetInput.HousingType type, Long id,
@@ -227,8 +256,8 @@ final class SupplySheetRules {
         if (typeId != null) { existingType(typeId, complex); }
         if (announcementComplexId == null && previous == null && complex != null) {
             // 새 주택형은 공고에서 그 단지에 연결된 공고 단지가 하나일 때 그 공고 단지를 가리킨다.
-            var linked = ownComplexes.values().stream().filter(candidate -> candidate.linkedComplex() != null
-                    && candidate.linkedComplex().getId().equals(complex.getId())).toList();
+            var linked = ownComplexes.values().stream().filter(candidate -> candidate.soleComplex() != null
+                    && candidate.soleComplex().getId().equals(complex.getId())).toList();
             if (linked.size() == 1) { announcementComplexId = linked.getFirst().getId(); }
         }
         if (announcementComplexId == null) {

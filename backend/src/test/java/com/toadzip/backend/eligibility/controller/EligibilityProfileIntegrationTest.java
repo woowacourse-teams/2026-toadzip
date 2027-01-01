@@ -99,7 +99,7 @@ class EligibilityProfileIntegrationTest extends EligibilityIntegrationSupport {
                         "현재 거주지역 코드 범위에서 계속 거주한 완료 개월 수(0~1800)입니다. 현재 집 거주기간과 다릅니다."),
                 Map.entry(ProfileField.CURRENT_LEASE_END_DATE,
                         "현재 거주 집의 계약 종료일입니다. 미래 날짜도 허용합니다. 종료일이 없는 거주는 NOT_APPLICABLE, 모르면 UNKNOWN입니다."),
-                Map.entry(ProfileField.REGISTERED_FAMILY_COUNT, "본인을 포함한 등본상 가족 수이며 태아는 제외합니다. 세대주 여부를 뜻하지 않습니다."),
+                Map.entry(ProfileField.REGISTERED_FAMILY_COUNT, "본인과 등본에 함께 있는 가족의 수이며 태아는 제외합니다. 부부는 등본이 다른 배우자도 넣습니다."),
                 Map.entry(ProfileField.HOUSEHOLD_MONTHLY_INCOME, "세대 합산 세전 월평균소득입니다. 선택 가족정보를 생략해도 유지됩니다."),
                 Map.entry(ProfileField.FAMILY_TOTAL_ASSETS, family),
                 Map.entry(ProfileField.FAMILY_OWNS_HOUSE, family),

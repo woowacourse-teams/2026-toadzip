@@ -47,7 +47,7 @@ public final class SupplyRowSeed {
     /** 이미 저장한 공고 단지의 주택형. 공고 단지가 이은 단지가 주택형의 단지다. */
     public static SupplyRow create(AnnouncementComplex complex, HousingType type, int displayOrder, String typeName,
             String supplyPnu, YearMonth expectedMoveInMonth, SupplyCategory supplyCategory) {
-        return row(complex.getAnnouncement(), complex, complex.getHousingComplex(), type, displayOrder, typeName,
+        return row(complex.getAnnouncement(), complex, complex.soleComplex(), type, displayOrder, typeName,
                 supplyPnu, expectedMoveInMonth, supplyCategory);
     }
 
@@ -60,7 +60,7 @@ public final class SupplyRowSeed {
 
     /** 공급표 쓰기가 같은 행으로 다시 보낼 주택형 값. */
     public static SupplySheetDraft.HousingTypeRow sheetRow(String key, SupplyRow row) {
-        HousingComplex housing = housingOf(row.getAnnouncementComplex().linkedComplex(), row.getHousingType());
+        HousingComplex housing = housingOf(row.getAnnouncementComplex().soleComplex(), row.getHousingType());
         return new SupplySheetDraft.HousingTypeRow(key, row.getId(), row.getAnnouncementComplex().getId(),
                 idOf(housing), idOf(row.getHousingType()), row.getAnnouncementComplex().getSourceComplexName(),
                 row.getHousingTypeName(), row.getExclusiveArea(), row.getSupplyArea(), row.getExpectedMoveInMonth(),
@@ -97,8 +97,8 @@ public final class SupplyRowSeed {
     }
 
     private static void link(AnnouncementComplex complex, HousingComplex housing) {
-        if (complex.getHousingComplex() == null && housing != null) {
-            complex.linkByAdmin(housing, "test", LINKED_AT);
+        if (complex.linkedComplexIds().isEmpty() && housing != null) {
+            complex.linkByAdmin(List.of(housing), "test", LINKED_AT);
         }
     }
 

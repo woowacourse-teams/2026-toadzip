@@ -17,7 +17,7 @@ const GYEONGGI_REGIONS: readonly PublicHousingRegion[] = [{
 }]
 
 describe.each([
-  { kind: 'announcement', open: '공고 필터 열기', apply: '공고 필터 적용', close: '공고 필터 닫기' },
+  { kind: 'announcement', open: '공고 필터 열기', apply: '공고 보기', close: '공고 필터 닫기' },
   { kind: 'complex', open: '지역 필터 열기', apply: '지역 필터 적용', close: '지역 필터 패널 닫기' },
 ] as const)('$kind 지역 필터', ({ kind, open, apply, close }) => {
   it.each(['success', 'error'] as const)('지역을 바꾸면 이전 요청을 취소하고 늦은 %s 응답을 무시한다', async (outcome) => {
@@ -31,9 +31,8 @@ describe.each([
     renderPanel({ onApply, regionRepository: { search } })
     fireEvent.click(screen.getByRole('button', { name: open }))
     selectProvince('11')
-    expect(screen.getByText(kind === 'announcement'
-      ? '시·군·구 목록을 불러오는 중이에요.'
-      : '지역을 불러오고 있어요.')).toBeVisible()
+    if (kind === 'announcement') expect(screen.getByText('시·군·구 목록을 불러오는 중이에요.')).toBeVisible()
+    else expect(await screen.findByText('지역을 불러오고 있어요.')).toBeVisible()
     selectProvince('41')
     expect(search.mock.calls[0][1].aborted).toBe(true)
     await act(async () => second.resolve(GYEONGGI_REGIONS))
@@ -97,6 +96,11 @@ describe.each([
     if (kind === 'announcement') fireEvent.click(screen.getByRole('button', { name: apply }))
     if (kind === 'announcement') expect(onApply).toHaveBeenLastCalledWith({ regionCode })
     else expect(onApply).not.toHaveBeenCalled()
+    if (kind === 'announcement') {
+      // 적용하면 필터가 닫히므로 다시 열어 고친다.
+      fireEvent.click(screen.getByRole('button', { name: open }))
+      await screen.findByRole('alert')
+    }
     selectDistrict('', '경기 전체')
     if (kind === 'announcement') fireEvent.click(screen.getByRole('button', { name: apply }))
     expect(onApply).toHaveBeenLastCalledWith({ regionCode: '41' })
@@ -196,7 +200,7 @@ it.each(['announcement', 'complex'] as const)('%s 폼은 표시된 조건만 반
   if (kind === 'complex') fireEvent.click(screen.getByRole('button', { name: '시·군·구 선택' }))
   await screen.findByRole(kind === 'announcement' ? 'option' : 'radio', { name: '수원시' })
   expect(onApply).not.toHaveBeenCalled()
-  if (kind === 'announcement') fireEvent.click(screen.getByRole('button', { name: '공고 필터 적용' }))
+  if (kind === 'announcement') fireEvent.click(screen.getByRole('button', { name: '공고 보기' }))
   else fireEvent.click(screen.getByRole('radio', { name: '경기 전체' }))
   expect(onApply).toHaveBeenCalledExactlyOnceWith(kind === 'complex' ? { ...filters, regionCode: '41' } : {
     regionCode: '41110',

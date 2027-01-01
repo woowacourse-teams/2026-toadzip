@@ -3,6 +3,7 @@ package com.toadzip.backend.announcement.service;
 import com.toadzip.backend.announcement.attachment.domain.AnnouncementAttachment;
 import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.domain.ReceptionPlace;
+import com.toadzip.backend.announcement.domain.RecruitmentType;
 import com.toadzip.backend.announcement.domain.SourceKey;
 import com.toadzip.backend.announcement.dto.response.AgencyResponse;
 import com.toadzip.backend.announcement.dto.response.AnnouncementAttachmentResponse;
@@ -11,13 +12,17 @@ import com.toadzip.backend.announcement.dto.response.AnnouncementListItemRespons
 import com.toadzip.backend.announcement.dto.response.AnnouncementRevisionResponse;
 import com.toadzip.backend.announcement.dto.response.AnnouncementScheduleResponse;
 import com.toadzip.backend.announcement.dto.response.ApplicationScheduleResponse;
+import com.toadzip.backend.announcement.dto.response.CalendarEventResponse;
 import com.toadzip.backend.announcement.dto.response.CompetitionResponse;
 import com.toadzip.backend.announcement.dto.response.HousingTypeResponse;
 import com.toadzip.backend.announcement.dto.response.ReceptionPlaceResponse;
 import com.toadzip.backend.announcement.dto.response.SupplyComplexResponse;
 import com.toadzip.backend.announcement.dto.response.SupplyRowResponse;
 import com.toadzip.backend.announcement.dto.response.SupplyTargetResponse;
+import com.toadzip.backend.announcement.home.dto.HomeResponse;
+import com.toadzip.backend.announcement.home.service.RecruitedHomes;
 import com.toadzip.backend.announcement.schedule.domain.AnnouncementApplicationSchedule;
+import com.toadzip.backend.announcement.schedule.domain.AnnouncementCalendar;
 import com.toadzip.backend.announcement.schedule.domain.AnnouncementSchedule;
 import com.toadzip.backend.announcement.schedule.domain.ApplicationProgress;
 import com.toadzip.backend.announcement.schedule.domain.ScheduleType;
@@ -33,7 +38,9 @@ import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.HousingType;
 import com.toadzip.backend.housing.domain.HousingTypeNames;
 import com.toadzip.backend.housing.domain.RentalType;
+import com.toadzip.backend.housing.maintenance.domain.MaintenanceFee;
 import com.toadzip.backend.region.repository.RegionCodeResolver;
+import com.toadzip.backend.region.repository.RegionSearchResult;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -41,6 +48,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import org.springframework.stereotype.Component;
 
@@ -54,7 +62,8 @@ final class AnnouncementResponseMapper {
     }
 
     /**
-     * linkedComplexes는 공고별 연결 단지(공고↔단지 연결 규칙)다. 지역·단지 수·대표 이미지는 연결 단지로 정한다. supplies는 공고별 공급
+     * linkedComplexes는 공고별 연결 단지(공고↔단지 연결 규칙)다. 단지 수·대표 이미지는 연결 단지로 정하고, 지역은 연결 단지의 지역에
+     * 아직 이어지지 않은 단지의 지역(unlinkedRegions)을 더한다. supplies는 공고별 공급
      * ({@link AnnouncementSupplies})이고, 정본을 확정하기 전 공고는 공급이 비어 있다. progresses는 공고별 진행 상황(접수 상태·D-Day·
      * 보일 접수 기간)이고, applicationSchedules는 응답에 보여 줄 접수 일정 목록이다.
      */
@@ -62,6 +71,7 @@ final class AnnouncementResponseMapper {
             List<Announcement> announcements,
             Map<Long, AnnouncementSupply> supplies,
             Map<Long, List<HousingComplex>> linkedComplexes,
+            Map<Long, List<RegionSearchResult>> unlinkedRegions,
             List<AnnouncementApplicationSchedule> applicationSchedules,
             List<AnnouncementSchedule> schedules,
             Map<Long, ApplicationProgress> progresses
@@ -71,9 +81,11 @@ final class AnnouncementResponseMapper {
                         announcement,
                         supplies.get(announcement.getId()),
                         linkedComplexes.getOrDefault(announcement.getId(), List.of()),
+                        unlinkedRegions.getOrDefault(announcement.getId(), List.of()),
                         applicationSchedules.stream().filter(schedule ->
                                 schedule.getAnnouncement().getId().equals(announcement.getId())).toList(),
-                        resultAnnouncementDate(announcement, schedules),
+                        schedules.stream().filter(schedule ->
+                                schedule.getAnnouncement().getId().equals(announcement.getId())).toList(),
                         progresses.get(announcement.getId())
                 ))
                 .toList();
@@ -84,12 +96,16 @@ final class AnnouncementResponseMapper {
             List<AnnouncementSchedule> schedules,
             List<AnnouncementAttachment> attachments,
             AnnouncementSupply supply,
+            Map<Long, List<HomeResponse>> homesByRow,
             List<HousingComplex> linkedComplexes,
+            Map<Long, MaintenanceFee> maintenanceFees,
+            List<RegionSearchResult> unlinkedRegions,
             List<AnnouncementApplicationSchedule> applicationSchedules,
             ApplicationProgress progress
     ) {
-        ListAggregate aggregate = aggregate(linkedComplexes, supply.sheet());
-        SupplyComposition supplyComposition = composeSupplyRows(supply.sheet(), announcement.getSupplyType());
+        ListAggregate aggregate = aggregate(linkedComplexes, unlinkedRegions, recruitmentCount(announcement, supply.sheet()));
+        SupplyComposition supplyComposition = composeSupplyRows(supply.sheet(), homesByRow, maintenanceFees,
+                announcement.getSupplyType());
         return new AnnouncementDetailResponse(
                 announcement.getId(),
                 announcement.getStatus(),
@@ -128,11 +144,12 @@ final class AnnouncementResponseMapper {
             Announcement announcement,
             AnnouncementSupply supply,
             List<HousingComplex> linkedComplexes,
+            List<RegionSearchResult> unlinkedRegions,
             List<AnnouncementApplicationSchedule> applicationSchedules,
-            LocalDate resultAnnouncementDate,
+            List<AnnouncementSchedule> schedules,
             ApplicationProgress progress
     ) {
-        ListAggregate aggregate = aggregate(linkedComplexes, supply.sheet());
+        ListAggregate aggregate = aggregate(linkedComplexes, unlinkedRegions, recruitmentCount(announcement, supply.sheet()));
         return new AnnouncementListItemResponse(
                 announcement.getId(),
                 announcement.getStatus(),
@@ -145,15 +162,19 @@ final class AnnouncementResponseMapper {
                 progress.startDate(),
                 progress.endDate(),
                 progress.dDay(),
-                resultAnnouncementDate,
+                resultAnnouncementDate(announcement, schedules),
                 announcement.getViewCount(),
                 aggregate.supplyComplexCount(),
                 aggregate.supplyHouseholdCount(),
+                supply.sheet().waitlistCount(announcement.getRecruitmentType() == RecruitmentType.WAITLIST,
+                        aggregate.supplyHouseholdCount()),
                 agencyResponse(announcement.getProvider()),
                 announcement.getActualCompetitionRate(),
                 announcement.getPredictedCompetitionRate(),
                 aggregate.thumbnailImageUrl(),
                 applicationSchedules.stream().map(this::applicationScheduleResponse).toList(),
+                AnnouncementCalendar.of(announcement, schedules, applicationSchedules).untilWinner().stream()
+                        .map(CalendarEventResponse::from).toList(),
                 supply.confirmed()
         );
     }
@@ -162,8 +183,7 @@ final class AnnouncementResponseMapper {
     private LocalDate resultAnnouncementDate(Announcement announcement, List<AnnouncementSchedule> schedules) {
         LocalDate result = announcement.getWinnerAnnouncementDate();
         for (AnnouncementSchedule schedule : schedules) {
-            if (!schedule.getAnnouncement().getId().equals(announcement.getId())
-                    || schedule.getScheduleType() != ScheduleType.WINNER_ANNOUNCEMENT) {
+            if (schedule.getScheduleType() != ScheduleType.WINNER_ANNOUNCEMENT) {
                 continue;
             }
             LocalDate scheduled = schedule.getEndAt().toLocalDate();
@@ -231,18 +251,20 @@ final class AnnouncementResponseMapper {
         );
     }
 
-    private SupplyComposition composeSupplyRows(SupplySheet sheet, RentalType supplyType) {
+    private SupplyComposition composeSupplyRows(SupplySheet sheet, Map<Long, List<HomeResponse>> homesByRow,
+            Map<Long, MaintenanceFee> maintenanceFees, RentalType supplyType) {
         List<SupplyRowResponse> responses = new ArrayList<>();
         Set<String> targets = new LinkedHashSet<>();
         for (SupplySheet.Row row : sheet.rows()) {
+            List<HomeResponse> homes = homesByRow.getOrDefault(row.id(), List.of());
             // 대상 구분이 없는 표의 '전체' 칸은 대상이 아니다. 금액이나 따로 센 수가 있을 때만 그 값을 보이려고 남긴다.
             List<SupplySheet.Cell> cells = sheet.cells(row.id()).stream()
-                    .filter(cell -> !cell.everyone() || carriesValues(cell, sheet))
+                    .filter(cell -> !cell.everyone() || carriesValues(cell, sheet) || carriesHomeLeases(cell, homes))
                     .toList();
             List<SupplyTargetResponse> targetResponses = cells.stream()
                     .map(cell -> supplyTargetResponse(cell, sheet))
                     .toList();
-            responses.add(supplyRowResponse(row, sheet, targetResponses));
+            responses.add(supplyRowResponse(row, sheet, targetResponses, homes, maintenanceFees));
             cells.stream().filter(cell -> !cell.everyone()).map(SupplySheet.Cell::label).forEach(targets::add);
         }
         if (targets.isEmpty()) {
@@ -292,7 +314,9 @@ final class AnnouncementResponseMapper {
     private SupplyRowResponse supplyRowResponse(
             SupplySheet.Row row,
             SupplySheet sheet,
-            List<SupplyTargetResponse> targetResponses
+            List<SupplyTargetResponse> targetResponses,
+            List<HomeResponse> homes,
+            Map<Long, MaintenanceFee> maintenanceFees
     ) {
         return new SupplyRowResponse(
                 row.id(),
@@ -307,8 +331,21 @@ final class AnnouncementResponseMapper {
                 sheet.sharedAcrossRows(row.id(), SupplyQuota.Kind.WINNER)
                         .map(quota -> new SupplyRowResponse.SharedRecruitment(quota.id(), quota.count()))
                         .orElse(null),
-                row.exclusiveArea(), row.supplyArea(), row.adminModified(), row.displayTypeName()
+                row.exclusiveArea(), row.supplyArea(), row.adminModified(), row.displayTypeName(),
+                row.complexes().stream().map(this::supplyComplexResponse).toList(),
+                homes,
+                homes.isEmpty() ? null : RecruitedHomes.grouped(homes),
+                maintenanceFeeOf(row, maintenanceFees)
         );
+    }
+
+    /** 단지 한 곳에서 한 가지 면적으로 모집하는 행에만 있다. */
+    private static Long maintenanceFeeOf(SupplySheet.Row row, Map<Long, MaintenanceFee> maintenanceFees) {
+        if (row.complex() == null || row.exclusiveArea() == null) {
+            return null;
+        }
+        return Optional.ofNullable(maintenanceFees.get(row.complex().getId()))
+                .map(fee -> fee.commonFeeOf(row.exclusiveArea())).orElse(null);
     }
 
     private SupplyComplexResponse supplyComplexResponse(HousingComplex housingComplex) {
@@ -319,6 +356,8 @@ final class AnnouncementResponseMapper {
                 housingComplex.getId(),
                 housingComplex.getName(),
                 housingComplex.getAddress().getRoadAddress(),
+                housingComplex.getAddress().getLatitude(),
+                housingComplex.getAddress().getLongitude(),
                 housingComplex.getTotalHouseholdCount(),
                 housingComplex.getImageUrl()
         );
@@ -368,6 +407,10 @@ final class AnnouncementResponseMapper {
                 || sheet.ownCount(cell, SupplyQuota.Kind.WINNER) != null && sheet.cells(cell.rowId()).size() > 1;
     }
 
+    private static boolean carriesHomeLeases(SupplySheet.Cell cell, List<HomeResponse> homes) {
+        return homes.stream().flatMap(home -> home.leases().stream()).anyMatch(lease -> lease.supplyTargetId() == cell.id());
+    }
+
     private static String blankToNull(String value) {
         return value == null || value.isBlank() ? null : value;
     }
@@ -379,28 +422,33 @@ final class AnnouncementResponseMapper {
         return amount.longValueExact();
     }
 
-    private ListAggregate aggregate(List<HousingComplex> linkedComplexes, SupplySheet sheet) {
+    private static Integer recruitmentCount(Announcement announcement, SupplySheet sheet) {
+        return sheet.recruitmentTotal(announcement.getRecruitmentType() == RecruitmentType.WAITLIST);
+    }
+
+    private ListAggregate aggregate(List<HousingComplex> linkedComplexes, List<RegionSearchResult> unlinkedRegions,
+            Integer recruitmentCount) {
         Set<String> regionNames = new LinkedHashSet<>();
         String thumbnailImageUrl = null;
         for (HousingComplex housingComplex : linkedComplexes) {
-            addRegionName(regionNames, housingComplex.getAddress());
+            Address address = housingComplex.getAddress();
+            addRegionName(regionNames, address.getProvinceCode(), address.getCityCountyDistrictCode());
             if (thumbnailImageUrl == null && housingComplex.getImageUrl() != null) {
                 thumbnailImageUrl = housingComplex.getImageUrl();
             }
         }
+        unlinkedRegions.forEach(region ->
+                addRegionName(regionNames, region.regionCode().substring(0, 2), region.districtCode()));
         return new ListAggregate(
                 List.copyOf(regionNames),
                 linkedComplexes.size(),
-                sheet.total(SupplyQuota.Kind.WINNER),
+                recruitmentCount,
                 thumbnailImageUrl
         );
     }
 
-    private void addRegionName(Set<String> regionNames, Address address) {
-        regionCodeResolver.resolve(
-                address.getProvinceCode(),
-                address.getCityCountyDistrictCode()
-        ).ifPresent(regionNames::add);
+    private void addRegionName(Set<String> regionNames, String provinceCode, String cityCountyDistrictCode) {
+        regionCodeResolver.resolve(provinceCode, cityCountyDistrictCode).ifPresent(regionNames::add);
     }
 
     private record ListAggregate(

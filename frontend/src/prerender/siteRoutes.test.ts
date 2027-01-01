@@ -45,7 +45,7 @@ describe('robots.txt', () => {
 describe('sitemap.xml', () => {
   it('색인 대상 경로만 운영 도메인 주소로 담는다', () => {
     const locations = [...buildSitemap().matchAll(/<loc>([^<]+)<\/loc>/g)].map(match => match[1])
-    expect(locations).toEqual(['https://bokduckbang.com/', 'https://bokduckbang.com/explore', 'https://bokduckbang.com/privacy'])
+    expect(locations).toEqual(['https://bokduckbang.com/explore', 'https://bokduckbang.com/privacy'])
   })
 
   it('XML 선언과 sitemap 네임스페이스를 가진다', () => {

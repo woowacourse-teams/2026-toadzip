@@ -31,7 +31,7 @@ class ShAnnouncementExternalRepositoryTest {
             expected.add(name, "");
         }
         expected.add("page", "2");
-        expected.add("itm_seq_1", "1");
+        expected.add("itm_seq_1", "0");
         expected.add("notType1", "0");
         expected.add("annType1", "on");
         expected.add("srchTp", "0");

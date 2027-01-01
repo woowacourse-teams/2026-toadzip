@@ -65,7 +65,7 @@ class ComplexSummaryQueryRepositoryTest {
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
-    void 확대된_viewport에서도_가격_면적_필터와_단지별_전체_집계가_목록과_일치한다(boolean filtered) {
+    void 확대된_viewport에서도_가격_면적_필터와_단지별_집계가_목록과_일치한다(boolean filtered) {
         HousingComplex west = persistComplex("서쪽 단지", "37.500000", "126.850000");
         HousingComplex center = persistComplex("가운데 단지", "37.550000", "126.950000");
         HousingComplex east = persistComplex("동쪽 단지", "37.600000", "127.050000");
@@ -91,7 +91,7 @@ class ComplexSummaryQueryRepositoryTest {
 
         assertBothQueryPaths(condition, expectedIds);
         repository.findAll(condition).stream()
-                .filter(row -> row.complexId() != withoutTypes.getId()).forEach(this::assertAggregateRanges);
+                .filter(row -> row.complexId() != withoutTypes.getId()).forEach(row -> assertAggregateRanges(row, filtered));
     }
 
     @Test
@@ -178,7 +178,7 @@ class ComplexSummaryQueryRepositoryTest {
                 () -> assertEquals(expected, actual),
                 () -> assertBigDecimalEquals("20", actual.getFirst().exclusiveAreaMin()),
                 () -> assertBigDecimalEquals("60", actual.getFirst().exclusiveAreaMax()),
-                () -> assertBigDecimalEquals("0", actual.getFirst().depositMin()),
+                () -> assertBigDecimalEquals("50000000", actual.getFirst().depositMin()),
                 () -> assertBigDecimalEquals("50000000", actual.getFirst().depositMax()),
                 () -> assertNull(actual.get(1).depositMin()),
                 () -> assertNull(actual.getLast().exclusiveAreaMin()),
@@ -547,7 +547,7 @@ class ComplexSummaryQueryRepositoryTest {
 
     @ParameterizedTest(name = "{0}")
     @EnumSource(ComplexSort.class)
-    void 다섯_정렬은_null을_마지막에_두고_동률이면_단지_ID_내림차순으로_조회한다(
+    void 모든_정렬은_null을_마지막에_두고_동률이면_단지_ID_내림차순으로_조회한다(
             ComplexSort sort
     ) {
         List<Long> expectedIds = persistSortOrderFixture(sort);
@@ -560,7 +560,7 @@ class ComplexSummaryQueryRepositoryTest {
 
     @ParameterizedTest(name = "{0}")
     @EnumSource(ComplexSort.class)
-    void 다섯_정렬의_keyset_두_페이지에는_중복과_누락이_없다(ComplexSort sort) {
+    void 모든_정렬의_keyset_두_페이지에는_중복과_누락이_없다(ComplexSort sort) {
         List<Long> expectedIds = persistSortOrderFixture(sort);
         entityManager.flush();
 
@@ -1273,7 +1273,7 @@ class ComplexSummaryQueryRepositoryTest {
         persistNullableSupplyTarget(nullRow, "가격 없음", null, null, 1);
 
         HousingComplex matched = persistComplex("가격 있음", "37.500000", "126.900000");
-        persistBasicPriceRange(matched, new RentalPriceRange(0L, 0L, 0L, 0L));
+        persistBasicPriceRange(matched, new RentalPriceRange(0L, 0L, 100_000L, 100_000L));
         Announcement matchedAnnouncement = persistAnnouncement(
                 null,
                 "ORIGINAL",
@@ -1334,8 +1334,9 @@ class ComplexSummaryQueryRepositoryTest {
         );
     }
 
-    @Test
-    void 가격과_면적_filter가_있어도_응답_범위는_전체_주택형으로_집계한다() {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void 응답_범위는_가격이나_면적을_고르면_그_조건에_맞는_주택형만으로_집계한다(boolean areaChosen) {
         HousingComplex complex = persistComplex("집계 유지 단지", "37.500000", "126.900000");
         HousingType small = persistHousingType(complex, "20A", "20.00");
         HousingType large = persistHousingType(complex, "60A", "60.00");
@@ -1351,7 +1352,7 @@ class ComplexSummaryQueryRepositoryTest {
         persistSupplyTarget(largeRow, "집계에만 포함", "50000000", "500000", 1);
 
         HousingComplex other = persistComplex("필터 불일치 단지", "37.500000", "126.900000");
-        HousingType otherType = persistHousingType(other, "20A", "20.00");
+        HousingType otherType = persistHousingType(other, "30A", "30.00");
         Announcement otherAnnouncement = persistAnnouncement(
                 null,
                 "ORIGINAL",
@@ -1364,12 +1365,12 @@ class ComplexSummaryQueryRepositoryTest {
         setBasicPrice(large, 50_000_000L, 500_000L);
         entityManager.flush();
         HousingComplexSearchCondition condition = priceAreaFilters(
-                new BigDecimal("10000000"),
-                new BigDecimal("10000000"),
-                new BigDecimal("100000"),
-                new BigDecimal("100000"),
-                new BigDecimal("20.00"),
-                new BigDecimal("20.00")
+                areaChosen ? null : new BigDecimal("10000000"),
+                areaChosen ? null : new BigDecimal("10000000"),
+                areaChosen ? null : new BigDecimal("100000"),
+                areaChosen ? null : new BigDecimal("100000"),
+                areaChosen ? new BigDecimal("20.00") : null,
+                areaChosen ? new BigDecimal("20.00") : null
         );
 
         List<ComplexSummaryRow> mapRows = repository.findAll(condition);
@@ -1387,8 +1388,8 @@ class ComplexSummaryQueryRepositoryTest {
                 () -> assertEquals(1, listRows.size()),
                 () -> assertEquals(complex.getId(), mapRow.complexId()),
                 () -> assertEquals(complex.getId(), listRow.complexId()),
-                () -> assertAggregateRanges(mapRow),
-                () -> assertAggregateRanges(listRow)
+                () -> assertAggregateRanges(mapRow, true),
+                () -> assertAggregateRanges(listRow, true)
         );
     }
 
@@ -1560,12 +1561,36 @@ class ComplexSummaryQueryRepositoryTest {
 
     private List<Long> persistSortOrderFixture(ComplexSort sort) {
         return switch (sort) {
+            case RECRUITING_FIRST -> persistRecruitingFirstSortFixture();
             case LATEST_ANNOUNCEMENT -> persistLatestAnnouncementSortFixture();
             case DEPOSIT_ASC -> persistDepositSortFixture();
             case MONTHLY_RENT_ASC -> persistMonthlyRentSortFixture();
             case AREA_DESC -> persistAreaSortFixture();
             case COMPLETION_DATE_DESC -> persistCompletionDateSortFixture();
         };
+    }
+
+    /** 접수가 끝난 단지의 공고가 가장 최근이어도 모집 중(접수중·공고중)인 단지 뒤에 온다. */
+    private List<Long> persistRecruitingFirstSortFixture() {
+        HousingComplex closed = persistRecruitingSortComplex("접수 끝남", LocalDate.of(2026, 8, 25),
+                LocalDate.of(2026, 8, 25), LocalDate.of(2026, 8, 26));
+        HousingComplex applying = persistRecruitingSortComplex("접수중", LocalDate.of(2026, 8, 1),
+                LocalDate.of(2026, 8, 20), LocalDate.of(2026, 8, 30));
+        HousingComplex upcoming = persistRecruitingSortComplex("공고중", LocalDate.of(2026, 8, 1),
+                LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 2));
+        HousingComplex recentlyPosted = persistRecruitingSortComplex("최근 접수중", LocalDate.of(2026, 8, 10),
+                LocalDate.of(2026, 8, 20), LocalDate.of(2026, 8, 30));
+        HousingComplex noAnnouncement = persistComplex("공고 없음", "37.500000", "126.900000");
+        return List.of(recentlyPosted.getId(), upcoming.getId(), applying.getId(), closed.getId(),
+                noAnnouncement.getId());
+    }
+
+    private HousingComplex persistRecruitingSortComplex(String name, LocalDate postedDate, LocalDate startDate,
+            LocalDate endDate) {
+        HousingComplex complex = persistComplex(name, "37.500000", "126.900000");
+        persistRepresentativeWithApplicationPeriod(complex, "NEW", postedDate, startDate, endDate,
+                "recruiting-first-" + complex.getId());
+        return complex;
     }
 
     private List<Long> persistLatestAnnouncementSortFixture() {
@@ -1968,6 +1993,7 @@ class ComplexSummaryQueryRepositoryTest {
 
     private ComplexSummaryCursor cursorOf(ComplexSummaryRow row, ComplexSort sort) {
         ComplexSummaryCursor.SortValue primaryValue = switch (sort) {
+            case RECRUITING_FIRST -> recruitingDateValue(row);
             case LATEST_ANNOUNCEMENT -> dateValue(row.postedDate());
             case DEPOSIT_ASC -> decimalValue(row.depositMin());
             case MONTHLY_RENT_ASC -> decimalValue(row.monthlyRentMin());
@@ -1975,6 +2001,13 @@ class ComplexSummaryQueryRepositoryTest {
             case COMPLETION_DATE_DESC -> dateValue(row.completionDate());
         };
         return new ComplexSummaryCursor(sort, primaryValue, row.complexId());
+    }
+
+    private ComplexSummaryCursor.RecruitingDateValue recruitingDateValue(ComplexSummaryRow row) {
+        if (row.postedDate() == null) {
+            return null;
+        }
+        return new ComplexSummaryCursor.RecruitingDateValue(!row.applicationStatus().isFinished(), row.postedDate());
     }
 
     private ComplexSummaryCursor.DateValue dateValue(LocalDate value) {
@@ -2174,14 +2207,14 @@ class ComplexSummaryQueryRepositoryTest {
         assertEquals(0, new BigDecimal(expected).compareTo(actual));
     }
 
-    private void assertAggregateRanges(ComplexSummaryRow row) {
+    private void assertAggregateRanges(ComplexSummaryRow row, boolean smallTypeOnly) {
         assertAll(
                 () -> assertBigDecimalEquals("20.00", row.exclusiveAreaMin()),
-                () -> assertBigDecimalEquals("60.00", row.exclusiveAreaMax()),
+                () -> assertBigDecimalEquals(smallTypeOnly ? "20.00" : "60.00", row.exclusiveAreaMax()),
                 () -> assertBigDecimalEquals("10000000", row.depositMin()),
-                () -> assertBigDecimalEquals("50000000", row.depositMax()),
+                () -> assertBigDecimalEquals(smallTypeOnly ? "10000000" : "50000000", row.depositMax()),
                 () -> assertBigDecimalEquals("100000", row.monthlyRentMin()),
-                () -> assertBigDecimalEquals("500000", row.monthlyRentMax())
+                () -> assertBigDecimalEquals(smallTypeOnly ? "100000" : "500000", row.monthlyRentMax())
         );
     }
 

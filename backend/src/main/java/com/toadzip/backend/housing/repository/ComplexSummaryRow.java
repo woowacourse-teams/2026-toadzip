@@ -10,6 +10,7 @@ public record ComplexSummaryRow(
         String imageUrl,
         String provinceCode,
         String cityCountyDistrictCode,
+        String legalDongCode,
         String rentalType,
         String agencyCode,
         BigDecimal latitude,

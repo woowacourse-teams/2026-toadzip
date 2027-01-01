@@ -1,6 +1,6 @@
 import type { NaverMapProps } from './maps/naver/NaverMap'
 import { rememberLoginReturn } from './user/auth/loginReturn'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, useLocation, useNavigate } from 'react-router'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import App from './App'
@@ -31,18 +31,25 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-it('모바일 로그인은 정보 링크가 있는 페이지를 열고 뒤로 가면 지도 조건을 복원한다', async () => {
+it('모바일 로그인은 정보 링크가 있는 화면을 지도 위에 열고, 뒤로 가면 보던 지도를 다시 그리지 않고 돌아간다', async () => {
   vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }))
   render(<MemoryRouter initialEntries={['/explore?mapLat=37.5&mapLng=127&mapZoom=12#map']}><App /><LocationDisplay /></MemoryRouter>)
   fireEvent.click(await screen.findByRole('button', { name: '로그인' }))
   expect(await screen.findByRole('heading', { name: '로그인', level: 1 })).toBeVisible()
-  expect(screen.queryByRole('dialog', { name: '로그인' })).not.toBeInTheDocument()
+  const map = document.querySelector('.housing-explorer')
+  expect(map).toBeInTheDocument()
   expect(screen.getByRole('link', { name: '분석 설정' })).toHaveAttribute('href', '/privacy/settings')
   const loginUrl = new URL(screen.getByLabelText('현재 주소').textContent!, window.location.origin)
   expect(loginUrl.pathname).toBe('/login')
   expect(loginUrl.searchParams.get('returnTo')).toBe('/explore?mapLat=37.5&mapLng=127&mapZoom=12#map')
   fireEvent.click(screen.getByRole('link', { name: '지도로 돌아가기' }))
   await waitFor(() => expect(screen.getByLabelText('현재 주소')).toHaveTextContent('/explore#map'))
+  expect(screen.queryByRole('heading', { name: '로그인', level: 1 })).not.toBeInTheDocument()
+  expect(document.querySelector('.housing-explorer')).toBe(map)
+  expect(sessionStorage.getItem('toadzip:mobile-login-return')).toBeNull()
+  // 지도가 남아 있으므로 로그인 화면이 저절로 다시 열리면 안 된다.
+  await act(async () => {})
+  expect(screen.getByLabelText('현재 주소')).toHaveTextContent('/explore#map')
 })
 
 it('모바일 실패 콜백은 로그인 페이지에서 재시도할 수 있다', async () => {

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import points from './regionRepresentativePoints.json'
 import { describe, expect, it } from 'vitest'
-import { findRegionBoundaryMetadata, findRegionBoundaryName } from './regionBoundaryCatalog.ts'
+import { findBoundsByRegionNames, findRegionBoundaryMetadata, findRegionBoundaryName, findRegionBounds, parentRegionCode } from './regionBoundaryCatalog.ts'
 
 describe('bundled region boundary catalog', () => {
   it('finds a parent city and its coordinate-less search districts without a network request', () => {
@@ -29,6 +29,31 @@ describe('bundled region boundary catalog', () => {
   })
   it.each(['41', '99999', '../41110', '', '4111000000'])('does not invent geometry for unsupported code %s', (code) => {
     expect(findRegionBoundaryMetadata(code)).toBeNull()
+  })
+  it('시·도는 속한 시·군·구를 모두 담고, 읍·면·동은 속한 시·군·구 범위를 쓴다', () => {
+    const gyeonggi = findRegionBounds('41')!
+    for (const code of ['41800', '41220', '41610']) {
+      const district = findRegionBoundaryMetadata(code)!.bounds
+      expect(gyeonggi.southWestLat).toBeLessThanOrEqual(district.southWestLat)
+      expect(gyeonggi.southWestLng).toBeLessThanOrEqual(district.southWestLng)
+      expect(gyeonggi.northEastLat).toBeGreaterThanOrEqual(district.northEastLat)
+      expect(gyeonggi.northEastLng).toBeGreaterThanOrEqual(district.northEastLng)
+    }
+    expect(parentRegionCode('1144010100')).toBe('11440')
+    expect(findRegionBounds('1144010100')).toEqual(findRegionBoundaryMetadata('11440')!.bounds)
+    expect(parentRegionCode('11440')).toBeNull()
+  })
+  it('육지에서 먼 섬 때문에 시·도 지도가 바다로 채워지지 않게 한다', () => {
+    expect(findRegionBounds('47')!.northEastLng).toBeLessThan(findRegionBoundaryMetadata('47940')!.bounds.southWestLng)
+    expect(findRegionBounds('28')!.southWestLng).toBeGreaterThan(findRegionBoundaryMetadata('28720')!.bounds.southWestLng)
+  })
+  it('지역 이름들을 모두 담는 범위를 찾고 모르는 이름은 건너뛴다', () => {
+    const gimcheon = findRegionBoundaryMetadata('47150')!.bounds
+    expect(findBoundsByRegionNames(['경상북도 김천시', '없는 지역'])).toEqual(gimcheon)
+    const both = findBoundsByRegionNames(['경상북도 김천시', '경상북도 의성군'])!
+    expect(both.southWestLng).toBe(gimcheon.southWestLng)
+    expect(both.northEastLng).toBeGreaterThan(gimcheon.northEastLng)
+    expect(findBoundsByRegionNames(['없는 지역'])).toBeNull()
   })
   it('restores the known name of an unavailable boundary without inventing geometry', () => {
     expect(findRegionBoundaryName('26290')).toBe('부산광역시 남구')

@@ -1,28 +1,18 @@
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useId, useLayoutEffect, useMemo } from 'react'
 import { Button } from '../../design-system/components/Button'
-import { useConditions } from '../../user/conditions/ConditionsContext'
-import { FIELD_COPY } from '../../user/conditions/conditionFieldCopy'
-import { formatDots, formatMonthDay, withJosa } from '../../user/conditions/conditionFormat'
-import { DocIcon, InfoIcon, PencilIcon, PlusIcon, StatusMark, WarnIcon } from '../../user/conditions/conditionIcons'
-import { markOfCheck, markOfType } from '../../user/conditions/conditionMarks'
-import type { AnnouncementRef, CheckView, EvidenceRef, ProfileField, TypeView } from '../../user/conditions/conditionsModel'
-import { regionLabel } from '../../user/conditions/conditionRegions'
-import {
-  CHECK_STATUS_LABEL,
-  GUIDANCE_KIND_LABEL,
-  evidenceLabel,
-  missingNote,
-  sortChecks,
-  sortTypes,
-  tabTexts,
-  withTypeSuffix,
-  typeStatusText,
-  verdictCopy,
-} from './comparisonPresentation'
-import { HouseCharacterIcon } from './HouseCharacterIcon'
 import { RequestError } from '../../design-system/components/RequestError'
-import { useConditionComparison } from './useConditionComparison'
+import { useConditions } from '../../user/conditions/ConditionsContext'
+import { questionCountText } from '../../user/conditions/conditionDraft'
+import { formatDots, formatMonthDay } from '../../user/conditions/conditionFormat'
+import { InfoIcon } from '../../user/conditions/conditionIcons'
+import type { AnnouncementRef, EvidenceRef } from '../../user/conditions/conditionsModel'
 import { hasLoginHandoff, markNudgeShown, nudgeShownThisVisit, nudgeSnoozed } from '../../user/conditions/conditionStorage'
+import { claimSave } from './claimSave'
+import { comparisonAnswer, groupTypes } from './comparisonPresentation'
+import { ComparisonResult } from './ComparisonResult'
+import { ConditionCallout } from './ConditionCallout'
+import { isCodeName } from './supplyEligibility'
+import { useConditionComparison } from './useConditionComparison'
 import styles from './EligibilityComparisonSection.module.css'
 
 export interface EligibilitySectionDetail {
@@ -38,9 +28,16 @@ export interface EvidenceTarget {
   readonly label: string
 }
 
-type Open = ReturnType<typeof useConditions>['openInput']
-
-export function EligibilityComparisonSection({ detail, onOpenEvidence }: { readonly detail: EligibilitySectionDetail; readonly onOpenEvidence: (target: EvidenceTarget) => void }) {
+export function EligibilityComparisonSection({ detail, unread = false, onOpenEvidence, onBrowseMatched, onLeadingChange }: {
+  readonly detail: EligibilitySectionDetail
+  /** 공고에서 신청 자격을 읽지 못함 */
+  readonly unread?: boolean
+  readonly onOpenEvidence: (target: EvidenceTarget) => void
+  /** 내 조건에 맞는 공고만 남긴 목록으로 보낸다 */
+  readonly onBrowseMatched?: () => void
+  /** 이 구역에 먼저 할 일(비교하기, 입력하기)이 있는지 알린다. 있으면 화면의 다른 버튼이 주색을 양보한다. */
+  readonly onLeadingChange?: (leading: boolean) => void
+}) {
   const conditions = useConditions()
   const headingId = useId()
   const ref = useMemo<AnnouncementRef>(() => ({
@@ -48,8 +45,9 @@ export function EligibilityComparisonSection({ detail, onOpenEvidence }: { reado
     applicationStatus: detail.applicationStatus, targets: detail.targets,
   }), [detail.announcementId, detail.title, detail.rentalTypeLabel, detail.applicationStatus, detail.targets])
   const { status, view, loadedRevision, retry } = useConditionComparison(conditions.mode === 'member' ? ref : null)
-  const { mode, hasProfile, openNudge } = conditions
-  const comparable = view?.availability === 'AVAILABLE' && detail.applicationStatus !== 'CLOSED'
+  const { mode, hasProfile, lastSave, openInput, openNudge } = conditions
+  const ended = detail.applicationStatus === 'CLOSED' || detail.applicationStatus === 'CANCELLED'
+  const comparable = view?.availability === 'AVAILABLE' && !ended
 
   // 비교할 수 있는 공고를 처음 연 미입력 회원에게 이번 방문 동안 한 번만 권한다.
   useEffect(() => {
@@ -60,228 +58,100 @@ export function EligibilityComparisonSection({ detail, onOpenEvidence }: { reado
     openNudge('detail', { announcementId: detail.announcementId })
   }, [comparable, detail.announcementId, hasProfile, mode, openNudge])
 
-  if (conditions.mode === 'disabled') return null
-  const compared = conditions.mode === 'member' && conditions.hasProfile
-  const closed = detail.applicationStatus === 'CLOSED'
-  if (!compared && closed) return null
+  const compared = mode === 'member' && hasProfile
+  const uncompared = mode === 'guest' || mode === 'member' && !compared
+  const notComparable = view ? view.availability !== 'AVAILABLE' : unread
+  const types = compared && view?.availability === 'AVAILABLE' && view.freshness === 'CURRENT' ? view.types : null
+  const groups = useMemo(() => types && groupTypes(types), [types])
+  const leading = uncompared ? !ended && !notComparable : groups !== null && comparisonAnswer(groups).state === 'NEED'
+  useLayoutEffect(() => onLeadingChange?.(leading), [leading, onLeadingChange])
 
-  const head = (extra: React.ReactNode = null, sub: string | null = null) => <div className={styles.head}>
-    <h3 id={headingId}>내 조건 비교</h3>{extra}{sub && <p className={styles.sub}>{sub}</p>}
-  </div>
+  // 비교할 수 없는 공고에서 다른 공고를 찾으려고 입력했다면, 저장한 뒤 맞는 공고 목록으로 바로 잇는다.
+  useEffect(() => {
+    if (!onBrowseMatched || !hasProfile || lastSave?.origin !== 'list' || lastSave.announcementId !== detail.announcementId || !claimSave(lastSave)) return
+    onBrowseMatched()
+  }, [detail.announcementId, hasProfile, lastSave, onBrowseMatched])
 
-  let body: React.ReactNode = null
-  if (mode === 'guest') {
-    body = <Invite detail={detail} />
-  } else if (mode === 'error') {
+  if (mode === 'disabled') return null
+  if (!compared && ended) return null
+
+  if (uncompared) {
+    // 아직 입력하지 않은 사람에게는 빈 판정 대신 무엇을 알 수 있는지만 보인다.
+    return <section className={styles.section} aria-label="내 조건과 비교">
+      {notComparable
+        ? <NotComparable onAction={() => openInput({ mode: 'full', step: 1, origin: 'list' }, { announcementId: detail.announcementId, resume: true })} />
+        : <Invite detail={detail} />}
+    </section>
+  }
+
+  let body: React.ReactNode
+  let edit: React.ReactNode = null
+  if (mode === 'error') {
     body = <RequestError title="내 조건을 불러오지 못했어요" onRetry={conditions.retryProfile ?? retry} />
   } else if (status === 'error') {
     body = <RequestError title="신청자격 판정을 불러오지 못했어요" onRetry={retry} />
   } else if (!view) {
     body = <p role="status">현재 정보의 신청자격 판정을 불러오고 있어요.</p>
   } else if (view.availability === 'NOT_STRUCTURED') {
-    body = <div className={styles.soon}><span className={styles.soonIcon}><HouseCharacterIcon size={22} /></span><div><strong>자격 비교 준비 중</strong>신청 자격은 공고문에서 확인해 주세요.</div></div>
+    return <section className={styles.section} aria-label="내 조건과 비교"><NotComparable onAction={onBrowseMatched} /></section>
+  } else if (detail.applicationStatus === 'CLOSED' && view.availability === 'AVAILABLE' && view.freshness === 'NOT_AVAILABLE') {
+    body = <Unavailable text="접수가 끝난 공고라 비교하지 않아요." onAction={onBrowseMatched} />
   } else if (view.availability === 'CANCELLED' || view.availability === 'NOT_PUBLISHED' || view.freshness === 'NOT_AVAILABLE') {
     body = <p>{view.availability === 'CANCELLED' ? '취소된 모집이에요.' : '현재 신청자격 판정 대상이 아니에요.'} 신청 일정과 공고문을 확인해 주세요.</p>
   } else if (view.freshness === 'RECHECKING') {
     body = <div role="status"><strong>현재 정보로 다시 확인하고 있어요.</strong><p>현재 정보와 공고 기준으로 판정 중이에요. 이전 판정은 표시하지 않아요.</p></div>
   } else {
-    const saved = conditions.stored?.savedAt ? formatMonthDay(conditions.stored.savedAt) : null
-    return <section className={styles.section} aria-labelledby={headingId}>
-      {head(<Button size="sm" variant="secondary" onClick={() => conditions.openInput({ mode: 'full', step: 1, origin: 'detail' }, { announcementId: detail.announcementId })}>내 조건 수정</Button>,
-        `공고 기준일 ${formatDots(view.referenceDate)}${saved ? ` · ${saved} 저장한 내 조건 기준` : ''}`)}
-      {!compared && <Invite detail={detail} />}
-      <Comparison key={detail.announcementId} announcementId={detail.announcementId} types={view.types} revision={loadedRevision}
-        onOpenEvidence={onOpenEvidence} />
+    const saved = conditions.stored?.savedAt ? `${formatMonthDay(conditions.stored.savedAt)}에 저장한 내 조건을` : '내 조건을'
+    edit = <Button size="sm" variant="secondary" onClick={() => openInput({ mode: 'full', step: 1, origin: 'detail' }, { announcementId: detail.announcementId })}>내 조건 수정</Button>
+    body = <>
       {view.scopeNote && <p className={styles.note}>{view.scopeNote}</p>}
-      <p className={styles.note}><InfoIcon size={15} /><span>입력하신 정보로 비교한 기본 조건이에요. 최종 자격과 순위는 공고문과 공적 자료로 확정돼요.</span></p>
-    </section>
+      <p className={styles.note}><InfoIcon size={15} /><span>{saved} 공고 기준일({formatDots(view.referenceDate)})로 비교했어요.</span></p>
+    </>
   }
-  return <section className={styles.section} aria-labelledby={headingId}>{head()}{body}</section>
+  return <section className={styles.section} aria-labelledby={headingId}>
+    <div className={styles.head}>
+      <h3 id={headingId}>내 조건과 비교</h3>
+      {edit}
+    </div>
+    <ComparisonResult key={detail.announcementId} announcementId={detail.announcementId} groups={groups} unconfirmed={view?.unconfirmedTypes ?? NONE_UNCONFIRMED} revision={loadedRevision}
+      onOpenEvidence={onOpenEvidence} onBrowseMatched={onBrowseMatched} />
+    {body}
+  </section>
+}
+
+const NONE_UNCONFIRMED: readonly string[] = []
+
+/** 비교할 수 없는 공고. 된다고 말하지 않고, 이 공고를 읽는 데 방해되지 않게 한 줄로 알린다. */
+function NotComparable({ onAction }: { readonly onAction?: () => void }) {
+  return <>
+    <div className={styles.head}><h3>내 조건과 비교</h3></div>
+    <Unavailable text="자격을 아직 정리하지 못해 비교할 수 없는 공고예요. 신청 자격은 공고문에서 확인해 주세요." onAction={onAction} />
+  </>
+}
+
+function Unavailable({ text, onAction }: { readonly text: string; readonly onAction?: () => void }) {
+  return <>
+    <p className={styles.soon}>{text}</p>
+    {onAction && <button type="button" className={styles.textButton} onClick={onAction}>나에게 맞는 다른 공고 찾기</button>}
+  </>
 }
 
 function Invite({ detail }: { readonly detail: EligibilitySectionDetail }) {
   const { memberDraft, mode, openInput, restartInput } = useConditions()
   const draft = mode === 'member' ? memberDraft : null
   const done = draft !== null && draft.step > 3
-  return <div className={styles.invite}>
-    <p className={styles.inviteTitle}>{done ? '입력 완료! 결과만 남았어요' : draft ? '작성하던 내 조건이 있어요' : '이 공고, 나도 신청할 수 있을까?'}</p>
-    <p className={styles.inviteSub}>{done ? '저장한 정보로 신청자격을 확인해 드려요' : draft ? `${draft.step}단계까지 입력했어요` : '모집 선택지별 신청자격을 확인해 드려요'}</p>
-    <Button size="lg" className={styles.wide} onClick={() => openInput({ mode: 'full', step: 1, origin: 'detail' }, { announcementId: detail.announcementId, resume: true })}>
-      {done ? '저장하고 결과 보기' : draft ? '이어서 입력하기' : '지금 확인해 보기'}
-    </Button>
+  return <div>
+    <ConditionCallout action={done ? '저장하기' : draft ? '이어서' : '비교하기'}
+      title={done ? '저장하고 내 조건과 비교하기' : draft ? '쓰던 내 조건 이어서 입력하기' : '나도 신청할 수 있을까?'}
+      description={done ? '입력은 끝났고 저장만 남았어요' : draft ? '입력하던 내용이 남아 있어요' : inviteText(detail.targets)}
+      onClick={() => openInput({ mode: 'full', step: 1, origin: 'detail' }, { announcementId: detail.announcementId, resume: true })} />
     {draft && <button type="button" className={styles.textButton} onClick={() => restartInput('detail', detail.announcementId)}>처음부터 다시 입력</button>}
   </div>
 }
 
-function openFix(openInput: Open, fields: readonly ProfileField[], announcementId: string) {
-  // 가족 형태는 뒤 질문이 모두 바뀌므로 3단계 전체를 연다.
-  if (fields.includes('FAMILY_TYPE')) openInput({ mode: 'full', step: 3, origin: 'detail' }, { announcementId })
-  else openInput({ mode: 'partial', fields, origin: 'detail' }, { announcementId })
-}
-
-function Comparison({ announcementId, types: raw, revision, onOpenEvidence }: {
-  readonly announcementId: string
-  readonly types: readonly TypeView[]
-  readonly revision: number
-  readonly onOpenEvidence: (target: EvidenceTarget) => void
-}) {
-  const { lastSave, notify } = useConditions()
-  const types = useMemo(() => sortTypes(raw), [raw])
-  const [selectedKey, setSelectedKey] = useState<string | null>(null)
-  const selected = types.find((type) => type.key === selectedKey) ?? types[0]
-  // 항목 하나를 채우거나 고친 뒤에만 바뀐 줄을 짚어 준다.
-  const just = useJustChanged(types, revision, lastSave?.kind === 'partial' && lastSave.revision === revision)
-  const tabsId = useId()
-  const tabRefs = useRef(new Map<string, HTMLButtonElement>())
-  const notified = useRef(revision)
-
-  useEffect(() => {
-    if (!lastSave || lastSave.revision !== revision || notified.current === revision) return
-    notified.current = revision
-    if (lastSave.kind !== 'partial' || lastSave.origin !== 'detail' || lastSave.announcementId !== announcementId || !selected) return
-    const label = lastSave.fields.length === 1 ? FIELD_COPY[lastSave.fields[0]].label : '추가 정보'
-    notify(`${withJosa(label, '을/를')} 저장했어요 · ${selected.label}: ${typeStatusText(selected)}`)
-  }, [announcementId, lastSave, notify, revision, selected])
-
-  if (!selected) return null
-  const onTabKey = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
-    const next = event.key === 'ArrowRight' ? (index + 1) % types.length
-      : event.key === 'ArrowLeft' ? (index - 1 + types.length) % types.length
-      : event.key === 'Home' ? 0
-      : event.key === 'End' ? types.length - 1
-      : null
-    if (next === null) return
-    event.preventDefault()
-    setSelectedKey(types[next].key)
-    tabRefs.current.get(types[next].key)?.focus()
-  }
-  // 별도 신청자격은 판정 띠가 '위의 별도 신청자격'으로 가리키므로 탭 위에 둔다.
-  const required = <Qualifications type={selected} onOpenEvidence={onOpenEvidence} />
-  if (types.length === 1) {
-    return <>{required}<div className={`${styles.panel} ${styles.single}`}><TypePanel announcementId={announcementId} type={selected} just={just} onOpenEvidence={onOpenEvidence} /></div></>
-  }
-  const texts = tabTexts(types)
-  return <>
-    {required}
-    <div className={styles.tabs} role="tablist" aria-label="신청 유형">
-      {types.map((type, index) => <button key={type.key} type="button" role="tab" id={`${tabsId}-${type.key}`}
-        ref={(node) => { if (node) tabRefs.current.set(type.key, node); else tabRefs.current.delete(type.key) }}
-        aria-selected={type === selected} aria-controls={`${tabsId}-panel`} tabIndex={type === selected ? 0 : -1}
-        className={styles.tab} onClick={() => setSelectedKey(type.key)} onKeyDown={(event) => onTabKey(event, index)}>
-        <span className={styles.tabLabel}><span className={styles.tabMark}><StatusMark status={markOfType(type.status)} size={16} className={styles.mark} /></span>{texts[index].label}{texts[index].units && <small>{texts[index].units}</small>}</span>
-        <span className={styles.visuallyHidden}>, {typeStatusText(type)}</span>
-      </button>)}
-    </div>
-    <div className={styles.panel} role="tabpanel" id={`${tabsId}-panel`} aria-labelledby={`${tabsId}-${selected.key}`}>
-      <TypePanel announcementId={announcementId} type={selected} just={just} onOpenEvidence={onOpenEvidence} />
-    </div>
-  </>
-}
-
-/** 저장 뒤 상태가 바뀐 항목을 6초 동안 표시한다. */
-function useJustChanged(types: readonly TypeView[], revision: number, enabled: boolean) {
-  const previous = useRef<{ revision: number; statuses: Map<string, string> } | null>(null)
-  const [just, setJust] = useState<ReadonlySet<string>>(new Set())
-  useEffect(() => {
-    const statuses = new Map(types.flatMap((type) => type.checks.map((check) => [`${type.key}:${check.id}`, check.status] as const)))
-    const before = previous.current
-    previous.current = { revision, statuses }
-    if (!enabled || !before || before.revision === revision) return
-    const changed = new Set([...statuses].filter(([key, status]) => before.statuses.has(key) && before.statuses.get(key) !== status).map(([key]) => key))
-    if (!changed.size) return
-    setJust(changed)
-    const timer = setTimeout(() => setJust(new Set()), 6000)
-    return () => clearTimeout(timer)
-  }, [types, revision, enabled])
-  return just
-}
-
-function EvidenceButton({ evidence, label, onOpen, inline = false }: { readonly evidence: EvidenceRef; readonly label: string; readonly onOpen: (target: EvidenceTarget) => void; readonly inline?: boolean }) {
-  const text = evidenceLabel(evidence)
-  return <button type="button" className={inline ? styles.evidenceInline : styles.evidence} aria-label={`근거 공고문 ${text} 열기`} onClick={() => onOpen({ evidence, label })}>
-    <DocIcon size={inline ? 11 : 13} />{text}
-  </button>
-}
-
-function Qualifications({ type, onOpenEvidence }: { readonly type: TypeView; readonly onOpenEvidence: (target: EvidenceTarget) => void }) {
-  return <>
-    {type.qualifications?.map((qualification) => <div className={styles.required} role="note" key={qualification.title}>
-      <div className={styles.requiredHead}><WarnIcon size={18} />{qualification.title}</div>
-      <p>{qualification.body}</p>
-      {qualification.items.length > 0 && <ul>{qualification.items.map((item) => <li key={item}>{item}</li>)}</ul>}
-      {qualification.evidence && <EvidenceButton evidence={qualification.evidence} label={qualification.title} onOpen={onOpenEvidence} />}
-    </div>)}
-  </>
-}
-
-function TypePanel({ announcementId, type, just, onOpenEvidence }: { readonly announcementId: string; readonly type: TypeView; readonly just: ReadonlySet<string>; readonly onOpenEvidence: (target: EvidenceTarget) => void }) {
-  const { openInput } = useConditions()
-  const copy = verdictCopy(type)
-  const checks = sortChecks(type.checks)
-  const firstUnmet = checks.find((check) => check.status === 'NOT_SATISFIED' && check.fields.length > 0)
-  return <>
-    <div className={styles.verdict} data-status={type.status}>
-      <span className={styles.verdictIcon}><StatusMark status={markOfType(type.status)} size={30} className={styles.mark} /></span>
-      <div>
-        <strong>{copy.title}</strong>
-        <p>{copy.message}</p>
-        {(copy.bulkInput || copy.showFix && firstUnmet) && <div className={styles.verdictActions}>
-          {copy.bulkInput && <Button size="sm" variant="secondary"
-            onClick={() => openInput({ mode: 'partial', fields: copy.missingFields, origin: 'detail' }, { announcementId })}>△ 항목 한 번에 입력하기</Button>}
-          {copy.showFix && firstUnmet && <Button size="sm" variant="secondary" onClick={() => openFix(openInput, firstUnmet.fields, announcementId)}>내 정보 수정하기</Button>}
-        </div>}
-      </div>
-    </div>
-    <div className={styles.body}>
-      <ul className={styles.checks} aria-label={`${type.label} 항목별 비교`}>
-        {checks.map((check) => <CheckRow key={check.id} announcementId={announcementId} check={check} type={type} just={just.has(`${type.key}:${check.id}`)} onOpenEvidence={onOpenEvidence} />)}
-      </ul>
-      {type.units && <p className={styles.units}>모집 주택형 · <b>{withTypeSuffix(type.units)}</b></p>}
-      {Boolean(type.regionCodes?.length) && <p className={styles.units}>모집 지역 · {type.regionCodes?.map(regionLabel).join(', ')}</p>}
-      {type.guidances.length > 0 && <div className={styles.direct}>
-        <h4>신청 전 직접 확인할 것</h4>
-        <ul>{type.guidances.map((guidance, index) => <li key={`${index}:${guidance.kind}:${guidance.title}`}>
-          <div><span className={styles.kind} data-kind={guidance.kind}>{GUIDANCE_KIND_LABEL[guidance.kind]}</span><strong>{guidance.title}</strong><p>{guidance.body}</p>{guidance.items.length > 0 && <ul className={styles.guidanceItems}>{guidance.items.map((item) => <li key={item}>{item}</li>)}</ul>}</div>
-          {guidance.evidence && <EvidenceButton evidence={guidance.evidence} label={guidance.title} onOpen={onOpenEvidence} />}
-        </li>)}</ul>
-      </div>}
-      {Boolean(type.exclusions?.length) && <details className={styles.direct}>
-        <summary>{GUIDANCE_KIND_LABEL.APPLICATION_EXCLUSION}</summary>
-        <ul>{type.exclusions?.map((guidance) => <li key={guidance.title}>
-          <div><strong>{guidance.title}</strong><p>{guidance.body}</p>{guidance.items.length > 0 && <ul className={styles.guidanceItems}>{guidance.items.map((item) => <li key={item}>{item}</li>)}</ul>}</div>
-          {guidance.evidence && <EvidenceButton evidence={guidance.evidence} label={guidance.title} onOpen={onOpenEvidence} />}
-        </li>)}</ul>
-      </details>}
-    </div>
-  </>
-}
-
-function CheckRow({ announcementId, check, type, just, onOpenEvidence }: { readonly announcementId: string; readonly check: CheckView; readonly type: TypeView; readonly just: boolean; readonly onOpenEvidence: (target: EvidenceTarget) => void }) {
-  const { openInput } = useConditions()
-  const note = missingNote(check, type.status)
-  const field = check.fields[0]
-  // 묶음 조건은 여러 항목을 함께 열므로 항목 이름 대신 줄 이름으로 부른다.
-  const name = field && check.fields.length === 1 ? FIELD_COPY[field].label : check.label
-  const side = check.status === 'NOT_SATISFIED' && field
-    ? <button type="button" className={styles.editChip} aria-label={`${name} 수정${check.mine ? `, 지금 값 ${check.mine}` : ''}`}
-      onClick={() => openFix(openInput, check.fields, announcementId)}>{check.mine ?? '수정하기'}<PencilIcon size={14} /></button>
-    : check.status === 'INPUT_NEEDED' && field
-    ? <button type="button" className={styles.editChip} aria-label={`${name} 입력하기`}
-      onClick={() => openInput({ mode: 'partial', fields: check.fields, origin: 'detail' }, { announcementId })}>입력하기<PlusIcon size={14} /></button>
-    : check.status === 'SATISFIED' && check.mine ? <b className={styles.mine}>{check.mine}</b>
-    : null
-  return <li className={styles.check} data-status={check.status} data-just={just || undefined}>
-    <span className={styles.rowMark} data-status={check.status}>
-      <StatusMark status={markOfCheck(check.status)} size={22} bold label={CHECK_STATUS_LABEL[check.status]} className={styles.mark} />
-    </span>
-    <div className={styles.main}>
-      <div className={styles.top}><strong>{check.label}</strong>{just && <span className={styles.justTag}>방금 확인했어요</span>}</div>
-      <p className={styles.criterion}>기준 {check.criterion}{check.basis ? ` (${check.basis})` : ''}</p>
-      {note && <p className={styles.missing}>{note}</p>}
-    </div>
-    <div className={styles.side}>
-      {side}
-      {check.evidence && <EvidenceButton evidence={check.evidence} label={check.label} onOpen={onOpenEvidence} inline />}
-    </div>
-  </li>
+/** 무엇을 하면 무엇을 알게 되는지 함께 말한다. '가군'처럼 이름만으로 뜻을 모르는 구분은 유형으로 세지 않는다. */
+function inviteText(targets: readonly string[]) {
+  const named = targets.length > 1 && !targets.some((target) => isCodeName(target.trim()) || ['전체', '일반'].includes(target.trim()))
+  // 공고에 적힌 대상과 비교하는 유형의 수가 달라 몇 개인지는 적지 않는다.
+  return named ? `질문 ${questionCountText()}에 답하면 내게 맞는 유형을 찾아 드려요` : '나이·소득·자산을 넣으면 공고 기준과 비교해 알려 드려요'
 }

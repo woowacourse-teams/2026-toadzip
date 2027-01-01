@@ -1,12 +1,15 @@
-import { useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { usePdfNumberPick } from './usePdfNumberPick'
 import styles from './PdfCorrection.module.css'
 
 const minimum = 30
 const maximum = 60
 const initial = 42
 
-/** 준비와 검토 사이에 뷰어를 다시 만들지 않아 읽던 쪽과 패널 너비가 유지된다. */
-export function PdfWorkbench({ pdf, children }: { pdf: ReactNode; children: ReactNode }) {
+/** 준비와 검토 사이에 뷰어를 다시 만들지 않아 읽던 쪽과 패널 너비가 유지된다. 공고문에서 누른 수는 고르던 숫자 칸에 알린다. */
+export function PdfWorkbench({ pdf, onReturnFocus, children }: { pdf: ReactNode; onReturnFocus: (input: HTMLInputElement) => void; children: ReactNode }) {
+  const root = useRef<HTMLDivElement>(null)
+  usePdfNumberPick(root, onReturnFocus)
   const [width, setWidth] = useState(initial)
   function resize(value: number) {
     setWidth(Math.max(minimum, Math.min(maximum, Math.round(value))))
@@ -22,7 +25,7 @@ export function PdfWorkbench({ pdf, children }: { pdf: ReactNode; children: Reac
     }
     event.preventDefault()
   }
-  return <div className={styles.workbench} style={{ gridTemplateColumns: `minmax(0, ${width}fr) 16px minmax(0, ${100 - width}fr)` }}>
+  return <div ref={root} className={styles.workbench} style={{ gridTemplateColumns: `minmax(0, ${width}fr) 16px minmax(0, ${100 - width}fr)` }}>
     {pdf}
     <div role="separator" aria-label="PDF 폭 조절" aria-orientation="vertical" aria-valuemin={minimum}
       aria-valuemax={maximum} aria-valuenow={width} aria-valuetext={`PDF ${width}%`} tabIndex={0}

@@ -4,7 +4,7 @@
 
 ## 신청과 조회 계약
 
-`GET /api/v1/notification-subscriptions/me`는 인증된 회원의 `{userId, settingsRevision, targets}`를 반환한다. 각 대상은 `targetType`, `targetId`, `targetName`, `noticeVersion`, `requestedAt`, `expiresAt`을 가진다. 공고에는 북마크와 같은 일정 계산으로 `status`, `applicationStartDate`, `applicationEndDate`를 추가 제공한다. 날짜는 서울 시간대의 조회일 기준 `YYYY-MM-DD`이며, 공고가 아닌 대상이나 일정이 없으면 null이다. 삭제된 대상 이름은 null일 수 있다. 목록과 revision은 같은 회원 잠금 아래에서 읽으며 개인 응답은 `Cache-Control: no-store`다.
+`GET /api/v1/notification-subscriptions/me`는 인증된 회원의 `{userId, settingsRevision, targets}`를 반환한다. 각 대상은 `targetType`, `targetId`, `targetName`, `noticeVersion`, `requestedAt`, `expiresAt`, `eligibleOnly`를 가진다. 공고에는 북마크와 같은 일정 계산으로 `status`, `applicationStartDate`, `applicationEndDate`를 추가 제공한다. 날짜는 서울 시간대의 조회일 기준 `YYYY-MM-DD`이며, 공고가 아닌 대상이나 일정이 없으면 null이다. 삭제된 대상 이름은 null일 수 있다. 목록과 revision은 같은 회원 잠금 아래에서 읽으며 개인 응답은 `Cache-Control: no-store`다.
 
 도입 전 설정의 `noticeVersion`·`requestedAt`도 null일 수 있다. 과거 고지 확인을 임의로 생성하지
 않으며 이 설정도 정상 목록으로 표시하고 취소할 수 있다. 새 신청은 현재 고지와 신청 시각을 기록한다.
@@ -20,6 +20,7 @@
 | `source` | `SETTING`, `REGION_SEARCH`, `COMPLEX_DETAIL`, `ANNOUNCEMENT_DETAIL` |
 | `targetType`, `targetId` | `REGION/COMPLEX/ANNOUNCEMENT`, 숫자 문자열 ID |
 | `noticeVersion` | 신청은 현재 `NOTIFICATION_NOTICE` 버전 필수. 취소는 생략 가능 |
+| `eligibleOnly` | 관심 지역에서 내 조건에 맞는 공고만 받을지. 지역 신청에만 넣을 수 있고 생략할 수 있다 |
 
 이메일·clientId·sessionId를 포함한 정의되지 않은 필드는 null이어도 400이다. `SETTING`은 세 대상 종류를 모두 지원하며 상세·검색 source는 대상 종류와 일치해야 한다. 신청에는 유효한 대상이 필요하지만 취소는 삭제된 대상에도 가능하다.
 
@@ -28,11 +29,22 @@
 신청 성공 후 완료 모달은 `알림을 설정했어요`라는 제목과 대상별 안내 한 문장으로 구성한다. 단지·지역은 새 공고를, 공고는 주요 일정을 알림 보관함으로 알려준다고 안내하며 모달을 닫을 때까지 유지한다. 기기 알림 설정은 알림 설정 화면에서 안내한다. 닫은 뒤 같은 완료 메시지를 토스트로 다시 표시하지 않는다. 해제 등 임시 안내는 기존처럼 5초 뒤 사라진다.
 요청의 `noticeVersion`은 신청에 적용되는 안내 버전이며 실제 열람이나 동의의 증거가 아니다.
 
+## 내 조건에 맞는 공고만 받기
+
+지역 알림은 모든 새 공고를 받거나, 저장한 내 조건에 맞는 공고만 받는다. 단지·공고 알림에는 이 선택이 없다.
+대상 선정과 발송은 [내 조건에 맞는 공고 알림](delivery.md#내-조건에-맞는-공고-알림)을 따른다.
+
+- `eligibleOnly`를 생략하면 새 신청은 모든 새 공고로 시작하고, 받고 있는 알림은 지금 범위를 유지한다. 해제한 뒤 다시 신청해도 새 신청으로 본다.
+- 저장한 조건이 없거나 모두 지운 회원이 `true`를 보내면 400이다. 가려낼 기준이 없어 알림이 하나도 오지 않기 때문이다.
+- 켜 둔 뒤 조건을 모두 지워도 선택은 바꾸지 않는다. 화면은 알림이 오지 않는 이유와 조건 입력 입구를 보이고 선택을 끌 수 있게 둔다.
+- 신청 모달은 조건을 저장한 회원에게만 선택을 허용하고, 관리 화면에서는 지역마다 켜고 끈다.
+
 ## 명령 결과와 현재 상태
 
-성공 응답은 `{eventId, targetType, targetId, outcome, occurredAt, settingsRevision, currentTarget}`이다. `currentTarget`은 `{active, expiresAt, noticeVersion, requestedAt}`이며 미존재 대상은 active=false와 나머지 null이다.
+성공 응답은 `{eventId, targetType, targetId, outcome, occurredAt, settingsRevision, currentTarget}`이다. `currentTarget`은 `{active, expiresAt, noticeVersion, requestedAt, eligibleOnly}`이며 미존재 대상은 active·eligibleOnly=false와 나머지 null이다.
 
 - 첫 저장·만료 후 재신청은 `ACTIVATED`, 이미 유효하면 `ALREADY_ACTIVE`다.
+- 받고 있는 지역 알림의 `eligibleOnly`만 바꾸면 `UPDATED`다. 신청·만료 시각은 그대로 두고 현재 고지 버전을 다시 기록한다.
 - 유효 설정 해제는 `CANCELLED`, 이미 비활성이거나 없으면 `UNCHANGED`다.
 - 같은 eventId 재시도는 원래 outcome/occurredAt과 **현재** settingsRevision/currentTarget을 반환한다. 과거 성공 영수증으로 취소 상태를 되살리지 않는다.
 - 새 명령의 `ALREADY_ACTIVE/UNCHANGED`도 revision과 업무 이벤트를 남기지만 신청·만료·파기 시각을 연장하지 않는다.

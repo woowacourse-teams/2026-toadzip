@@ -86,8 +86,22 @@ public class PdfPublicationFixture {
 
     /** 저장하지 않은 공고에 공급표를 연결할 단지·주택형과 공고문 PDF 첨부를 붙인다. 공고의 기관은 LH여야 이름으로 단지를 찾는다. */
     public Candidate candidate(Announcement unsaved) {
+        return candidate(unsaved, "서울특별시 중구 " + uniqueRoad() + " 1");
+    }
+
+    /** 단지가 이 도로명주소에 있는 {@link #candidate()}. */
+    public Candidate candidateAt(String road) {
+        return candidate(AnnouncementFixture.unconfirmed("LH:" + UUID.randomUUID(), "자동 공개 공고", AgencyCode.LH, TODAY,
+                "https://example.com/notice"), road);
+    }
+
+    /** 다른 테스트의 단지와 겹치지 않는 도로명. */
+    public String uniqueRoad() {
+        return "검증" + UUID.randomUUID().toString().replaceAll("[^0-9]", "").substring(0, 8) + "로";
+    }
+
+    private Candidate candidate(Announcement unsaved, String road) {
         String complexName = "검증단지-" + UUID.randomUUID();
-        String road = "서울특별시 중구 검증" + UUID.randomUUID().toString().replaceAll("[^0-9]", "").substring(0, 8) + "로 1";
         Address address = Address.create(road, "1111010100100010000",
                 "1111010100", "11", "11110", new BigDecimal("37.5"), new BigDecimal("126.9"));
         HousingComplex complex = complexes.saveAndFlush(HousingComplex.create(complexName,
@@ -135,6 +149,27 @@ public class PdfPublicationFixture {
         review.putArray("unconfirmedRequirements");
         review.putObject("evidence");
         review.putObject("answers");
+        return tree;
+    }
+
+    /** 통과한 추출 결과의 공급대상을 '청년'으로 바꾸고 워커가 확인한 신청자격(공통 무주택, 청년 경로)을 더한다. */
+    public ObjectNode verifiedExtraction(Candidate candidate) {
+        ObjectNode tree = passedExtraction(candidate);
+        ObjectNode data = tree.withObject("data");
+        data.withObject("announcement").put("name", "자동 공개 공고");
+        ObjectNode target = (ObjectNode) data.withObject("supplySheet").withArray("targets").get(0);
+        target.put("label", "청년").putArray("groups").add("YOUTH");
+        data.set("eligibility", json.valueToTree(Map.of(
+                "common", Map.of("requirements", List.of(Map.of("kind", "NO_HOUSE", "scope", "HOUSEHOLD",
+                        "asWritten", "무주택세대구성원")), "qualifications", List.of(), "summary", "무주택세대구성원"),
+                "targets", List.of(Map.of("target", "청년", "supplyTarget", "청년", "supplyTargets", List.of("청년"),
+                        "supplyTargetKeys", List.of("t0"), "groups", List.of("YOUTH"),
+                        "requirements", List.of(Map.of("kind", "OTHER", "asWritten", "입주 전까지 청약통장 가입")),
+                        "qualifications", List.of(), "summary", "청년")),
+                "exclusions", List.of())));
+        tree.putArray("evidence").addObject().put("path", "eligibility.common.requirements[0]").put("page", 1)
+                .put("quote", "무주택세대구성원");
+        tree.withObject("publicationReview").put("eligibilityPublishable", true).putArray("unconfirmedRequirements");
         return tree;
     }
 

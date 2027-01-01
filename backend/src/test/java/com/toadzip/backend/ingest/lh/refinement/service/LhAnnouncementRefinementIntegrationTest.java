@@ -30,6 +30,7 @@ import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
 import com.toadzip.backend.announcement.domain.SourceKey;
 import com.toadzip.backend.announcement.dto.response.AnnouncementDetailResponse;
 import com.toadzip.backend.announcement.dto.response.SupplyRowResponse;
+import com.toadzip.backend.announcement.exception.AnnouncementNotFoundException;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
 import com.toadzip.backend.announcement.service.AnnouncementQueryService;
 import com.toadzip.backend.announcement.supply.domain.SupplyCategory;
@@ -54,6 +55,7 @@ import com.toadzip.backend.housing.domain.HousingTypeFixtures;
 import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.repository.HousingComplexRepository;
 import com.toadzip.backend.housing.repository.HousingTypeRepository;
+import com.toadzip.backend.ingest.collection.fixture.LhAnnouncementDetailFixtures;
 import com.toadzip.backend.ingest.collection.fixture.LhSourceViews;
 import com.toadzip.backend.ingest.collection.fixture.dto.LhAnnouncementCatalogPage.Entry;
 import com.toadzip.backend.ingest.collection.fixture.repository.LhCatalogStorageFixtures;
@@ -71,15 +73,22 @@ import com.toadzip.backend.notification.delivery.repository.NotificationOutboxRe
 import com.toadzip.backend.writeownership.service.WriteOwnershipService;
 import jakarta.persistence.EntityManager;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.LockSupport;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
@@ -472,6 +481,18 @@ class LhAnnouncementRefinementIntegrationTest {
     }
 
     @Test
+    void 도로명과_건물번호가_같아도_다른_시의_단지에는_준비_단지를_연결하지_않는다() {
+        publish("P1", "안산 행복주택 입주자 모집", today());
+        details("P1", "안산 행복주택 단지", ADDRESS.replace("화성시", "안산시"));
+
+        refinement.refineAll();
+
+        inTransaction(() -> assertThat(agencyComplexes
+                .findAllByAnnouncementOrderByIdAsc(followingLhPan("P1").getFirst())).singleElement()
+                .satisfies(found -> assertThat(found.getHousingComplex()).isNull()));
+    }
+
+    @Test
     void 같은_주소와_유형의_단지가_둘이면_준비_단지를_연결하지_않는다() {
         complex("동탄 행복주택 2", "complex-2", ADDRESS, "HAPPY_HOUSING");
         // 공고일이 7일 넘게 지나 뒤늦게 만든 공고는 새 공고로 알리지 않는다.
@@ -654,6 +675,94 @@ class LhAnnouncementRefinementIntegrationTest {
         assertThat(report.failed()).isZero();
         assertThat(followingLhPan("P1")).isEmpty();
         assertThat(refinementFailures()).isEmpty();
+    }
+
+    @Test
+    void 매입임대_공고는_주택목록_첨부와_접수_일정을_가진_미확정_공고로_만들고_공개하지_않는다() throws IOException {
+        catalog.store(List.of(new Entry(new LhAnnouncementCatalogSnapshot("P1", "03", "13", "26", "131",
+                "[전북지역본부]2026년 3차 청년매입임대주택 예비입주자 모집공고", "공고중", "2026.09.30", "2026.09.30",
+                "2026.10.14", "https://apply.lh.or.kr/P1", ""), "{}")));
+        try (InputStream response = getClass().getResourceAsStream("/ingest/lh/detail-131-excerpt.json")) {
+            lhStorage.replaceDetails("P1",
+                    new LhAnnouncementRequest("P1", "03", "13", "26", "131").requestDescription(),
+                    LhAnnouncementDetailFixtures.sources("P1", JsonMapper.builder().build().readTree(response)));
+        }
+
+        AnnouncementRefinementReport report = refinement.refineAll();
+
+        assertThat(report.created()).isOne();
+        long id = computeInTransaction(() -> {
+            Announcement announcement = followingLhPan("P1").getFirst();
+            assertThat(announcement.getSupplyType()).isEqualTo(RentalType.PURCHASED_RENTAL);
+            assertThat(announcement.isPublished()).isFalse();
+            return announcement.getId();
+        });
+        assertThat(scheduleRows(id)).contains("접수|2026-10-12 10:00:00|2026-10-14 16:10:00");
+        assertThat(jdbc.sql("SELECT file_name FROM announcement_attachments WHERE announcement_id = :id")
+                .param("id", id).query(String.class).list())
+                .contains("(전북지역본부)26년3차청년매입임대공급주택목록.xlsx").hasSize(4);
+        assertThatThrownBy(() -> publicAnnouncements.getAnnouncement(id))
+                .isInstanceOf(AnnouncementNotFoundException.class);
+    }
+
+    @Test
+    void 주택목록이_없는_매입임대는_새로_만들지_않지만_이미_만든_공고의_변경과_취소는_반영한다() throws IOException {
+        purchased("P1", "청년매입임대주택 예비입주자 모집공고", true);
+        purchased("P3", "[취소공고] 목록 없이 올라온 매입임대 모집공고", false);
+        refinement.refineAll();
+        assertThat(followingLhPan("P3")).as("원공고를 받은 적이 없다").isEmpty();
+
+        purchased("P1", "청년매입임대주택 예비입주자 모집공고(접수 연장)", false);
+        purchased("P2", "[취소공고] 청년매입임대주택 예비입주자 모집공고(접수 연장)", false);
+        purchased("P4", "목록 없는 매입임대 모집공고", false);
+        AnnouncementRefinementReport report = refinement.refineAll();
+
+        assertThat(report.held()).containsExactly(Map.entry("UNTRANSLATABLE", 2));
+        assertThat(followingLhPan("P4")).isEmpty();
+        inTransaction(() -> {
+            Announcement original = followingLhPan("P1").getFirst();
+            assertThat(original.getName()).endsWith("(접수 연장)");
+            Announcement cancelled = followingLhPan("P2").getFirst();
+            assertThat(cancelled.getStatus()).isEqualTo(AnnouncementPublicationType.CANCELLATION);
+            assertThat(cancelled.getPreviousAnnouncement()).isEqualTo(original);
+            assertThat(cancelled.isPublished()).isFalse();
+        });
+    }
+
+    @Test
+    void 주택목록이_없는_매입임대_취소공고가_원공고보다_먼저_정제되면_마무리에서_만들고_그때까지_정제를_마친_것으로_보지_않는다() throws IOException {
+        purchased("P1", "청년매입임대주택 예비입주자 모집공고", true);
+        purchased("P0", "[취소공고] 청년매입임대주택 예비입주자 모집공고", false);
+        var run = refinement.begin();
+
+        run.refineBundle(List.of("P0"), List.of(sourceKeyOf("P0")));
+        assertThat(followingLhPan("P0")).isEmpty();
+        assertThat(refinedAt("P0")).as("다음 증분 수집이 다시 받아야 한다").isEmpty();
+        run.refineBundle(List.of("P1"), List.of(sourceKeyOf("P1")));
+        run.finish(Instant.MAX, List.of("P0", "P1"), true);
+
+        assertThat(run.report().revisionsLinked()).isOne();
+        assertThat(run.report().revisionsUnlinked()).isZero();
+        assertThat(refinedAt("P1")).isPresent();
+        inTransaction(() -> assertThat(followingLhPan("P0").getFirst().getPreviousAnnouncement().followedSource())
+                .isEqualTo(SourceKey.of(AgencyCode.LH, "P1")));
+    }
+
+    private Optional<LocalDateTime> refinedAt(String panId) {
+        return jdbc.sql("SELECT refined_at FROM lh_announcement_catalog_entries WHERE pan_id = :panId AND refined_at IS NOT NULL")
+                .param("panId", panId).query(LocalDateTime.class).optional();
+    }
+
+    private void purchased(String panId, String name, boolean withHomeList) throws IOException {
+        catalogEntries.removeIf(entry -> entry.snapshot().panId().equals(panId));
+        catalogEntries.add(new Entry(new LhAnnouncementCatalogSnapshot(panId, "03", "13", "26", "131", name, "공고중",
+                "2026.09.30", "2026.09.30", "2026.10.14", "https://apply.lh.or.kr/" + panId, ""), "{}"));
+        catalog.store(List.copyOf(catalogEntries));
+        try (InputStream response = getClass().getResourceAsStream("/ingest/lh/detail-131-excerpt.json")) {
+            lhStorage.replaceDetails(panId, new LhAnnouncementRequest(panId, "03", "13", "26", "131").requestDescription(),
+                    LhAnnouncementDetailFixtures.sources(panId, JsonMapper.builder().build().readTree(response)).stream()
+                            .filter(row -> withHomeList || row.getName() == null || !row.getName().endsWith(".xlsx")).toList());
+        }
     }
 
     /** 게시판(SH·GH)은 정정공고보다 90일 넘게 이른 원공고를 잇지 않지만 LH는 기간 제한 없이 같은 기관 공고에서 찾는다. */
@@ -856,6 +965,49 @@ class LhAnnouncementRefinementIntegrationTest {
             assertThat(announcement.isSourceReviewRequired()).isTrue();
         });
         assertThat(scheduleRows(id)).isEqualTo(rowsBefore);
+    }
+
+    /** 관리자 보정은 수집·정제와 함께 돌 수 있다. 정제는 확정하는 중인 공고를 기다렸다가 확정된 상태로 다시 판단해야 한다. */
+    @Test
+    void 정제는_같은_공고를_확정하는_저장이_끝나기를_기다렸다가_확정한_값을_덮지_않는다() throws Exception {
+        publish("P1", "동탄 행복주택 입주자 모집", today().minusDays(1));
+        details("P1", "동탄 행복주택 단지", ADDRESS);
+        refinement.refineAll();
+        long id = followingLhPan("P1").getFirst().getId();
+        details("P1", "동탄 행복주택 단지", ADDRESS, today().plusDays(2).format(COMPACT_DATE));
+        var locked = new CountDownLatch(1);
+        var confirming = CompletableFuture.runAsync(() -> inTransaction(() -> {
+            jdbc.sql("""
+                    UPDATE announcements SET lifecycle_state = 'CONFIRMED', name = '관리자가 확정한 이름',
+                        recruitment_type = coalesce(recruitment_type, 'NEW'), version = version + 1 WHERE id = :id
+                    """).param("id", id).update();
+            locked.countDown();
+            awaitBlockedByThisTransaction();
+        }));
+        assertThat(locked.await(10, TimeUnit.SECONDS)).isTrue();
+
+        AnnouncementRefinementReport report = refinement.refineAll();
+
+        confirming.get(10, TimeUnit.SECONDS);
+        assertThat(report.failed()).isZero();
+        inTransaction(() -> {
+            Announcement announcement = announcements.findById(id).orElseThrow();
+            assertThat(announcement.getName()).isEqualTo("관리자가 확정한 이름");
+            assertThat(announcement.getApplicationStartDate()).isEqualTo(today().plusDays(1));
+            assertThat(announcement.isSourceReviewRequired()).isTrue();
+        });
+    }
+
+    private void awaitBlockedByThisTransaction() {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (System.nanoTime() < deadline) {
+            if (jdbc.sql("SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE pg_backend_pid() = ANY(pg_blocking_pids(pid)))")
+                    .query(Boolean.class).single()) {
+                return;
+            }
+            LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(20));
+        }
+        throw new AssertionError("정제가 공고 행 잠금을 기다리지 않았다");
     }
 
     /**

@@ -33,7 +33,9 @@
  .layout[data-collapsed=true] a:focus-visible .menuLabel { display:block; }
  .layout[data-collapsed=true] .navTools { border-top:1px solid var(--ds-color-divider); padding-top:12px; }
  .layout[data-collapsed=true] .navTools :global(.admin-nav-group) { margin:0; }
- .layout[data-collapsed=true] .logoutLabel { display:none; }
+ .layout[data-collapsed=true] .logoutLabel, .layout[data-collapsed=true] .sessionLabel { display:none; }
+ .layout[data-collapsed=true] .sessionRow { flex-direction:column; gap:6px; }
+ .layout[data-collapsed=true] .extendButton { width:100%; padding:0; }
  .layout[data-collapsed=true] .logoutButton { padding:0; }
 }
 @keyframes menuLabelIn { from { opacity:0; } to { opacity:1; } }
@@ -55,6 +57,14 @@
 .navTools[open]>summary .navChevron { transform: rotate(180deg); }
 .navTools :global(.admin-nav-group) { margin-top:6px; }
 .account { display:flex; flex-direction:column; align-items:stretch; margin-top:auto; padding-top:12px; border-top:1px solid var(--ds-color-divider); }
+.session { margin-bottom:12px; }
+.sessionRow { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.sessionTime { display:flex; flex-direction:column; min-width:0; color:var(--ds-color-label); font-size:var(--admin-text-dense); font-weight:var(--admin-weight-strong); font-variant-numeric:tabular-nums; }
+.sessionTime[data-soon=true] time { color:var(--admin-danger); }
+.sessionLabel { color:var(--ds-color-muted); font-size:var(--admin-text-label); font-weight:var(--admin-weight-medium); white-space:nowrap; }
+.layout .extendButton { flex:none; height:var(--admin-control-height-sm); padding:0 12px; border:1px solid var(--ds-color-border-base); border-radius:var(--admin-radius-control); background:var(--ds-color-surface); color:var(--ds-color-label); font:inherit; font-size:var(--admin-text-meta); font-weight:var(--admin-weight-medium); cursor:pointer; }
+.layout .extendButton:hover { background:var(--ds-color-surface-subtle); color:var(--ds-color-text); }
+.sessionError { margin:6px 0 0; color:var(--admin-danger); font-size:var(--admin-text-label); }
 .layout .logoutButton { display:flex; align-items:center; justify-content:center; gap:6px; height:var(--admin-control-height); min-height:0; padding:0 12px; border:1px solid var(--ds-color-border-base); border-radius:var(--admin-radius-control); background:var(--ds-color-surface); color:var(--ds-color-label); font:inherit; font-size:var(--admin-text-meta); font-weight:var(--admin-weight-medium); cursor:pointer; }
 .layout .logoutButton:hover { background:var(--ds-color-surface-subtle); color:var(--ds-color-text); }
 /* 모든 관리자 화면이 같은 폭·같은 시작선을 쓴다. 화면별로 최대 폭을 따로 두지 않는다. */

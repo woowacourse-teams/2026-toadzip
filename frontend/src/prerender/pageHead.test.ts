@@ -37,19 +37,19 @@ describe('프리렌더 문서의 head', () => {
     expect(new Set(pages.map(page => page.description)).size).toBe(pages.length)
   })
 
-  it('홈에만 사이트와 운영 주체 구조화 데이터를 넣는다', () => {
-    const script = head('/').querySelector('script[type="application/ld+json"]')
+  it('첫 주소가 옮겨 가는 지도에만 사이트와 운영 주체 구조화 데이터를 넣는다', () => {
+    const script = head('/explore').querySelector('script[type="application/ld+json"]')
     const graph = JSON.parse(script?.textContent ?? '{}')['@graph'] as { '@type': string; url: string; name: string }[]
 
     expect(graph.map(item => [item['@type'], item.url, item.name])).toEqual([
       ['WebSite', 'https://bokduckbang.com/', '공공주택 복덕방'],
       ['Organization', 'https://bokduckbang.com/', '공공주택 복덕방'],
     ])
-    expect(head('/explore').querySelector('script[type="application/ld+json"]')).toBeNull()
+    expect(head('/privacy').querySelector('script[type="application/ld+json"]')).toBeNull()
   })
 
   it('바꿀 태그가 템플릿에 없으면 실패한다', () => {
-    expect(() => applyPageHead('<html><head><title>x</title></head></html>', '/')).toThrow('description')
+    expect(() => applyPageHead('<html><head><title>x</title></head></html>', '/explore')).toThrow('description')
   })
 })
 

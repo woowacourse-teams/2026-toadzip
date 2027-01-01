@@ -198,6 +198,12 @@ public class HousingComplex {
     /** 관리자가 직접 등록한 단지의 원천 식별자 접두어. 마이홈 원천이 없는 입주 전 단지가 여기에 해당한다. */
     public static final String ADMIN_SOURCE_PREFIX = "ADMIN_ENTRY-HOUSING-COMPLEX-";
 
+    /**
+     * 자동 공개가 공고문으로 등록한 단지의 원천 식별자 접두어. 관리자가 정한 이름이 아니므로 관리자 등록 단지와 달리 기관이 알려 준
+     * 단지명으로 이름을 바꿀 수 있다({@link #acceptsAnnouncementName}).
+     */
+    public static final String ANNOUNCEMENT_SOURCE_PREFIX = "ANNOUNCEMENT-HOUSING-COMPLEX-";
+
     private boolean isAdminRegistered() {
         return sourceComplexIdentifier.startsWith(ADMIN_SOURCE_PREFIX);
     }

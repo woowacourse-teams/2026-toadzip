@@ -34,8 +34,11 @@
   font-size: var(--ds-text-control-lg);
 }
 
-.root:hover:not(:disabled):not(:where(:global(.admin-layout) *)) {
-  background: var(--ds-color-brand-hover);
+/* 휴대폰에서는 누른 뒤 손을 떼도 hover가 남아 눌린 것처럼 보인다. */
+@media (hover: hover) {
+  .root:hover:not(:disabled):not(:where(:global(.admin-layout) *)) {
+    background: var(--ds-color-brand-hover);
+  }
 }
 
 .secondary {
@@ -44,9 +47,18 @@
   color: var(--ds-color-text);
 }
 
-.secondary:hover:not(:disabled):not(:where(:global(.admin-layout) *)) {
-  border-color: var(--ds-color-label);
-  background: var(--ds-color-surface-subtle);
+@media (hover: hover) {
+  .secondary:hover:not(:disabled):not(:where(:global(.admin-layout) *)) {
+    border-color: var(--ds-color-label);
+    background: var(--ds-color-surface-subtle);
+  }
+}
+
+/* 아직 누를 때가 아닌 버튼. disabled와 달리 누르면 호출자가 무엇이 빠졌는지 알린다. */
+.root[aria-disabled='true']:not(.secondary) {
+  background: var(--ds-color-selected);
+  color: var(--ds-color-status-neutral);
+  cursor: default;
 }
 
 .root:focus-visible {

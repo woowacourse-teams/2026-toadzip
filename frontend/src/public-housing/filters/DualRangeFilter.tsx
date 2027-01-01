@@ -1,4 +1,5 @@
 import { type CSSProperties, type InputHTMLAttributes, type PointerEvent, useEffect, useRef, useState } from 'react'
+import { selectedPresets, togglePresetRange } from './presetSelection'
 import styles from './DualRangeFilter.module.css'
 
 const RANGE_TOUCH_TARGET_SIZE = 44
@@ -106,6 +107,8 @@ export function DualRangeFilter({
       10,
     )}px`,
   } as CSSProperties
+  const presetRanges = presets.map((preset) => normalizeRange(preset.minimum, preset.maximum, minimum, maximum, step))
+  const selections = selectedPresets(presetRanges, [selectedMinimum, selectedMaximum], [minimum, maximum])
   const majorTicks = createMajorTicks(minimum, maximum, majorStep)
 
   useEffect(() => {
@@ -272,17 +275,7 @@ export function DualRangeFilter({
           aria-label={`${legend} 빠른 선택`}
         >
           {presets.map((preset, index) => {
-            const [presetMinimum, presetMaximum] = normalizeRange(
-              preset.minimum,
-              preset.maximum,
-              minimum,
-              maximum,
-              step,
-            )
-            const selected = (
-              selectedMinimum === presetMinimum
-              && selectedMaximum === presetMaximum
-            )
+            const selected = selections[index]
 
             return (
               <button
@@ -292,7 +285,8 @@ export function DualRangeFilter({
                 aria-pressed={selected}
                 onClick={() => {
                   if (!selected) emitRangeChange('preset', `preset_${index + 1}`)
-                  changeRange(presetMinimum, presetMaximum, true, true)
+                  const [nextMinimum, nextMaximum] = togglePresetRange(presetRanges, selections, index) ?? [minimum, maximum]
+                  changeRange(nextMinimum, nextMaximum, true, true)
                 }}
               >
                 {preset.label}

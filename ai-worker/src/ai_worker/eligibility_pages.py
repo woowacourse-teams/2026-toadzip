@@ -6,11 +6,12 @@
 """
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import pymupdf
 
-from ai_worker import pages, tables
+from ai_worker import page_text, pages, rank_groups, tables
+from ai_worker.rank_groups import RentGroup
 
 # 신청할 수 있는 사람을 적는 절. 영구임대·국민임대는 '입주자 선정방법'의 순위 표가 신청 가능한 사람(가~타목)을 나열한다.
 # '입주자격검증 절차 및 소명'은 자격을 확인하는 절차를 적은 절이라 신청자격 절로 보지 않는다.
@@ -42,6 +43,8 @@ class EligibilityPages:
     applicant_groups: list[str]
     # 신청자격 절 제목을 찾았는지. 못 찾으면 본문 단계가 고른 쪽을 그대로 읽는다.
     section_found: bool
+    # 순위 표의 목(가~타) → 임대조건 칸이 적은 신청자 묶음. 칸이 없거나 확실히 읽지 못하면 비어 있다.
+    rank_groups: dict[str, RentGroup] = field(default_factory=dict)
 
     @property
     def text(self) -> str:
@@ -50,9 +53,10 @@ class EligibilityPages:
                            for index, (number, text) in enumerate(zip(self.pages, self.page_texts), 1))
 
     def source_texts(self, texts: list[str]) -> dict[int, str]:
-        """원본 쪽 번호 → 그 쪽에서 확인할 수 있는 글. texts는 원본 전체 쪽의 글이다.
-        표 칸은 좌표로 읽은 글(모델이 본 글)이 쪽 전체 글보다 정확해(쉼표·소수점 순서) 둘을 함께 둔다."""
-        return {number: texts[number - 1] + "\n" + text for number, text in zip(self.pages, self.page_texts)}
+        """원본 전체 쪽 번호 → 그 쪽에서 확인할 수 있는 글. texts는 원본 전체 쪽의 글이다.
+        신청자격 쪽의 표 칸은 좌표로 읽은 글(모델이 본 글)이 쪽 전체 글보다 정확해(쉼표·소수점 순서) 둘을 함께 둔다."""
+        read = dict(zip(self.pages, self.page_texts))
+        return {number: text + "\n" + read[number] if number in read else text for number, text in enumerate(texts, 1)}
 
 
 def read(document: pymupdf.Document, texts: list[str], selected: pages.PromptPages, deadline: float) -> EligibilityPages:
@@ -61,13 +65,17 @@ def read(document: pymupdf.Document, texts: list[str], selected: pages.PromptPag
     found = bool(numbers)
     numbers = numbers or list(selected.notice_pages)
     page_texts = []
+    rent_groups: dict[str, RentGroup] = {}
     for number in numbers:
         page = document[number - 1]
         found_tables = selected.page_tables.get(number) or tables.page_tables(page, number, None)
+        if selected.homes_in_attachment:
+            found_tables = found_tables.without_supply()
         page_texts.append(_reading_order_text(page, found_tables))
+        rent_groups = rent_groups or rank_groups.read(page, number)
         pages.check_deadline(deadline)
     groups = [name for name in selected.applicant_groups() if _APPLICANT_GROUP.match(name)]
-    return EligibilityPages(numbers, page_texts, groups, found)
+    return EligibilityPages(numbers, page_texts, groups, found, rent_groups)
 
 
 def section_pages(texts: list[str]) -> list[int]:
@@ -135,7 +143,7 @@ def _reading_order_text(page: pymupdf.Page, found: tables.PageTables) -> str:
     torn = {table.bbox for table in found.notice_tables if not table.complete}
     boxes = [pymupdf.Rect(box) for box in found.table_boxes if box not in torn]
     lines: dict[tuple[int, int], list[tuple[int, float, float, float, str]]] = {}
-    for word in page.get_text("words", sort=True):
+    for word in page_text.words(page):
         x0, y0, x1, y1, value, block, line, word_index = word[:8]
         if any(box.contains(pymupdf.Point((x0 + x1) / 2, (y0 + y1) / 2)) for box in boxes):
             continue

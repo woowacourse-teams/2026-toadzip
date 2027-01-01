@@ -60,6 +60,11 @@ ingest:
   sh:
     request-interval: 0s
     lookback-days: 0
+  lh-floor-plan:
+    request-interval: 0s
+  kapt:
+    request-interval: 0s
+    initial-data: classpath:kapt/initial-test.tsv
 
 announcement:
   pdf-auto-extraction:

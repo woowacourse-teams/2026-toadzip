@@ -3,7 +3,8 @@
 모델은 요건을 한 번씩만 쓰고 신청 경로가 id로 가리키는 간결한 형식으로 답한다(출력 토큰이 추출 시간을 좌우한다).
 이 모듈이 그것을 모든 경로의 공통 요건(common)과 경로별 요건(targets)으로 펼친다. 요건의 text는 원문 표기(asWritten)이자 근거 인용이다.
 
-근거는 원문에서 찾은 것만 붙인다. text의 낱말이 모두 신청자격 쪽 한 곳에 있어야 그 쪽과 인용이 근거로 붙는다.
+근거는 원문에서 찾은 것만 붙인다. text의 낱말이 모두 신청자격 쪽 한 곳에 있어야 그 쪽과 인용이 근거로 붙는다. 무주택 요건을
+완화한 공고의 완화 조건만 전체 쪽에서 찾는다(_Source.relaxed_no_house).
 근거가 없는 요건은 숫자를 비우고, 서버가 판정에 쓰지 않고 목록으로만 보인다.
 근거가 있는 요건도 숫자를 원문과 대조해 맞는지 확정하지 못하면 숫자를 비우고 숫자 확인 필요 경고를 남긴다. 보정을 적용하면 관리자 확인 없이
 곧바로 공개되므로, 잘못 옮긴 숫자로 판정하기보다 목록으로 보이는 쪽을 택했다. 모델이 읽은 숫자는 경고에 남는다.
@@ -18,9 +19,10 @@
 
 import copy
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from functools import cached_property
 
-from ai_worker import checks, target_groups
+from ai_worker import checks, eligibility_exceptions, no_house_relaxation, recruit_zones, target_groups
 
 KINDS = frozenset({"AGE", "NO_HOUSE", "INCOME", "ASSETS", "CAR_VALUE", "NO_CAR", "RESIDENCE", "MARRIAGE_PERIOD",
                    "FAMILY_TYPE", "UNIVERSITY_STUDENT", "JOB_SEEKER", "ANY_OF", "OTHER"})
@@ -35,10 +37,19 @@ _KIND_NAMES = {"AGE": "나이", "NO_HOUSE": "무주택", "INCOME": "소득", "AS
 _TEXT_LIMIT = 500
 _NUMBERS = ("minimum", "maximum", "percent", "householdSizeExtraPercent", "maximumKrw", "minimumMonths")
 _SPACES = re.compile(r"\s+")
-_AMOUNT = re.compile(r"(?:(\d+)억)?(?:(\d+)백만)?(?:(\d+)만)?(?:(\d+)천)?(\d+)?원")
-# 글 안의 금액 표기. 10,800만원 안의 800만원처럼 숫자 중간에서 시작하지 않는다.
-_AMOUNT_IN_TEXT = re.compile(
-    r"(?<![\d,억백만천])(?:\d[\d,]*억)?(?:\d[\d,]*백만)?(?:\d[\d,]*만)?(?:\d[\d,]*천)?(?:\d[\d,]*)?원")
+
+
+def _amount_pattern(number: str) -> str:
+    """원으로 끝나는 금액 표기. 만 단위 안과 만 아래의 수는 숫자로만 적거나('24,500', '345백') 천·백·십을 한글로 적는다('4천5백')."""
+    below_man = rf"(?:{number}천)?(?:{number}백)?(?:{number}십)?{number}?"
+    return rf"(?:{number}억)?(?:(?=\d){below_man}만)?{below_man}원"
+
+
+_AMOUNT = re.compile(_amount_pattern(r"(\d+)"))
+# 더 큰 금액의 중간이 아닌 자리. 10,800만원 안의 800만원, 2억4천5백만원 안의 5백만원은 따로 적힌 금액이 아니다.
+_AMOUNT_START = r"(?<![\d,억만천백십])"
+# 글 안의 금액 표기
+_AMOUNT_IN_TEXT = re.compile(_AMOUNT_START + _amount_pattern(r"(?:\d[\d,]*)"))
 _LIMIT_SUFFIX = re.compile(r"(?:이하|미만|이내|까지)$")
 # 금액 열의 단위를 표 머리글에만 적은 표('총자산가액(만원)', '자동차가액(만원)'). 칸에는 '34,500 이하'처럼 숫자만 있다.
 # 머리글 줄은 '금융자산(만원)'처럼 다른 금액 열도 함께 세어야 값의 자리가 맞는다. 어느 요건의 열인지는 머리글 끝의 낱말로 가린다.
@@ -51,18 +62,32 @@ _ROW_LABEL_LENGTH = 6
 _ADULT = re.compile(r"(?<!미)성년")
 _PREVIOUS_YEAR = re.compile(r"전년도|전년|직전\s*연도|직전년도")
 _THIS_YEAR = re.compile(r"당해\s*[연년]도|금년도|올해|해당\s*[연년]도")
-# 원문이 소득 기준 연도를 붙여 적는 기준 낱말. 모델이 연도를 비우면 신청자격 쪽에서 이 낱말 앞뒤의 연도 표기를 찾는다.
+# 원문이 소득 기준 연도를 붙여 적는 기준 낱말. 모델이 연도를 비우면 원문에서 이 낱말 앞뒤의 연도 표기를 찾는다.
 _STANDARD_WORDS = {"STANDARD_MEDIAN_INCOME": "중위소득", "URBAN_WORKER_MONTHLY_INCOME": "도시근로자"}
 # 기준 낱말 앞뒤로 연도를 찾는 거리(글자). '기준 중위소득 (보건복지부 고시 제2025-135호, 2026년 기준 금액)'의 연도까지 닿는다.
 _YEAR_REACH = 60
-# 원문의 연도 표기. 날짜('2026년 10월'), 출생 시점('2024년 이후 출생', '2001년생')과 고시 번호('제2025-135호')는 기준 연도가 아니다.
+# 연도 뒤에 와서 날짜('2026년 10월')나 출생 시점('2024년 이후 출생', '2001년생')임을 알려 주는 말. 이런 연도는 기준 연도가 아니다.
+_NOT_A_DATE = r"(?!\s*(?:\d+\s*월|생|이후|이전|부터|까지))"
+# 원문의 연도 표기. 고시 번호('제2025-135호')와 쪽 머리말의 공고 연도('2026년 재개발임대주택 입주자 모집공고')는 기준 연도가 아니다.
+# 기준 연도 뒤에 이어 적은 '모집공고일 현재'는 머리말이 아니다.
 _YEAR_IN_SOURCE = re.compile(
-    rf"(?<!\d)20\d{{2}}\s*년(?!\s*(?:\d+\s*월|생|이후|이전|부터|까지))|{_PREVIOUS_YEAR.pattern}|{_THIS_YEAR.pattern}")
+    rf"(?<!\d)20\d{{2}}\s*년{_NOT_A_DATE}(?!(?:(?!도시근로자|소득|공고일).){{0,40}}모집\s?공고(?!일))"
+    rf"|{_PREVIOUS_YEAR.pattern}|{_THIS_YEAR.pattern}")
+# 신청자격 쪽에 소득 기준 연도가 적혀 있을 수 있는 자리와 표기. 어느 기준의 연도인지 확정하지는 못해도, 이런 표기가 있으면 다른 쪽에서 찾지 않는다.
+_ANY_INCOME_WORD = r"도시근로자|중위소득|월평균\s?소득"
+_ANY_YEAR = re.compile(
+    rf"{_YEAR_IN_SOURCE.pattern}|(?<!\d)\d{{2}}\s*년도|['’‘]\d{{2}}\s*년{_NOT_A_DATE}|\[\s*20\d{{2}}\s*\]")
 # 가구원 수별 비율만 적은 원문에서 기본 비율로 볼 수 있는 가장 작은 가구원 수('3인 이상')
 _BASE_HOUSEHOLD_SIZE = 3
 # 가산값 짝('1인 10%p')이 무엇의 수인지 알려 주는 앞쪽 낱말. 출산자녀 수 가산은 가구원 수 가산이 아니다.
 _EXTRA_LABEL = re.compile(r"세대원|가구원|자녀|출산|출생")
 _EXTRA_LABEL_REACH = 80
+# '출산자녀 1인 가구 20%', '출산자녀(태아 포함) 1인 가구 20%'처럼 '가구'가 적힌 짝이라도 자녀 낱말 바로 뒤나 거기서 이어진 짝이면 출산자녀 수 가산이다.
+_CHILD_COUNT_PAIR = re.compile(
+    r"(?:자녀|출산|출생)(?:가|수(?:에따라|별)?)?(?:\([^()]{0,10}\))?[(:]?"
+    r"(?:\d인(?:이상)?가구[은는]?[(:]?\d+%(?:[pP]|포인트)?(?:가산)?\)?[,·]?)*$")
+# 가산값 뒤에 오는 말(공백을 뺀 글). '%p'가 없으면 바로 뒤나 이어 적은 짝들 끝의 '가산'이 있어야 가산값이다. 없으면 최종 비율일 수 있다.
+_EXTRA_UNIT = r"%(?:[pP]|포인트|(?:[,·]?\d인(?:가구)?[은는]?\d+%)*가산)"
 # 요건 문구에 단위와 함께 적힌 비율. 가산값('20%p', '20%포인트')은 비율이 아니다.
 _LISTED_PERCENT = re.compile(r"(?<!\d)(\d{1,3})\s*(?:%|퍼센트)(?![pP]|\s*포인트)")
 # 모집 순위 한정 문구에 적힌 순위 숫자('1순위', '1·2순위', '1순위 및 2순위')와 한정하는 말
@@ -81,8 +106,13 @@ _WAIVED = {"INCOME": "소득요건배제", "ASSETS": "자산요건배제"}
 # 판정에 쓸 요건을 잃은 자리에 두는 판단 보류 요건(kind UNRESOLVED). 서버는 세세한 요건(OTHER)은 판정을 막지 않는 목록으로만
 # 보이지만, 이 요건은 판정을 막는다. 요건을 그냥 빼거나 목록으로 돌리면 남은 요건만으로 지원 가능이 된다.
 UNRESOLVED = "UNRESOLVED"
+_WITH_PARENTS = "APPLICANT_AND_PARENTS"
+# 원문에서 찾아 넣는 소득·자산 검증 예외의 요건 id. 모델이 쓰는 id(r1, r2 …)와 겹치지 않는다.
+_NOT_REVIEWED_ID = "not-reviewed"
 _MISSING_REQUIREMENT = "모델 응답에서 빠진 요건이 있습니다. 공고문에서 신청자격을 확인해 주세요."
 _PER_ROUTE_REQUIREMENT = "신청 대상마다 다른 요건이 있습니다. 공고문에서 신청자격을 확인해 주세요."
+# 영구임대·국민임대 순위 표의 목에서 나온 경로 이름의 목 기호('사. 65세 이상 직계존속 부양자')
+_ITEM_NAME = re.compile(r"^([가-하])\s*\.\s*")
 
 
 @dataclass(frozen=True)
@@ -94,16 +124,31 @@ class Extracted:
     conditions: list[dict] = field(default_factory=list)
     condition_evidence: list[dict] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
+    # data.targets의 순번 → 그 경로가 함께 속한 공급대상 이름들. 소득에 따라 임대조건이 갈리는 경로(가군 또는 나군)에만 있고,
+    # 없는 경로는 supplyTarget 하나에 속한다.
+    split_targets: dict[int, list[str]] = field(default_factory=dict)
 
 
-def normalize(reply: dict, posted_date: object, source_pages: list[int], page_texts: dict[int, str]) -> Extracted:
+@dataclass(frozen=True)
+class SupplyGroups:
+    """순위 표의 임대조건 칸이 적은, 한 목이 신청하는 공급표 신청자 묶음. 소득에 따라 갈리면 이름이 둘이다."""
+
+    names: list[str]
+    text: str
+    page: int
+
+
+def normalize(reply: dict, posted_date: object, source_pages: list[int], page_texts: dict[int, str],
+              supply_groups: dict[str, SupplyGroups] | None = None) -> Extracted:
     """reply는 신청자격 단계 응답(requirements, qualifications, routes, rankLimit, exclusions)이다.
-    posted_date는 모집공고일(YYYY-MM-DD), source_pages는 첨부 순서대로의 원본 쪽 번호, page_texts는 원본 쪽 번호 → 글이다."""
+    posted_date는 모집공고일(YYYY-MM-DD), source_pages는 첨부 순서대로의 원본 쪽 번호, page_texts는 원본 쪽 번호 → 글(전체 쪽)이다.
+    supply_groups는 순위 표의 목 글자 → 그 목의 신청자 묶음이다. 있으면 모델이 앞쪽 문장으로 고른 소속 대상보다 먼저 쓴다."""
     if not isinstance(reply.get("requirements"), list) or not isinstance(reply.get("routes"), list):
         return failed("AI 모델 응답의 신청자격 형식이 맞지 않습니다.")
     source = _Source(source_pages, page_texts, _posted_year(posted_date))
     warnings: list[str] = []
-    reply = _without_waived_general_rules(reply, source, warnings)
+    reply = _with_parents_assets(_without_waived_general_rules(reply, source, warnings), source, warnings)
+    reply = _with_not_reviewed(reply, source, warnings)
     answer = _Answer(reply, source, warnings)
     written = _routes(reply)
     routes = _recruited(written, reply.get("rankLimit"), source, warnings)
@@ -128,11 +173,20 @@ def normalize(reply: dict, posted_date: object, source_pages: list[int], page_te
             common["requirements"].append({"kind": UNRESOLVED, "asWritten": _PER_ROUTE_REQUIREMENT})
     # 경로 분류는 경로 이름이 먼저다(주거약자용 신혼부부의 소속 대상이 '신혼부부·한부모가족'이어도 주거약자다). 이름으로 정하지 못하면
     # 그 경로가 속한 공급대상 이름으로 정한다(1순위 → 가군). 서버는 이 분류로 경로를 공급대상에 잇는다.
+    grouped = [(supply_groups or {}).get(_item_letter(route.name)) for route in named]
+    named = [replace(route, supply_target=group.names[0]) if group else route for route, group in zip(named, grouped)]
     targets = [{"target": route.name, "supplyTarget": route.supply_target or route.name,
                 "groups": target_groups.groups(route.name) or target_groups.groups(route.supply_target),
                 **answer.group(f"eligibility.targets[{index}]", [name for name in route.requires if name not in shared],
                                route.qualifications, route.summary, evidence)}
                for index, route in enumerate(named)]
+    split_targets = {index: group.names for index, group in enumerate(grouped) if group and len(group.names) > 1}
+    for index in split_targets:
+        # 어느 군의 임대조건이 적용되는지는 신청자의 소득에 달려 있다. 판정하지 않고 원문 그대로 목록에 보인다.
+        requirements = targets[index]["requirements"]
+        evidence.append({"path": f"eligibility.targets[{index}].requirements[{len(requirements)}]",
+                         "page": grouped[index].page, "quote": grouped[index].text})
+        requirements.append({"kind": "OTHER", "asWritten": grouped[index].text})
     answer.warn_unused(written)
     exclusions = []
     for item in checks.objects(reply.get("exclusions")):
@@ -145,8 +199,8 @@ def normalize(reply: dict, posted_date: object, source_pages: list[int], page_te
             evidence.append({"path": f"eligibility.exclusions[{len(exclusions)}]", "page": page, "quote": body or title})
         exclusions.append({"title": title, "body": body})
     data = {"common": common, "targets": targets, "exclusions": exclusions}
-    conditions, condition_evidence = _conditions(data, evidence)
-    return Extracted(data, evidence, conditions, condition_evidence, list(dict.fromkeys(warnings)))
+    conditions, condition_evidence = _conditions(data, evidence, split_targets)
+    return Extracted(data, evidence, conditions, condition_evidence, list(dict.fromkeys(warnings)), split_targets)
 
 
 def failed(reason: str) -> Extracted:
@@ -155,7 +209,9 @@ def failed(reason: str) -> Extracted:
 
 @dataclass(frozen=True)
 class _Source:
+    # 신청자격 단계에 보낸 원본 쪽 번호(첨부 순서). 요건의 근거는 이 쪽에서만 찾는다.
     pages: list[int]
+    # 원본 쪽 번호 → 글. 보내지 않은 쪽도 있다.
     texts: dict[int, str]
     posted_year: int | None
 
@@ -172,17 +228,21 @@ class _Source:
                 return page
         return None
 
-    def states_size_extra(self, size: int, extra: int) -> bool:
-        """신청자격 쪽 어디든 '1인 20%p', '1인 가구 20%p', '1인가구(20%p↑)'처럼 가구원 수와 가산값이 짝으로 적혀 있는지.
-        '2인 이상 20%p', 출산자녀 줄의 '1인 10%p'(출산자녀 수 가산)는 가구원 수 가산이 아니라 맞추지 않는다."""
+    def states_size_extra(self, size: int, extra: int, base: int) -> bool:
+        """신청자격 쪽 어디든 '1인 20%p', '1인 가구 20%p', '1인가구(20%p↑)', '1인 가구 20%, 2인 가구 10% 가산'처럼 가구원 수와
+        가산값이 짝으로 적혀 있는지. '2인 이상 20%p', 출산자녀 줄의 '1인 10%p'(출산자녀 수 가산)는 가구원 수 가산이 아니라 맞추지 않는다.
+        가산 뒤 최종 비율은 기본 비율(base)보다 작을 수 없어, 기본 비율 이상인 값은 최종 비율을 잘못 옮긴 것으로 보고 맞추지 않는다."""
+        if extra >= base:
+            return False
         # 소득 기준표 머리글은 '1인가구(20%p↑)'처럼 괄호 안에 적기도 한다.
-        pattern = re.compile(rf"(?<!\d){size}인(가구)?\(?{extra}%(?:[pP]|포인트)")
-        for text in self.texts.values():
-            compact = checks.compact_text(text)
+        pattern = re.compile(rf"(?<!\d){size}인(가구)?[은는]?[(:]?{extra}{_EXTRA_UNIT}")
+        for page in self.pages:
+            compact = checks.compact_text(self.texts.get(page, ""))
             for match in pattern.finditer(compact):
                 # '1인 10%p'는 출산자녀 줄에도 있다. 짝에 '가구'가 없으면 바로 앞 낱말이 세대원·가구원일 때만 가구원 수 가산이다.
-                labels = _EXTRA_LABEL.findall(compact[max(0, match.start() - _EXTRA_LABEL_REACH):match.start()])
-                if match[1] or (labels and labels[-1] in ("세대원", "가구원")):
+                before = compact[max(0, match.start() - _EXTRA_LABEL_REACH):match.start()]
+                labels = _EXTRA_LABEL.findall(before)
+                if (not _CHILD_COUNT_PAIR.search(before) if match[1] else labels and labels[-1] in ("세대원", "가구원")):
                     return True
         return False
 
@@ -198,6 +258,29 @@ class _Source:
         found = [match.start() for match in re.finditer(re.escape(needle), whole)] if needle else []
         waived = [next((waived for start, end, waived in rules if start <= at and at + len(needle) <= end), None) for at in found]
         return None not in waived and any(waived)
+
+    @cached_property
+    def recruit_zones(self) -> recruit_zones.RecruitZones | None:
+        return recruit_zones.read(self.texts)
+
+    @cached_property
+    def minors_accepted(self) -> str | None:
+        return next(filter(None, (eligibility_exceptions.minors_accepted(self.texts.get(page, "")) for page in self.pages)), None)
+
+    @cached_property
+    def not_reviewed(self) -> eligibility_exceptions.NotReviewed | None:
+        return next(filter(None, (eligibility_exceptions.not_reviewed(self.texts.get(page, "")) for page in self.pages)), None)
+
+    @cached_property
+    def counts_parents_assets(self) -> bool:
+        return any(eligibility_exceptions.counts_parents_assets(self.texts.get(page, "")) for page in self.pages)
+
+    @cached_property
+    def relaxed_no_house(self) -> dict | None:
+        """무주택 요건을 완화한다고 적은 문구의 근거 {page, quote}. 없으면 None이다. 신청자격 절은 '무주택세대구성원'이라고만 쓰고 완화
+        조건은 첫 쪽 요약표에만 적는 공고가 있어(양산 행복주택) 신청자격 쪽이 아닌 쪽에서도 찾는다."""
+        found = no_house_relaxation.clearest(self.texts, self.pages)
+        return {"page": found[0], "quote": found[1]} if found else None
 
 
 @dataclass(frozen=True)
@@ -241,6 +324,58 @@ def _without_waived_general_rules(reply: dict, source: _Source, warnings: list[s
     routes = [{**route, "requires": [name for name in _names(route.get("requires")) if name not in waived]}
               for route in checks.objects(reply["routes"])]
     return {**reply, "requirements": kept, "routes": routes}
+
+
+def _with_not_reviewed(reply: dict, source: _Source, warnings: list[str]) -> dict:
+    """수급자 등은 소득·자산을 검증하지 않는다고 적은 문장을 모델이 빠뜨렸으면, 그 기준이 붙은 경로에 판정하지 않는 요건으로 넣는다.
+    기준은 그대로 판정한다. 누가 수급자인지 입력받지 않아, 기준을 풀면 기준을 넘은 사람이 모두 지원 가능으로 나온다."""
+    found, requirements = source.not_reviewed, checks.objects(reply["requirements"])
+    if not found or any(eligibility_exceptions.not_reviewed(_limited(item.get("text"))) for item in requirements):
+        return reply
+    limited = {item.get("id") for item in requirements if item.get("kind") in found.kinds}
+    limited |= {item.get("id") for item in requirements if item.get("kind") == "ANY_OF" and limited.intersection(_names(item.get("options")))}
+    routes = checks.objects(reply["routes"])
+    used = [bool(limited.intersection(_names(route.get("requires")))) for route in routes]
+    # 어느 경로도 쓰지 않는 기준은 결과에 남지 않는다. 경로가 없는 공고는 요건을 모두 공통으로 싣는다.
+    if not limited or (routes and not any(used)):
+        return reply
+    warnings.append(f"신청자격: 모델이 빠뜨린 소득·자산 검증 예외를 원문에서 찾아 목록에 넣었습니다('{_short(found.text)}').")
+    routes = [{**route, "requires": [*_names(route.get("requires")), _NOT_REVIEWED_ID]} if applies else route
+              for route, applies in zip(routes, used, strict=True)]
+    return {**reply, "requirements": [*requirements, {"id": _NOT_REVIEWED_ID, "kind": "OTHER", "text": found.text}], "routes": routes}
+
+
+def _with_parents_assets(reply: dict, source: _Source, warnings: list[str]) -> dict:
+    """순위표는 '본인과 부모의 자산이 … 자산기준을 충족'이라 하고 금액은 다른 표에 적은 공고에서, 모델은 금액 줄만 보고 세대 자산으로
+    옮긴다(LH 청년 매입임대 2순위 실측). 부모와 따로 사는 청년은 부모 자산을 모른 채 충족으로 나온다. 소득을 부모까지 합쳐 보는 경로의
+    자산·자동차가액을 본인과 부모의 것으로 바로잡는다. 서버는 부모 자산을 입력받지 않아 이 요건을 판정하지 않고 목록에 둔다.
+    부모 소득을 보지 않는 경로도 같은 요건을 직접이나 선택지로 가리키면 그 경로에는 모델이 옮긴 요건을 그대로 둔다."""
+    requirements, routes = checks.objects(reply["requirements"]), checks.objects(reply["routes"])
+    incomes = {item.get("id") for item in requirements if item.get("kind") == "INCOME" and item.get("scope") == _WITH_PARENTS}
+    if not incomes or not source.counts_parents_assets:
+        return reply
+    wanted = [_names(route.get("requires")) for route in routes]
+    counting = [bool(incomes.intersection(names)) for names in wanted]
+    options = {name for item in requirements if item.get("kind") == "ANY_OF" for name in _names(item.get("options"))}
+    corrected, renamed = [], {}
+    for item in requirements:
+        name, text = item.get("id"), _limited(item.get("text"))
+        used = [counts for counts, names in zip(counting, wanted, strict=True) if name in names]
+        own = item.get("scope") == "APPLICANT" and "본인" in text and "부모" not in text
+        # 경로가 없는 공고는 요건을 모두 공통으로 싣는다.
+        if item.get("kind") not in ("ASSETS", "CAR_VALUE") or item.get("scope") == _WITH_PARENTS or own or (routes and not any(used)):
+            corrected.append(item)
+            continue
+        warnings.append(f"{_warning_label(text, item['kind'])}: 공고문이 본인과 부모의 자산을 함께 본다고 적어"
+                        " 부모 소득까지 보는 대상에서는 판정하지 않고 목록으로 남깁니다.")
+        if not routes or (all(used) and name not in options):
+            corrected.append({**item, "scope": _WITH_PARENTS})
+        else:
+            renamed[name] = f"{name}-parents"
+            corrected += [item, {**item, "id": renamed[name], "scope": _WITH_PARENTS}]
+    routes = [{**route, "requires": [renamed.get(name, name) for name in names]} if counts else route
+              for route, names, counts in zip(routes, wanted, counting, strict=True)]
+    return {**reply, "requirements": corrected, "routes": routes}
 
 
 def _general_rules(whole: str, waived: str) -> list[tuple[int, int, bool]]:
@@ -379,6 +514,7 @@ class _Answer:
                     options = [self._option(option) for option in _names(item.get("options"))]
                     value["options"] = [option for option, _ in options]
                     quotes += [option_quote for _, option_quote in options]
+                    value, quotes = _adult_or_excepted_minor(value, quotes, self.source)
                 self.converted[name] = (value, quotes)
         return self.converted[name]
 
@@ -415,12 +551,48 @@ def _fold_bonus_tiers(items: list[tuple[dict, list[dict | None]]], warnings: lis
     return [item for index, item in enumerate(items) if index not in dropped]
 
 
+def _is_adult(requirement: dict) -> bool:
+    return (requirement["kind"] == "AGE" and requirement["scope"] == "APPLICANT"
+            and (requirement["minimum"], requirement["maximum"]) == (19, None))
+
+
+def _adult_or_excepted_minor(value: dict, quotes: list[dict | None], source: _Source) -> tuple[dict, list[dict | None]]:
+    """모델은 '미성년자는 신청할 수 없습니다. 단, … 미성년자도 신청 가능합니다'를 성년 요건 하나로도, 성년이거나 예외에 드는 미성년이라는
+    선택 요건으로도 옮긴다(LH 매입임대 같은 공고의 두 답). 선택 요건은 서버가 판정하지 않는 목록으로 두어 나이가 안내에서 빠지므로,
+    두 답이 같은 결과가 되게 예외가 붙은 성년 요건으로 바꾼다."""
+    adults = [index for index, option in enumerate(value["options"]) if _is_adult(option)]
+    others = [option for option in value["options"] if not _is_adult(option)]
+    exception = source.minors_accepted or (value["asWritten"] if quotes[0] else None)
+    # 문구에 '미성년'만 있어서는 안 된다. '세대주인 미성년자 또는 외국국적동포'처럼 나이와 무관한 길을 함께 적기도 한다.
+    minors_only = (eligibility_exceptions.minors_accepted(value["asWritten"])
+                   or all("미성년" in option["asWritten"] for option in others))
+    if len(adults) != 1 or not others or any(option["kind"] != "OTHER" for option in others) or not minors_only or not exception:
+        return value, quotes
+    adult = {**value["options"][adults[0]], "adjustments": [{"kind": "OTHER", "asWritten": exception}]}
+    return adult, [quotes[adults[0] + 1]]
+
+
+def _relaxed_no_house(item: dict, text: str, source: _Source) -> dict | None:
+    """무주택 요건(text)을 완화한 공고의 완화 조건 근거 {page, quote}. 완화하지 않았으면 None이다.
+    요건 문구에 완화 조건이 적혀 있으면 그 문구를 쓴다. '무주택세대구성원'만 옮긴 요건은 그대로 보이면 완화 전 조건으로 읽히므로
+    공고의 완화 문구로 바꾼다."""
+    page = source.page_with(item, text) if no_house_relaxation.statements(text) else None
+    return {"page": page, "quote": text} if page is not None else source.relaxed_no_house
+
+
 def _requirement(item: dict, source: _Source, warnings: list[str], nested: bool) -> tuple[dict, dict | None]:
     """근거 쪽이 없거나, 읽을 수 없거나 원문과 맞는지 확정하지 못한 숫자가 하나라도 있으면 그 요건의 숫자를 모두 비운다."""
     text = _limited(item.get("text"))
     kind = item.get("kind") if item.get("kind") in KINDS else "OTHER"
     if kind == "ANY_OF" and nested:
         kind = "OTHER"
+    relaxed = _relaxed_no_house(item, text, source) if kind == "NO_HOUSE" else None
+    if relaxed:
+        # 서버의 무주택 조건은 집이 한 채라도 있으면 미충족이다. 회원 정보에는 집의 지역과 가격이 없어 완화 조건은 판정하지 못하므로
+        # 판정하지 않는 목록(OTHER)으로 둔다.
+        warnings.append(f"신청자격: 무주택 요건을 완화한 공고라 무주택 요건('{_short(text)}')을 판정에 쓰지 않습니다."
+                        f" 완화 조건은 공고문 p.{relaxed['page']}의 '{_short(relaxed['quote'])}'입니다.")
+        return {"kind": "OTHER", "asWritten": relaxed["quote"]}, dict(relaxed)
     page = source.page_with(item, text)
     page_text = source.texts.get(page, "") if page is not None else ""
     label = _warning_label(text, kind)
@@ -437,6 +609,8 @@ def _requirement(item: dict, source: _Source, warnings: list[str], nested: bool)
         for name in ("minimum", "maximum") if kind == "AGE" else ("maximum",):
             adult = kind == "AGE" and name == "minimum" and item.get(name) == 19 and _ADULT.search(text)
             result[name] = 19 if adult else _number_in_text(item.get(name), text, found)
+    if not nested and _is_adult(result) and source.minors_accepted:
+        result["adjustments"] = [{"kind": "OTHER", "asWritten": source.minors_accepted}]
     if kind == "INCOME":
         result["incomeStandard"] = item.get("standard") if item.get("standard") in INCOME_STANDARDS else None
         result["incomeBaseYear"] = _income_year(item.get("year"), source.posted_year, found)
@@ -455,6 +629,11 @@ def _requirement(item: dict, source: _Source, warnings: list[str], nested: bool)
         result["maximumKrw"] = _amount_in_text(written, text, page_text, _AMOUNT_WORDS[kind], found)
     if kind == "RESIDENCE":
         result["regions"] = [region.strip() for region in item.get("regions") or [] if isinstance(region, str) and region.strip()]
+        if source.recruit_zones and source.recruit_zones.limits(text, result["regions"]):
+            result["regions"] = list(source.recruit_zones.recruited)
+            warnings.append(f"{label}: 공고문의 모집권역 목록에서 공고 제목의 지역본부가 속한 권역({'·'.join(result['regions'])})만 거주지역으로 두었습니다."
+                            if result["regions"] else
+                            f"{label}: 이 공고가 모집하는 권역을 공고 제목에서 정하지 못해 판정하지 않고 목록으로 남깁니다.")
         months = item.get("months")
         result["minimumMonths"] = months if _whole(months) and months >= 0 else None
         if months is not None and result["minimumMonths"] is None:
@@ -531,7 +710,7 @@ def _income_percents(item: dict, text: str, page_text: str, source: _Source, fou
         base = lowest
     by_size = {**{size: base + extra for size, extra in extras.items()}, **finals}
     for size, final in by_size.items():
-        added = size not in finals and source.states_size_extra(size, extras[size])
+        added = size not in finals and source.states_size_extra(size, extras[size], base)
         if not added and not _contains_percent(final, text, page_text):
             found.unverified.append(f"원문 쪽에 없는 가구원 수별 소득 비율({size}인 {final}%)")
     return base, [{"householdSize": size, "percent": final - base} for size, final in sorted(by_size.items()) if final != base]
@@ -551,18 +730,22 @@ def _lowest_listed_base(base: int, extras: dict[int, int], finals: dict[int, int
     lowest = min(listed)
     if listed != {lowest} | {lowest + extra for extra in added.values()}:
         return base
-    return lowest if all(source.states_size_extra(size, extra) for size, extra in added.items()) else base
+    return lowest if all(source.states_size_extra(size, extra, lowest) for size, extra in added.items()) else base
 
 
 def amount_krw(written: str) -> int | None:
-    """원문 금액 표기(10,800만원, 3억 3,700만원, 37,080천원, 1억원, 국민임대 양식의 ( 345 )백만원, 빈칸 양식의 ( 24,500 )만원)를
+    """원문 금액 표기(10,800만원, 3억 3,700만원, 2억4천5백만원, 37,080천원, 1억원, 국민임대 양식의 ( 345 )백만원, 빈칸 양식의 ( 24,500 )만원)를
     원으로 바꾼다. 읽을 수 없으면 None이다."""
     compact = _LIMIT_SUFFIX.sub("", re.sub(r"[\s,()]", "", written))
     match = _AMOUNT.fullmatch(compact)
     if not match or not any(match.groups()):
         return None
-    eok, baekman, man, cheon, won = (int(part) if part else 0 for part in match.groups())
-    return eok * 100_000_000 + baekman * 1_000_000 + man * 10_000 + cheon * 1_000 + won
+    eok, *man, cheon, baek, sip, won = (int(part) if part else 0 for part in match.groups())
+    return eok * 100_000_000 + _below_man(*man) * 10_000 + _below_man(cheon, baek, sip, won)
+
+
+def _below_man(cheon: int, baek: int, sip: int, ones: int) -> int:
+    return cheon * 1_000 + baek * 100 + sip * 10 + ones
 
 
 def _amount_in_text(written: str, text: str, page_text: str, words: tuple[str, ...], found: _Numbers) -> int | None:
@@ -641,7 +824,7 @@ def _amount_problem(value: int, text: str, page_text: str, words: tuple[str, ...
         if after is None or next((amount for start, _, amount in found if start > after), None) != value:
             return "문구의 여러 금액 중 이 요건의 금액인지 확인하지 못한 금액"
     page = re.sub(r"[()]", "", checks.compact_text(page_text))
-    if page and not any(re.search(r"(?<![\d,억만천])" + re.escape(expression), page)
+    if page and not any(re.search(_AMOUNT_START + re.escape(expression), page)
                         for _, expression, amount in found if amount == value):
         return "원문 쪽에서 더 큰 금액의 일부인 금액"
     return None
@@ -688,12 +871,22 @@ def _income_year(written: object, posted_year: int | None, found: _Numbers) -> i
 
 
 def _source_year(standard: str | None, source: _Source, label: str, warnings: list[str], found: _Numbers) -> int | None:
-    """모델이 비운 기준 연도를 신청자격 쪽 원문에서 정한다. 하나로 정하면 근거를 경고로 남기고, 정하지 못하면 공고 게시 연도로
-    짐작하지 않고(공고마다 전년도·당해 연도 기준이 다르다) 숫자로 읽지 못한 값으로 둔다."""
+    """모델이 비운 기준 연도를 원문에서 정한다. 신청자격 쪽을 먼저 보고, 거기 연도가 전혀 없을 때만 나머지 쪽(소득 기준표나 서류 안내)을
+    본다. 어느 기준의 연도인지 확정하지 못한 표기('25년도')라도 신청자격 쪽에 있으면 다른 쪽 연도로 바꿔 쓰지 않는다.
+    하나로 정하면 근거를 경고로 남기고, 정하지 못하면 공고 게시 연도로 짐작하지 않고(공고마다 전년도·당해 연도 기준이 다르다)
+    숫자로 읽지 못한 값으로 둔다."""
     if standard not in _STANDARD_WORDS:
         found.unreadable.append("정하지 못한 소득 기준 종류")
         return None
-    years = _source_years(_STANDARD_WORDS[standard], source)
+    word = _STANDARD_WORDS[standard]
+    years = _source_years(word, source, source.pages)
+    if not years:
+        unsettled = next((written for page in source.pages
+                          for written in _years_near(_ANY_INCOME_WORD, _ANY_YEAR, source.texts.get(page, ""))), None)
+        if unsettled:
+            found.unreadable.append(f"확정하지 못한 소득 기준 연도 표기({unsettled})")
+            return None
+        years = _source_years(word, source, [page for page in sorted(source.texts) if page not in source.pages])
     if len(years) == 1:
         [(year, (page, written))] = years.items()
         warnings.append(f"{label}: 소득 기준 연도를 모델이 비워, 원문 p.{page}의 '{written}' 표기로 {year}년을 기준 연도로 정했습니다.")
@@ -714,18 +907,23 @@ def _year_of(text: str, posted_year: int | None) -> int | None:
     return None
 
 
-def _source_years(word: str, source: _Source) -> dict[int, tuple[int, str]]:
-    """신청자격 쪽에서 기준 낱말(word) 앞뒤에 적힌 연도 → 처음 찾은 (원본 쪽, 표기)."""
+def _source_years(word: str, source: _Source, pages: list[int]) -> dict[int, tuple[int, str]]:
+    """pages에서 기준 낱말(word) 앞뒤에 적힌 연도 → 처음 찾은 (원본 쪽, 표기)."""
     years: dict[int, tuple[int, str]] = {}
-    for page in source.pages:
-        text = _SPACES.sub(" ", source.texts.get(page, ""))
-        for match in re.finditer(word, text):
-            window = text[max(0, match.start() - _YEAR_REACH):match.end() + _YEAR_REACH]
-            for written in _YEAR_IN_SOURCE.finditer(window):
-                year = _year_of(written.group(), source.posted_year)
-                if year is not None:
-                    years.setdefault(year, (page, written.group()))
+    for page in pages:
+        for written in _years_near(word, _YEAR_IN_SOURCE, source.texts.get(page, "")):
+            year = _year_of(written, source.posted_year)
+            if year is not None:
+                years.setdefault(year, (page, written))
     return years
+
+
+def _years_near(word: str, year: re.Pattern, text: str) -> list[str]:
+    """text에서 낱말(word) 앞뒤 _YEAR_REACH 글자 안에 적힌 연도 표기(year)들."""
+    text = _SPACES.sub(" ", text)
+    written = list(year.finditer(text))
+    return [found.group() for match in re.finditer(word, text) for found in written
+            if match.start() - _YEAR_REACH <= found.start() and found.end() <= match.end() + _YEAR_REACH]
 
 
 def _posted_year(posted_date: object) -> int | None:
@@ -733,11 +931,19 @@ def _posted_year(posted_date: object) -> int | None:
     return int(match.group(1)) if match else None
 
 
-def _conditions(data: dict, evidence: list[dict]) -> tuple[list[dict], list[dict]]:
+def _item_letter(name: str) -> str | None:
+    """순위 표의 목에서 나온 경로 이름('사. 65세 이상 직계존속 부양자')의 목 글자."""
+    match = _ITEM_NAME.match(name)
+    return match[1] if match else None
+
+
+def _conditions(data: dict, evidence: list[dict], split_targets: dict[int, list[str]]) -> tuple[list[dict], list[dict]]:
     """요약을 applicationCondition 합치기 형식으로 바꾼다. 대상은 그 경로가 속한 공급대상(supplyTarget)이라
-    하위 경로(대학생 계층의 취업준비생)의 요약도 공급표 대상(대학생)에 붙는다. 요약의 근거는 그 묶음 첫 근거다."""
+    하위 경로(대학생 계층의 취업준비생)의 요약도 공급표 대상(대학생)에 붙는다. 소득에 따라 임대조건이 갈리는 경로는 속한 대상마다 붙는다.
+    요약의 근거는 그 묶음 첫 근거다. name은 요약을 다 싣지 못할 때 대신 쓰는 대상 이름이고, 임대조건 칸에서 군을 읽은 공고에만 둔다."""
     groups = [(None, "eligibility.common", data["common"])] + [
-        (target["supplyTarget"], f"eligibility.targets[{index}]", target) for index, target in enumerate(data["targets"])]
+        (name, f"eligibility.targets[{index}]", target) for index, target in enumerate(data["targets"])
+        for name in split_targets.get(index, [target["supplyTarget"]])]
     conditions, condition_evidence = [], []
     for target, path, group in groups:
         if not group["summary"]:
@@ -745,7 +951,10 @@ def _conditions(data: dict, evidence: list[dict]) -> tuple[list[dict], list[dict
         source = next((item for item in evidence if item["path"].startswith(path + ".")), None)
         if source:
             condition_evidence.append({**source, "path": f"applicationConditions[{len(conditions)}]"})
-        conditions.append({"target": target, "condition": group["summary"]})
+        condition = {"target": target, "condition": group["summary"]}
+        if split_targets and target is not None:
+            condition["name"] = _ITEM_NAME.sub("", group["target"])
+        conditions.append(condition)
     return conditions, condition_evidence
 
 

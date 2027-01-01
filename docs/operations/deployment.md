@@ -235,11 +235,119 @@ python3 -B scripts/rollback-bluegreen.py \
 6. 마이그레이션이 중간에 실패하면 앞서 커밋된 버전 때문에 이전 백엔드도 정상 동작하지 않을 수 있다. 고친 릴리스로 전방 수정하거나
    백엔드를 멈춘 뒤 4의 백업을 복원하고 이전 이미지를 다시 연결한다. 복원은 백업 이후 쓰기를 잃으므로 그 범위를 먼저 확인한다.
 
+### 공고 단지 연결 표 다시 맞추기
+
+`V20261227_03`은 공고 단지의 연결을 `announcement_complexes.housing_complex_id`에서 `announcement_complex_links`로 옮긴다. 두 색상이 함께
+떠 있는 동안 이전 백엔드로 들어온 연결은 옛 열에만 적히고 새 백엔드는 읽지 않는다. 이 마이그레이션을 처음 적용한 배포에서는 이전 백엔드가
+완전히 멈춘 직후, 롤백했다가 다시 배포했을 때도 같은 때에 아래를 한 번 실행한다. 옛 열에 값이 있으면 표보다 옛 열이 최신이다. 새 백엔드는 한 곳만
+이은 공고 단지의 옛 열과 표에 같은 단지를 적으므로, 둘이 다르면 이전 백엔드가 이은 것이다.
+
+```sql
+BEGIN;
+-- 이전 백엔드가 이었거나 다른 단지로 바꾼 공고 단지
+DELETE FROM announcement_complex_links link USING announcement_complexes complex
+WHERE link.announcement_complex_id = complex.id AND complex.housing_complex_id IS NOT NULL
+  AND link.housing_complex_id <> complex.housing_complex_id;
+INSERT INTO announcement_complex_links (announcement_complex_id, housing_complex_id)
+SELECT id, housing_complex_id FROM announcement_complexes WHERE housing_complex_id IS NOT NULL
+ON CONFLICT DO NOTHING;
+-- 이전 백엔드가 푼 공고 단지. 옛 열이 비었는데 표에 두 곳 이상이면 새 백엔드가 여러 곳에 이은 것이므로 둔다.
+DELETE FROM announcement_complex_links link USING announcement_complexes complex
+WHERE link.announcement_complex_id = complex.id AND complex.housing_complex_id IS NULL
+  AND (SELECT count(*) FROM announcement_complex_links other WHERE other.announcement_complex_id = complex.id) = 1;
+COMMIT;
+```
+
+### 이전 백엔드가 멈춘 뒤 신청자격 값 다시 맞추기
+
+두 색상이 함께 떠 있는 동안 이전 백엔드는 예전 기준으로 회원 정보와 신청자격을 저장한다. 아래 두 마이그레이션을 처음 적용한 배포에서는 이전 백엔드가
+완전히 멈춘 직후, 롤백했다가 다시 배포했을 때도 같은 때에 `backend/src/main/resources/db/migration/`의 두 파일을 한 번 더 실행한다. 예전 값이 남은 행만 고르므로 다시 실행해도 된다.
+
+| 파일 | 다시 맞추는 값 |
+|---|---|
+| `V20261222_01` | '미혼'만 받게 저장된 신청자격을 '미혼 또는 한부모'로 바꾼다 |
+| `V20261227_01` | 부부인데 가족 수가 1명인 답을 비워 그 회원을 다시 판정한다 |
+
+```shell
+psql --single-transaction -v ON_ERROR_STOP=1 -f <마이그레이션 파일>
+```
+
+### 새 수집과 알림을 쓴 뒤 이전 버전으로 되돌리기
+
+이전 버전은 평면도(`V20261228_03`)·지난 모집 결과(`V20261228_05`)·관리비(`V20261228_08`) 수집의 실행 유형을 모른다. 그 수집이 실행 중인 채
+되돌리면 이전 버전이 중단된 실행을 정리하지 못해 새 수집을 시작하지 못한다. `내 조건에 맞는 공고` 알림은 받을 회원이 정해져 있는데, 이전 버전은
+이를 읽지 못해 그 단지·지역을 구독한 회원 모두에게 새 공고 알림으로 보낸다.
+
+`자동 수집·추출`을 끄고 실행 중인 수집이 없는지 확인한 뒤, 되돌리기 직전에 아래를 한 번 실행한다.
+
+```sql
+BEGIN;
+DELETE FROM data_pipeline_executions
+WHERE type IN ('FLOOR_PLAN_COLLECTION', 'RECRUITMENT_RESULT_COLLECTION', 'MAINTENANCE_FEE_COLLECTION');
+DELETE FROM external_data_collection_failures
+WHERE source IN ('LH_ANNOUNCEMENT_PAGE', 'LH_RECRUITMENT_RESULT', 'KAPT_COMPLEX', 'KAPT_MAINTENANCE_FEE');
+UPDATE notification_outbox_events SET status = 'SKIPPED'
+WHERE status = 'PENDING' AND event_key LIKE 'ELIGIBLE_DISCOVERY:%';
+COMMIT;
+```
+
+받은 평면도·관리비·모집 결과는 지우지 않으며 이전 버전은 읽지 않는다. 매입임대 주택목록을 저장했다면 아래 절차도 함께 따른다.
+
+### 매입임대를 저장한 뒤 이전 버전으로 되돌리기
+
+`V20261227_02` 이전의 백엔드는 공급유형 `PURCHASED_RENTAL`을 모른다. 매입임대 공고나 건물이 하나라도 있으면 그 행이 든 공고 목록, 단지 목록과
+지도가 통째로 실패하고, 롤백 도구도 공고 조회에 실패해 전환하지 않는다.
+이전 버전에서는 매입임대가 '기타'로 보이고 집별 면적과 금액은 보이지 않는다. 저장한 집은 지우지 않는다.
+
+1. 운영 홈의 `자동 수집·추출`을 끄고, 새 버전을 다시 배포해 공급유형을 되돌릴 때까지 켜지 않는다. 이전 버전은 매입임대 공고문도 AI로 추출하고, 자동 공개가 켜져 있으면 판정을
+   통과하면 건설임대 공급표로 공개한다. 그동안 다른 공고의 자동 수집·추출도 멈춘다.
+2. 관리자 저장을 멈추고, 되돌리기 직전에 아래를 한 번 실행한다. 도로명주소와 이름이 같은 '기타' 단지가 있으면 중복 제약으로 전체가 취소되니, 오류에 나온
+   단지를 먼저 확인한다.
+
+```sql
+BEGIN;
+CREATE TABLE IF NOT EXISTS purchased_rental_rollback (source TEXT NOT NULL, id BIGINT NOT NULL, PRIMARY KEY (source, id));
+INSERT INTO purchased_rental_rollback
+SELECT 'announcements', id FROM announcements WHERE supply_type IN ('PURCHASED_RENTAL', '매입임대')
+UNION ALL
+SELECT 'housing_complexes', id FROM housing_complexes WHERE supply_type IN ('PURCHASED_RENTAL', '매입임대')
+ON CONFLICT DO NOTHING;
+UPDATE announcements SET supply_type = 'ETC'
+WHERE id IN (SELECT id FROM purchased_rental_rollback WHERE source = 'announcements');
+UPDATE housing_complexes SET supply_type = 'ETC'
+WHERE id IN (SELECT id FROM purchased_rental_rollback WHERE source = 'housing_complexes');
+COMMIT;
+```
+
+새 버전을 다시 배포해 이전 백엔드가 멈춘 뒤에는 공급유형을 되돌리고, 위의 [공고 단지 연결 표 다시 맞추기](#공고-단지-연결-표-다시-맞추기)도 실행한다.
+그다음 `자동 수집·추출`을 다시 켠다.
+
+```sql
+BEGIN;
+UPDATE announcements SET supply_type = 'PURCHASED_RENTAL'
+WHERE supply_type = 'ETC' AND id IN (SELECT id FROM purchased_rental_rollback WHERE source = 'announcements');
+UPDATE housing_complexes SET supply_type = 'PURCHASED_RENTAL'
+WHERE supply_type = 'ETC' AND id IN (SELECT id FROM purchased_rental_rollback WHERE source = 'housing_complexes');
+DROP TABLE purchased_rental_rollback;
+COMMIT;
+```
+
 ## 배포 실패 시
 
 Actions의 실패 단계와 서버의 실제 브랜치·커밋·컨테이너 상태·로그를 확인한다.
 Git 갱신 실패, 빌드 실패와 healthcheck 실패를 구분하며 비밀값이나 전체 환경변수를 출력하지 않는다.
 컨테이너를 일괄 내리거나 볼륨을 삭제해 해결하지 않는다.
+
+백엔드 로그에 `canceling statement due to lock timeout`(SQL State `55P03`)이 있으면 다른 세션이 쥔 테이블 때문에
+마이그레이션이 5초 안에 락을 얻지 못한 것이다. 그 마이그레이션은 롤백된다.
+후보의 첫 기동이 실패하거나 180초 안에 준비되지 못하면 배포 도구가 후보를 멈추고 경로는 그대로 둔다. 배포가 실패한 뒤에 후보가 혼자 재시도하다 마이그레이션을 적용해
+이전 백엔드가 쓰는 스키마를 바꾸지 않게 하기 위해서다. 오류에 `is still running`이 있으면 후보를 멈추지 못한 것이므로 먼저 직접 멈춘다.
+후보를 멈췄어도 그 전에 끝난 마이그레이션과 멈추기까지 최대 40초 사이에 끝난 마이그레이션은 적용된 채 남는다. `flyway_schema_history`에서 어디까지 적용됐는지
+확인하고, 이전 백엔드가 그 스키마에서 동작하는지 본다. 끝나지 못한 파일은 롤백된다. 한 문장이 DB 소켓 시간 제한(기본 120초)을 넘거나
+기동까지 합쳐 180초를 넘는 파일은 다시 배포해도 끝나지 않으므로 나눈다.
+다시 배포하기 전에 주 DB의 `pg_stat_activity`에서 오래 열린 트랜잭션(`xact_start`)을 찾아 원인을 확인한다.
+이 설정이 들어간 백엔드가 연 세션은 앱 서버가 연결을 닫지 못하고 죽어도 DB가 약 90초 뒤에, 트랜잭션을 연 채 멈춘 세션은 5분 뒤에 끊는다.
+그 전 버전 백엔드나 psql 같은 다른 도구가 연 세션은 남으므로 직접 확인해 정리한다.
 
 이미 적용된 마이그레이션은 파일·이력·checksum을 임의로 바꾸거나 repair하지 않는다.
 앱만 이전 버전으로 되돌릴 수 있는지는 각 기능의 호환성·복구 절차와 대상 DB 상태로 판단한다.

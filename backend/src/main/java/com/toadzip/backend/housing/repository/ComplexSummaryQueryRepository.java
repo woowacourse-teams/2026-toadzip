@@ -10,10 +10,13 @@ import jakarta.persistence.Query;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.EnumMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -41,6 +44,9 @@ public class ComplexSummaryQueryRepository {
               AND (:region = '' OR c.province_code = :region OR c.city_county_district_code = :region)
             """ + " AND (:verification = '' OR (" + ComplexVerificationSql.STATUS + ") = :verification)";
 
+    /** IN 목록은 비울 수 없어 늘 넣어 두는, 어느 단지도 갖지 않는 ID. */
+    private static final long NO_COMPLEX = 0;
+
     private static final String ADMIN_COUNTS_SQL = """
             SELECT COUNT(*) AS total, COUNT(*) FILTER (WHERE %s) AS recruiting,
                 COUNT(*) FILTER (WHERE h.latitude IS NULL OR h.longitude IS NULL) AS missing_coordinates%s
@@ -59,16 +65,18 @@ public class ComplexSummaryQueryRepository {
         this.sqlBuilder = sqlBuilder;
     }
 
+    /** @param within 이 단지들 안에서만 찾는다. null이면 모든 단지 */
     public Page<HousingComplex> searchAdmin(AdminSearch search, String verification, boolean recruiting,
-            boolean missingCoordinates, LocalDate today) {
+            boolean missingCoordinates, Collection<Long> within, LocalDate today) {
         String where = ADMIN_SEARCH_FROM
                 + " AND (:recruiting = false OR " + ComplexRecruitingSql.predicate("c") + ")"
-                + " AND (:missingCoordinates = false OR c.latitude IS NULL OR c.longitude IS NULL)";
+                + " AND (:missingCoordinates = false OR c.latitude IS NULL OR c.longitude IS NULL)"
+                + " AND (:anywhere = true OR c.id IN (:within))";
         Query count = bindAdmin(entities.createNativeQuery("SELECT count(*)" + where), search, verification,
-                recruiting, missingCoordinates, today);
+                recruiting, missingCoordinates, within, today);
         Query query = bindAdmin(entities.createNativeQuery("SELECT c.*" + where
                 + " ORDER BY c.created_at DESC NULLS LAST, c.id DESC", HousingComplex.class), search, verification,
-                recruiting, missingCoordinates, today);
+                recruiting, missingCoordinates, within, today);
         query.setFirstResult(search.page() * search.pageSize()).setMaxResults(search.pageSize());
         @SuppressWarnings("unchecked")
         List<HousingComplex> items = query.getResultList();
@@ -77,13 +85,18 @@ public class ComplexSummaryQueryRepository {
     }
 
     private Query bindAdmin(Query query, AdminSearch search, String verification, boolean recruiting,
-            boolean missingCoordinates, LocalDate today) {
+            boolean missingCoordinates, Collection<Long> within, LocalDate today) {
+        Set<Long> complexIds = new HashSet<>(Set.of(NO_COMPLEX));
+        if (within != null) {
+            complexIds.addAll(within);
+        }
         return query.setParameter("keyword", search.pattern()).setParameter("identifier", search.identifier())
                 .setParameter("provider", search.providerCode()).setParameter("providerLegacy", search.providerLegacy())
                 .setParameter("rental", search.rentalCode()).setParameter("rentalLegacy", search.rentalLegacy())
                 .setParameter("region", search.regionCode()).setParameter("deleted", search.deleted())
                 .setParameter("review", search.review()).setParameter("verification", verification)
                 .setParameter("recruiting", recruiting).setParameter("missingCoordinates", missingCoordinates)
+                .setParameter("anywhere", within == null).setParameter("within", complexIds)
                 .setParameter("today", today);
     }
 
@@ -141,6 +154,7 @@ public class ComplexSummaryQueryRepository {
                 resultSet.getString("image_url"),
                 resultSet.getString("province_code"),
                 resultSet.getString("city_county_district_code"),
+                resultSet.getString("legal_dong_code"),
                 resultSet.getString("rental_type"),
                 resultSet.getString("agency_code"),
                 resultSet.getBigDecimal("latitude"),

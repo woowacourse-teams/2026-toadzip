@@ -1,5 +1,5 @@
 .dialog { position: fixed; width: min(680px, calc(100vw - 32px)); max-width: none; max-height: calc(100dvh - 32px); padding: 0; border: 1px solid var(--ds-color-divider); border-radius: 16px; background: var(--ds-color-surface); color: var(--ds-color-text); font-family: var(--ds-font-family-ui); overflow: auto; overscroll-behavior: contain; }
-.dialog::backdrop { background: rgb(20 30 25 / 40%); }
+.dialog::backdrop { background: var(--ds-color-scrim); }
 .main { padding: 32px; }
 .close { position: absolute; top: 12px; right: 12px; }
 .heading { margin-bottom: var(--ds-space-7); }

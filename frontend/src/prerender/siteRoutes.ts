@@ -2,7 +2,8 @@
 export const SITE_ORIGIN = 'https://bokduckbang.com'
 
 // 색인 대상. 빌드 시 프리렌더하고 sitemap에 넣는다.
-export const PUBLIC_ROUTES = ['/', '/explore', '/privacy'] as const
+// 첫 주소(`/`)는 nginx/app.conf가 `/explore`로 보내므로 넣지 않는다.
+export const PUBLIC_ROUTES = ['/explore', '/privacy'] as const
 
 // 로그인·관리·개인 설정 화면. robots.txt로 크롤링을 막고 nginx가 noindex 헤더를 붙인다.
 // 각 항목은 그 경로와 하위 경로를 포함한다.

@@ -217,6 +217,27 @@ it('마이페이지 진입은 URL에서 소비된 현재 지도 카메라도 보
   expect(sessionStorage.getItem('toadzip:last-explore-path')).toBe('/explore?boundaryRegionCode=11&mapLat=37.5&mapLng=127&mapZoom=14')
 })
 
+it('알림에서 공고를 열고 돌아오면 보관함이 다시 불러오지 않고 보던 그대로 열린다', async () => {
+  const { NotificationInboxContext } = await import('../../notifications/NotificationInboxContext')
+  const { useNavigate } = await import('react-router')
+  const item = { id: '9', announcementId: 398, title: '새 공고가 올라왔어요', content: null, createdAt: '2026-12-15T09:00:00Z', readAt: null, targetAvailable: true }
+  const repository = { list: vi.fn().mockResolvedValue({ items: [item], nextCursor: null, readThrough: '9', totalCount: 1 }), read: vi.fn().mockResolvedValue(undefined) }
+  const context = { userId: '1', unreadCount: 1, error: null, repository: repository as never, revision: 0, invalidate: vi.fn(), sessionExpired: vi.fn() }
+  function Back() { const navigate = useNavigate(); return <button type="button" onClick={() => navigate(-1)}>뒤로</button> }
+  render(<MemoryRouter initialEntries={['/explore?boundaryRegionCode=11']}><NotificationInboxContext.Provider value={context}><UserSessionControl presentation="rail" sessionOverride="signed-in" /></NotificationInboxContext.Provider><LocationDisplay /><Back /></MemoryRouter>)
+  fireEvent.click(await screen.findByRole('button', { name: '알림 보관함' }))
+  fireEvent.click(await screen.findByRole('button', { name: /새 공고가 올라왔어요/ }))
+  await waitFor(() => expect(screen.getByLabelText('현재 주소')).toHaveTextContent('/announcements/398'))
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+
+  fireEvent.click(screen.getByText('뒤로'))
+  const inbox = await screen.findByRole('dialog', { name: '알림 보관함' })
+  expect(within(inbox).getByRole('button', { name: /새 공고가 올라왔어요/ })).toBeVisible()
+  expect(repository.list).toHaveBeenCalledOnce()
+  fireEvent.click(within(inbox).getByRole('button', { name: '알림 보관함 닫기' }))
+  expect(screen.getByLabelText('현재 주소').textContent).toBe('/explore?boundaryRegionCode=11')
+})
+
 it('알림 보관함의 읽지 않은 수는 아이콘 우상단 배지로 붙인다', async () => {
   const { NotificationInboxContext } = await import('../../notifications/NotificationInboxContext')
   const context = { userId: '1', unreadCount: 2, error: null, repository: {} as never, revision: 0, invalidate: vi.fn(), sessionExpired: vi.fn() }

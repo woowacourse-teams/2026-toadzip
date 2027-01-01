@@ -16,6 +16,7 @@ import com.toadzip.backend.housing.dto.response.HousingComplexListResponse;
 import com.toadzip.backend.housing.exception.HousingComplexNotFoundException;
 import com.toadzip.backend.housing.query.domain.ComplexSort;
 import com.toadzip.backend.housing.query.domain.MapBounds;
+import com.toadzip.backend.housing.maintenance.service.MaintenanceFeeReader;
 import com.toadzip.backend.housing.repository.ComplexDetailQueryRepository;
 import com.toadzip.backend.housing.repository.ComplexDetailRow;
 import com.toadzip.backend.housing.repository.CurrentAnnouncementRow;
@@ -40,6 +41,8 @@ public class HousingComplexQueryService {
 
     private final ComplexCurrentSupplies currentSupplies;
 
+    private final MaintenanceFeeReader maintenanceFees;
+
     private final HousingComplexCursorCodec cursorCodec;
 
     private final HousingComplexSearchRequestNormalizer requestNormalizer;
@@ -53,6 +56,7 @@ public class HousingComplexQueryService {
             ComplexDetailQueryRepository detailRepository,
             HousingComplexDetailMapper detailMapper,
             ComplexCurrentSupplies currentSupplies,
+            MaintenanceFeeReader maintenanceFees,
             HousingComplexSearchRequestNormalizer requestNormalizer,
             Clock clock
     ) {
@@ -61,6 +65,7 @@ public class HousingComplexQueryService {
         this.detailRepository = detailRepository;
         this.detailMapper = detailMapper;
         this.currentSupplies = currentSupplies;
+        this.maintenanceFees = maintenanceFees;
         this.cursorCodec = new HousingComplexCursorCodec();
         this.requestNormalizer = requestNormalizer;
         this.clock = clock;
@@ -72,7 +77,7 @@ public class HousingComplexQueryService {
             HousingComplexSearchRequestNormalizer requestNormalizer,
             Clock clock
     ) {
-        this(repository, summaryMapper, null, null, null, requestNormalizer, clock);
+        this(repository, summaryMapper, null, null, null, null, requestNormalizer, clock);
     }
 
     @Transactional(readOnly = true)
@@ -117,14 +122,16 @@ public class HousingComplexQueryService {
                 supplies.conditions(),
                 announcements,
                 supplies.targets(),
+                supplies.homes(),
                 supplies.unconfirmedAnnouncementIds(),
+                maintenanceFees.find(resolvedId),
                 today
         );
     }
 
     private ComplexSort normalizedSort(ComplexSort sort) {
         if (sort == null) {
-            return ComplexSort.LATEST_ANNOUNCEMENT;
+            return ComplexSort.RECRUITING_FIRST;
         }
         return sort;
     }
@@ -146,12 +153,22 @@ public class HousingComplexQueryService {
 
     private ComplexSummaryCursor cursorOf(ComplexSummaryRow row, ComplexSort sort) {
         return switch (sort) {
+            case RECRUITING_FIRST -> recruitingCursor(row);
             case LATEST_ANNOUNCEMENT -> dateCursor(sort, row.postedDate(), row.complexId());
             case DEPOSIT_ASC -> decimalCursor(sort, row.depositMin(), row.complexId());
             case MONTHLY_RENT_ASC -> decimalCursor(sort, row.monthlyRentMin(), row.complexId());
             case AREA_DESC -> decimalCursor(sort, row.exclusiveAreaMax(), row.complexId());
             case COMPLETION_DATE_DESC -> dateCursor(sort, row.completionDate(), row.complexId());
         };
+    }
+
+    private ComplexSummaryCursor recruitingCursor(ComplexSummaryRow row) {
+        ComplexSummaryCursor.RecruitingDateValue primaryValue = null;
+        if (row.postedDate() != null) {
+            boolean recruiting = row.applicationStatus() != null && !row.applicationStatus().isFinished();
+            primaryValue = new ComplexSummaryCursor.RecruitingDateValue(recruiting, row.postedDate());
+        }
+        return new ComplexSummaryCursor(ComplexSort.RECRUITING_FIRST, primaryValue, row.complexId());
     }
 
     private ComplexSummaryCursor dateCursor(ComplexSort sort, LocalDate value, long complexId) {

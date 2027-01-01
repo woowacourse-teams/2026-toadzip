@@ -5,15 +5,19 @@
   font-family: var(--ds-font-family-ui);
 }
 .dialog[open] { display: flex; flex-direction: column; }
-.dialog::backdrop { background: rgb(17 32 25 / 42%); }
+.dialog::backdrop { background: var(--ds-color-scrim); }
 .header { flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; padding: 20px 20px 12px 28px; }
-.header h2 { margin: 0; font-size: 18px; font-weight: 700; }
-.close { display: grid; place-items: center; width: 44px; height: 44px; padding: 10px; border: 0; border-radius: 50%; background: transparent; color: var(--ds-color-label); cursor: pointer; }
-.close svg { width: 22px; height: 22px; }
+.header h2 { margin: 0; font-size: var(--ds-text-title); font-weight: 700; }
+.close { display: grid; place-items: center; width: 44px; height: 44px; padding: 10px; border: 0; border-radius: 50%; background: transparent; color: var(--ds-color-text); cursor: pointer; }
+.close svg { width: 24px; height: 24px; }
 .close:hover { background: var(--ds-color-surface-subtle); }
-.tabs { flex-shrink: 0; display: flex; gap: 4px; margin: 4px 28px 0; padding: 4px; background: var(--ds-color-surface-subtle); border-radius: 12px; }
-.tabs button { flex: 1; min-height: 44px; border: 0; border-radius: 9px; background: transparent; color: var(--ds-color-muted); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
-.tabs button[aria-selected='true'] { background: var(--ds-color-brand); color: var(--ds-color-on-brand); }
+.tabs { flex-shrink: 0; display: flex; gap: 18px; margin: 0 28px; border-bottom: 1px solid var(--ds-color-divider); }
+.tabs button { position: relative; min-height: 44px; padding: 0; border: 0; background: transparent; color: var(--ds-color-label); font: inherit; font-size: var(--ds-text-section); font-weight: 500; cursor: pointer; }
+.tabs button[aria-selected='true'] { color: var(--ds-color-text); font-weight: 700; }
+/* 다른 화면의 탭과 같은 밑줄 모양 */
+.tabs button::after { position: absolute; inset: auto 0 0; height: 2px; background: var(--ds-color-text); content: ''; transform: scaleX(0); transition: transform 180ms ease-out; }
+.tabs button[aria-selected='true']::after { transform: scaleX(1); }
+@media (prefers-reduced-motion: reduce) { .tabs button::after { transition: none; } }
 .panel { box-sizing: border-box; flex: 1 1 auto; min-height: 0; height: min(480px, 55dvh); overflow-y: auto; overscroll-behavior: contain; --inbox-scroll-padding: 24px; padding: var(--inbox-scroll-padding) 28px; }
 .panel[hidden] { display: none; }
 /* 보관함만 여는 창은 탭이 없어 제목 바로 아래에 목록 도구가 오므로 위 여백을 줄인다. */
@@ -23,7 +27,7 @@
 .illustration svg { width: 36px; height: 36px; }
 .preparation h3 { margin: 0; color: var(--ds-color-label); font-size: 16px; font-weight: 500; line-height: 1.6; }
 .footer { flex-shrink: 0; display: grid; padding: 16px 28px 24px; border-top: 1px solid var(--ds-color-divider); background: var(--ds-color-surface); }
-.confirm { min-height: 48px; border: 0; border-radius: 12px; background: var(--ds-color-brand); color: var(--ds-color-on-brand); font: inherit; font-weight: 700; cursor: pointer; }
+.confirm { min-height: var(--ds-control-height-lg); border: 0; border-radius: var(--ds-radius-control); background: var(--ds-color-brand); color: var(--ds-color-on-brand); font: inherit; font-weight: 700; cursor: pointer; }
 .confirm:hover { background: var(--ds-color-brand-hover); }
 .dialog :is(button,a):focus-visible { outline: 2px solid var(--ds-color-action); outline-offset: 3px; }
 .account { overflow-y: auto; display: flex; flex-direction: column; gap: 0; padding: 4px 28px 28px; }
@@ -35,9 +39,20 @@
   .preparation { min-height: 100%; }
 }
 @media (max-width: 767px), (hover: none) and (pointer: coarse) {
-  .dialog { width: 100%; max-width: none; max-height: calc(100dvh - 24px); margin: auto 0 0; border-radius: 24px 24px 0 0; border-bottom: 0; padding-bottom: env(safe-area-inset-bottom); }
-  .header { padding: 16px 16px 8px 24px; }
-  .tabs { margin-inline: 24px; }
-  .panel { padding-inline: 24px; }
-  .footer { padding: 16px 24px 24px; }
+  .dialog { width: 100%; max-width: none; height: 100dvh; max-height: none; margin: 0; border: 0; border-radius: 0; padding-bottom: env(safe-area-inset-bottom); }
+  .header { padding: 12px 8px 4px 20px; }
+  .tabs { margin-inline: 20px; }
+  .panel { height: auto; padding-inline: 20px; }
+  .footer { padding: 16px 20px 24px; }
 }
+
+.dialog[data-panel] .footer { padding: 0 20px; border: 0; }
+/* 넓은 화면의 보관함은 다른 목록처럼 왼쪽 메뉴 옆에 붙은 패널로 연다. */
+@media (min-width: 768px) and (not ((hover: none) and (pointer: coarse))) {
+  .dialog[data-panel] { width: var(--explorer-column-width, 420px); max-width: none; height: 100dvh; max-height: none; margin: 0 0 0 var(--explorer-rail-width, 72px); border: 0; border-radius: 0; box-shadow: 6px 0 24px rgb(26 39 51 / 8%); animation: slide 180ms ease-out; --dialog-leave-to: translateX(-12px); }
+  .dialog[data-panel]::backdrop { background: transparent; }
+  .dialog[data-panel] .header { padding: 16px 12px 4px 20px; }
+  .dialog[data-panel] .panel { height: auto; padding-inline: 20px; }
+  @keyframes slide { from { opacity: 0; transform: translateX(-12px); } }
+}
+@media (prefers-reduced-motion: reduce) { .dialog[data-panel] { animation: none; } }

@@ -81,6 +81,14 @@ public class AgencyAnnouncementRefiner {
             return Result.held(Kind.TRASHED);
         }
         AgencyAnnouncementSnapshot snapshot = translation.snapshot();
+        if (existing.isEmpty() && translation.continuesOnly()) {
+            if (!revisionLinker.isRevision(snapshot.name(), revisionRule)) {
+                return Result.held(Kind.NOT_STARTED);
+            }
+            if (!revisionLinker.hasOriginal(key.agency(), snapshot.name(), snapshot.postedDate(), revisionRule)) {
+                return Result.waitingForOriginal();
+            }
+        }
         if (existing.isEmpty() && !identifies(snapshot)) {
             return Result.held(Kind.VALUES_MISSING);
         }
@@ -122,13 +130,18 @@ public class AgencyAnnouncementRefiner {
      * @param announcement 만들거나 이어받은 공고. 건너뛰었으면 null이다.
      * @param changed 이어받은 공고의 값이 원천으로 바뀌었는지
      * @param reviewNewlyRequired 이번 정제가 원천 확인을 새로 켰는지
-     * @param link 정정 연결을 시도한 결과. 건너뛰었으면 null이다.
+     * @param link 정정 연결을 시도한 결과. 원공고를 기다리느라 만들지 않은 정정·취소공고는 UNLINKED이고, 그 밖에 건너뛰었으면 null이다.
      */
     record Result(Kind kind, Announcement announcement, boolean changed, boolean reviewNewlyRequired,
             LinkResult link) {
 
         private static Result held(Kind kind) {
             return new Result(kind, null, false, false, null);
+        }
+
+        /** 원공고가 아직 없어 만들지 않은 정정·취소공고. 못 이은 공고로 남겨 원공고가 정제된 뒤 다시 시도한다. */
+        private static Result waitingForOriginal() {
+            return new Result(Kind.NOT_STARTED, null, false, false, LinkResult.UNLINKED);
         }
     }
 
@@ -137,6 +150,8 @@ public class AgencyAnnouncementRefiner {
         ADOPTED,
         /** 따르는 공고가 모두 휴지통이다. */
         TRASHED,
+        /** 이미 있는 공고에만 쓸 번역인데 이어 갈 공고가 없다. */
+        NOT_STARTED,
         /** 새 공고를 만들 공고명·게시일·원문 URL이 없다. */
         VALUES_MISSING
     }

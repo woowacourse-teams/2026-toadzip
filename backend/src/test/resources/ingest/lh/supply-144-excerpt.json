@@ -1,0 +1,53 @@
+[
+  {
+    "dsSch": [
+      {
+        "PAN_ID": "2015122300020902",
+        "CCR_CNNT_SYS_DS_CD": "03",
+        "SPL_INF_TP_CD": "144",
+        "UPP_AIS_TP_CD": "13",
+        "AIS_TP_CD": "26"
+      }
+    ]
+  },
+  {
+    "dsList01Nm": [
+      {
+        "HTY_DS_NM": "주택형",
+        "SGG_NM": "지역명",
+        "DNG_HS_ADR": "주택정보",
+        "LTR_SPL_RMNO": "공급호수",
+        "QUP_CNT": "모집인원"
+      }
+    ],
+    "resHeader": [
+      {
+        "RS_DTTM": "20261227050652",
+        "SS_CODE": "Y"
+      }
+    ],
+    "dsList01": [
+      {
+        "HTY_DS_NM": "60㎡ 미만",
+        "DNG_HS_ADR": "경남 김해시(경보더숨시티)",
+        "SGG_NM": "경상남도 김해시",
+        "LTR_SPL_RMNO": "6",
+        "QUP_CNT": "18"
+      },
+      {
+        "HTY_DS_NM": "60~70㎡",
+        "DNG_HS_ADR": "경남 김해시(블루시티트리가)",
+        "SGG_NM": "경상남도 김해시",
+        "LTR_SPL_RMNO": "2",
+        "QUP_CNT": "10"
+      },
+      {
+        "HTY_DS_NM": "60~70㎡",
+        "DNG_HS_ADR": "경남 양산시(동양해봄채)",
+        "SGG_NM": "경상남도 양산시",
+        "LTR_SPL_RMNO": "23",
+        "QUP_CNT": "69"
+      }
+    ]
+  }
+]

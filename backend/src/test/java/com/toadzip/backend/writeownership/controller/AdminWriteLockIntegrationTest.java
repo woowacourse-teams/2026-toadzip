@@ -12,10 +12,7 @@ import com.toadzip.backend.housing.domain.HousingTypeFixtures;
 import com.toadzip.backend.notification.NotificationFixtures;
 import com.toadzip.backend.writeownership.repository.WriteOwnershipLock;
 import jakarta.persistence.EntityManager;
-import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.math.BigDecimal;
-import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
@@ -31,7 +28,6 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -69,12 +65,12 @@ class AdminWriteLockIntegrationTest {
     private static final Map<String, String> NO_LOCK_REQUIRED = Map.ofEntries(
             Map.entry("AdminAnnouncementController#registerAnnouncement",
                     "새 공고 행과 공급행만 만들고 고른 단지는 findByIdForUpdate로 잠근다. 단지 주택형은 만들지 않으며, "
-                            + "주택형을 만들거나 이름을 바꾸는 쓰기는 모두 쓰기 소유권 안에서만 돈다(ComplexHousingTypes)"),
+                            + "주택형을 만들거나 이름을 바꾸는 쓰기는 모두 단지 행을 먼저 잠근다(ComplexHousingTypes)"),
             Map.entry("AdminAnnouncementImportController#validate",
                     "읽기 검증만 하고 저장하지 않는다"),
             Map.entry("AdminAnnouncementImportController#register",
                     "새 공고 행과 공급행만 만들고 고른 단지는 findByIdForUpdate로 잠근다. 단지 주택형은 만들지 않으며, "
-                            + "주택형을 만들거나 이름을 바꾸는 쓰기는 모두 쓰기 소유권 안에서만 돈다(ComplexHousingTypes)"),
+                            + "주택형을 만들거나 이름을 바꾸는 쓰기는 모두 단지 행을 먼저 잠근다(ComplexHousingTypes)"),
             Map.entry("AdminAuthenticationController#logout",
                     "세션 로그아웃으로 수집 데이터와 무관"),
             Map.entry("AdminFeedbackController#process",
@@ -85,6 +81,8 @@ class AdminWriteLockIntegrationTest {
                     "사용자 권한 변경으로 수집 데이터와 무관"),
             Map.entry("AdminUserManagementController#revokeAdmin",
                     "사용자 권한 변경으로 수집 데이터와 무관"),
+            Map.entry("AnnouncementJsonCorrectionController#apply",
+                    "공고와 고른 단지를 findByIdForUpdate로 잠근 뒤 토큰을 다시 비교한다. 정제도 같은 공고 행을 잠그고 쓴다"),
             Map.entry("AnnouncementJsonCorrectionController#preview",
                     "미리보기만 하고 저장하지 않는다"),
             Map.entry("AnnouncementPdfExtractionController#request",
@@ -133,8 +131,12 @@ class AdminWriteLockIntegrationTest {
                     "IngestExecutionLockInterceptor가 /api/admin/ingest/** POST에서 잠금을 잡는다"),
             Map.entry("MyHomeAnnouncementCollectionController#collect",
                     "IngestExecutionLockInterceptor가 /api/admin/ingest/** POST에서 잠금을 잡는다"),
+            Map.entry("RecruitedHomeController#preview",
+                    "엑셀을 읽어 보여 주기만 하고 저장하지 않는다"),
             Map.entry("StreetViewPolicyController#update",
                     "로드뷰 운영 정책으로 수집 데이터와 무관"),
+            Map.entry("SupplyCorrectionController#apply",
+                    "공고와 고른 단지를 findByIdForUpdate로 잠근 뒤 토큰을 다시 비교한다. 정제도 같은 공고 행을 잠그고 쓴다"),
             Map.entry("SupplyCorrectionController#preview",
                     "미리보기만 하고 저장하지 않는다"),
             Map.entry("SupplyCorrectionController#complexResolutions",
@@ -250,7 +252,7 @@ class AdminWriteLockIntegrationTest {
 
     /**
      * 현재 버전 요청이면 잠금 없이 저장됐을 단지·주택형·공고 행과 관리자 변경 이력 건수. 접수 일정 교체도 공고 행의 접수 기간과 변경
-     * 이력 건수로 잡힌다. 품질 비교·공급표·JSON 보정·정정 공고 연결이 쓰는 테이블은 보지 않는다. 그 요청들은 가짜 토큰이나 맞지 않는
+     * 이력 건수로 잡힌다. 품질 비교·공고 단지 연결·정정 공고 연결이 쓰는 테이블은 보지 않는다. 그 요청들은 가짜 토큰이나 맞지 않는
      * PAN이라 잠금이 없어도 서비스가 거절하므로, 거기서는 409 응답이 유일한 근거다.
      */
     private String complexAndAnnouncementRows() {
@@ -296,7 +298,7 @@ class AdminWriteLockIntegrationTest {
         String complexes = "/api/admin/housing-complexes/";
         String announcements = "/api/admin/announcements/";
         return Stream.of(
-                // AdminHousingComplexController · AdminHousingTypeController
+                // AdminHousingComplexController · AdminHousingTypeController · AdminFloorPlanController · AdminKaptLinkController
                 endpoint("단지 수정", "AdminHousingComplexController#update", HttpMethod.PUT,
                         ids -> complexes + ids.complex(),
                         ids -> complexUpdate(ids.version()),
@@ -320,6 +322,27 @@ class AdminWriteLockIntegrationTest {
                 endpoint("주택형 복원", "AdminHousingTypeController#restoreHousingType", HttpMethod.POST,
                         ids -> complexes + ids.complex() + "/housing-types/" + ids.type()
                                 + "/restore?version=" + ids.version(),
+                        null,
+                        CONFLICT),
+                endpoint("주택형 평면도 정하기", "AdminFloorPlanController#decide", HttpMethod.PUT,
+                        ids -> complexes + ids.complex() + "/housing-types/" + ids.type() + "/floor-plans",
+                        ids -> "{\"version\":" + ids.version() + ",\"imageUrls\":[]}",
+                        CONFLICT),
+                endpoint("주택형 평면도 자동 연결", "AdminFloorPlanController#followRule", HttpMethod.DELETE,
+                        ids -> complexes + ids.complex() + "/housing-types/" + ids.type()
+                                + "/floor-plans?version=" + ids.version(),
+                        null,
+                        CONFLICT),
+                endpoint("단지 평면도 숨기기", "AdminFloorPlanController#hide", HttpMethod.PUT,
+                        ids -> complexes + ids.complex() + "/hidden-floor-plans",
+                        ids -> "{\"version\":" + ids.version() + ",\"imageUrls\":[]}",
+                        CONFLICT),
+                endpoint("K-apt 단지 정하기", "AdminKaptLinkController#decide", HttpMethod.PUT,
+                        ids -> complexes + ids.complex() + "/kapt-link",
+                        ids -> "{\"version\":" + ids.version() + ",\"kaptCode\":null}",
+                        CONFLICT),
+                endpoint("K-apt 단지 자동 연결", "AdminKaptLinkController#followRule", HttpMethod.DELETE,
+                        ids -> complexes + ids.complex() + "/kapt-link?version=" + ids.version(),
                         null,
                         CONFLICT),
                 endpoint("단지 복원", "AdminHousingComplexController#restore", HttpMethod.POST,
@@ -404,19 +427,15 @@ class AdminWriteLockIntegrationTest {
                         ids -> """
                                 {"snapshotToken":"x","housingComplexId":1}""",
                         STALE),
-                endpoint("공급표 적용", "SupplyCorrectionController#apply", HttpMethod.POST,
-                        ids -> announcements + ids.announcement() + "/supply-corrections",
-                        ids -> """
-                                {"correction":%s,"confirmationToken":"x"}""".formatted(supplyCorrection()),
+                // RecruitedHomeController
+                endpoint("공고 주택목록 저장", "RecruitedHomeController#replace", HttpMethod.PUT,
+                        ids -> announcements + ids.announcement() + "/homes",
+                        ids -> homeList(ids),
                         STALE),
-                // AnnouncementJsonCorrectionController
-                endpoint("JSON 보정 적용", "AnnouncementJsonCorrectionController#apply", HttpMethod.POST,
-                        ids -> announcements + ids.announcement() + "/json-corrections",
-                        ids -> """
-                                {"request":{"snapshotToken":"x","document":%s,"fields":[],"schedules":[],
-                                 "attachments":[],"correction":%s},"confirmationToken":"x"}"""
-                                .formatted(importDocument(), supplyCorrection()),
-                        CONFLICT),
+                endpoint("공고 주택목록 삭제", "RecruitedHomeController#clear", HttpMethod.DELETE,
+                        ids -> announcements + ids.announcement() + "/homes?version=" + ids.version(),
+                        null,
+                        STALE),
                 // AnnouncementApplicationScheduleController · AnnouncementRevisionController
                 endpoint("확인 접수 일정 교체", "AnnouncementApplicationScheduleController#replaceSchedules",
                         HttpMethod.PUT,
@@ -438,6 +457,14 @@ class AdminWriteLockIntegrationTest {
 
     private static String comparison(Ids ids) {
         return "/api/admin/quality/COMPLEX/" + ids.complex() + "/comparison";
+    }
+
+    private static String homeList(Ids ids) {
+        return """
+                {"version":%d,"publish":false,"reserveCounts":[],"buildings":[{"housingComplexId":%d}],
+                 "list":{"groups":[],"leaseColumns":[],"buildings":[{"address":"서울특별시 중구 세종대로 110"}],
+                  "homes":[{"building":0,"unitNumber":"301","exclusiveArea":26.5,"leases":[]}]}}"""
+                .formatted(ids.version(), ids.complex());
     }
 
     private static String complexUpdate(long version) {
@@ -475,21 +502,5 @@ class AdminWriteLockIntegrationTest {
         return """
                 {"snapshotToken":"%s","category":"MYHOME_COMPLEX","sourceKey":"1:HAPPY_HOUSING","evidenceNote":"확인"}"""
                 .formatted(TOKEN);
-    }
-
-    private static String supplyCorrection() {
-        return """
-                {"operationId":"%s","snapshotToken":"x","reason":"공식 공고문 확인",
-                 "sourceUrl":"https://example.com/notice.pdf",
-                 "sheet":{"housingTypes":[],"targets":[],"cells":[],"quotas":[],"leaseTerms":[]}}"""
-                .formatted(UUID.randomUUID());
-    }
-
-    private static String importDocument() {
-        try (var stream = new ClassPathResource("announcement/import-v1-valid.json").getInputStream()) {
-            return new String(stream.readAllBytes(), StandardCharsets.UTF_8);
-        } catch (IOException exception) {
-            throw new UncheckedIOException(exception);
-        }
     }
 }

@@ -94,10 +94,11 @@ def test_joined_type_values_point_at_each_housing_type():
     selected = table_pages(SHARED_COUNT_TABLE, page=2)
     result = model_supply(selected, answer(
         [housing_type(f"h{number}", label, [f"P2:T1:R{number}"], complexName="탑석 센트럴 자이", **area)
-         for number, label, area in ((3, "49A", {}), (4, "49B", {"exclusiveArea": 49.0}), (5, "49C", {}))], []))
+         for number, label, area in ((3, "49A", {}), (4, "49B", {"exclusiveArea": 49.0}), (5, "49C", {}))], [],
+        [winner(14, ("h3",), ("h4",), ("h5",), row="P2:T1:R3")]))
 
     assert [item["name"] for item in result.sheet["housingTypes"]] == ["49A", "49B", "49C"]
-    assert result.unresolved() == {"housingTypes[1].exclusiveArea"}
+    assert result.unresolved() - {f"cells[{at}].reserve" for at in range(3)} == {"housingTypes[1].exclusiveArea"}
 
 
 def rows(values: dict[str, dict]) -> pages.PromptPages:
@@ -141,9 +142,9 @@ def test_result_keeps_only_the_supply_sheet_and_paths_outside_it():
     top_paths = [item["path"] for name in ("evidence", "notApplicable") for item in result.tree[name]]
     top_paths += [item["path"] for item in result.tree["data"]["unresolvedFields"]]
     assert not [path for path in top_paths if path.startswith(("supplyRows", "sharedCounts"))]
-    # 표와 다른 모집수(99)는 버리고 미확인으로 둔다. 미확인과 근거는 공급표 안의 경로로만 싣는다.
-    assert readable(result.sheet)["quotas"] == []
-    assert "cells[0].winner" in result.unresolved()
+    # 표와 다른 모집수(99)는 그대로 두고 미확인으로 남긴다. 미확인과 근거는 공급표 안의 경로로만 싣는다.
+    assert readable(result.sheet)["quotas"] == [("WINNER", 99, ["26A/청년"])]
+    assert "quotas[0].count" in result.unresolved()
     assert {item["path"] for item in result.sheet["evidence"]} >= {"housingTypes[0]", "cells[0]"}
 
 
@@ -170,9 +171,9 @@ def test_types_sharing_one_count_stay_one_unit_through_merge_and_review():
         ("탑석 센트럴 자이", name) for name in ("49A", "49B", "49C")]
     every = ["49A/전체", "49B/전체", "49C/전체"]
     assert readable(sheet) == {"cells": every, "quotas": [("WINNER", 14, every), ("RESERVE", 56, every)],
-                               "leaseTerms": [(1000, None, every)]}
+                               "leaseTerms": [(1000, 50, every)]}
     assert tree["data"]["eligibility"]["targets"][0]["supplyTargetKeys"] == ["t0"]
-    # 원문에 없는 월임대료는 세 주택형이 함께 쓰는 임대조건 하나를 가리킨다. 근거는 주택형·칸마다 하나, 수량·임대조건은 하나씩이다.
+    # 원문에서 확인하지 못한 월임대료는 세 주택형이 함께 쓰는 임대조건 하나를 가리킨다. 근거는 주택형·칸마다 하나, 수량·임대조건은 하나씩이다.
     assert sheet["unresolvedFields"] == [
         {"path": "leaseTerms[0].monthlyRent", "reason": "추출한 수치가 같은 의미의 원문 표 열에서 확인되지 않음"}]
     assert [(item["path"], item["page"]) for item in sheet["evidence"]] == [

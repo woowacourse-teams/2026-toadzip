@@ -18,20 +18,43 @@ ROW_VALUES = {"P1:T1:R2": {"complexName": "Test", "housingType": "26A", "target"
 
 def check(owner, quote, selected, row_ids=("P1:T1:R2",), page=1, headings=None, confirmed=None):
     cite = Cite(owner, "", page, quote) if quote is not None else None
-    return source_check.check_source(owner, set(row_ids), cite, selected, headings, confirmed or {})
+    unit = owner if isinstance(owner, Unit) else Unit("Test", "26A", {})
+    return source_check.check_source(owner, unit, set(row_ids), cite, source_check.NamedRows(selected, headings or source_check.Headings({}, ()), [unit]), confirmed or {})
 
 
 @pytest.mark.parametrize("quote, reserve", [("26A 청년", 99), ("26A 청년 20", 26)])
-def test_count_not_in_the_same_meaning_source_cell_is_cleared_and_unresolved(quote, reserve):
+def test_count_not_in_the_same_meaning_source_cell_is_kept_and_unresolved(quote, reserve):
     # 99는 원문 행에 없고, 26은 원문 행의 다른 칸(주택형 26A)에만 있다. 예비자 칸은 20이다.
     entry = Entry("청년", {"reserveCount": reserve})
 
     findings, failure = check(entry, quote, source(ROW, ROW_VALUES))
 
-    assert entry.values["reserveCount"] is None
+    assert entry.values["reserveCount"] == reserve
     assert findings == [Finding(entry, "reserveCount", "추출한 수치가 같은 의미의 원문 표 열에서 확인되지 않음")]
-    # 근거는 확인됐으므로 경고할 사유는 없고, 값을 비운 사유는 미확인에만 남는다.
+    # 근거는 확인됐으므로 경고할 사유는 없고, 확인하지 못한 사유는 미확인에만 남는다.
     assert failure is None
+
+
+def test_converted_deposit_not_confirmed_is_left_empty():
+    # 전환보증금은 증액 한도다. 표에 '최대전환 시 보증금'(전환 뒤 총액)만 있으면 모델이 총액을 낼 수 있어 남기지 않는다(사용자 결정).
+    entry = Entry("청년", {"rentalDeposit": 1000, "convertedDeposit": 25856000})
+
+    findings, _ = check(entry, "26A 청년", source(ROW, ROW_VALUES))
+
+    assert entry.values == {"rentalDeposit": 1000, "convertedDeposit": None}
+    assert [finding.field for finding in findings] == ["rentalDeposit", "convertedDeposit"]
+
+
+def test_recruitment_count_with_reserves_added_is_left_empty():
+    # 모집수에 예비자를 넣지 않는다(사용자 결정). 원문 칸으로 '계'(2 + 41)임이 드러나는 43은 남기지 않고, 뜻을 모르는 40은 남긴다.
+    selected = source({"P1:T1:R2": "26A\t2\t41\t43"}, {"P1:T1:R2": {
+        "housingType": "26A", "supplyHouseholdCount": "2", "reserveCount": "41"}})
+    entries = [Entry("", {"supplyHouseholdCount": count}) for count in (43, 40)]
+
+    findings = [finding for entry in entries for finding in check(entry, "26A 2", selected)[0]]
+
+    assert [entry.values["supplyHouseholdCount"] for entry in entries] == [None, 40]
+    assert [finding.owner for finding in findings] == entries
 
 
 def test_names_must_match_their_meaningful_source_cells():
@@ -42,7 +65,7 @@ def test_names_must_match_their_meaningful_source_cells():
     unit_findings, _ = check(unit, "Test 26A", selected)
     entry_findings, _ = check(entry, "청년 20", selected)
 
-    assert (unit.complex_name, unit.name, entry.label) == ("", None, "")
+    assert (unit.complex_name, unit.name, entry.label) == ("Fake", "26B", "고령자")
     assert [(finding.owner, finding.field) for finding in unit_findings + entry_findings] == [
         (unit, "name"), (unit, "complexName"), (entry, "label")]
     # 예비자 수 20은 원문 칸과 같아 남는다.
@@ -70,7 +93,7 @@ def test_confirmed_value_is_checked_instead_of_the_source_cells():
     findings, _ = check(entry, "청년 20", selected, confirmed={"supplyHouseholdCount": 44, "reserveCount": None})
 
     assert unit.values["totalSupplyHouseholdCount"] == 44
-    assert entry.values == {"supplyHouseholdCount": 44, "reserveCount": None}
+    assert entry.values == {"supplyHouseholdCount": 44, "reserveCount": 20}
     assert [finding.field for finding in findings] == ["reserveCount"]
 
 
@@ -89,7 +112,7 @@ def test_complex_name_without_a_complex_column_must_be_the_nearest_heading_above
     findings = [finding for unit, row_id in zip(units, ["P4:T2:R5", "P4:T4:R4", "P4:T4:R4"])
                 for finding in check(unit, "55B-1", selected, [row_id], 4, headings)[0]]
 
-    assert [unit.complex_name for unit in units] == ["광주선운2 A-1블록", "광주선운2 A-3블록", ""]
+    assert [unit.complex_name for unit in units] == ["광주선운2 A-1블록", "광주선운2 A-3블록", "광주선운2 A-1블록"]
     assert findings == [Finding(units[2], "complexName", "추출한 값이 같은 의미의 원문 표 열에서 확인되지 않음")]
 
 
@@ -99,10 +122,10 @@ def test_heading_is_not_used_when_the_row_has_a_complex_cell():
                       {"P4:T2:R5": {"complexName": "광주선운2 A-3블록", "housingType": "55B-1"}},
                       {"P4:T2:R5": "■ 광주선운2 A-3블록\n55A 20\n■ 광주선운2 A-1블록"})
 
-    check(unit, "55B-1", selected, ["P4:T2:R5"], 4,
-          source_check.Headings(selected.supply_row_headings, ("광주선운2 A-1블록", "광주선운2 A-3블록")))
+    findings, _ = check(unit, "55B-1", selected, ["P4:T2:R5"], 4,
+                        source_check.Headings(selected.supply_row_headings, ("광주선운2 A-1블록", "광주선운2 A-3블록")))
 
-    assert unit.complex_name == ""
+    assert [finding.field for finding in findings] == ["complexName"]
 
 
 @pytest.mark.parametrize("name, expected", [
@@ -137,14 +160,14 @@ def test_two_spellings_of_one_block_count_as_one_heading_candidate():
     (("P1:T1:R2",), "26A 고령자", 1, "근거 인용을 지정한 원문 표 행에서 확인하지 못함"),
     (("P1:T1:R2",), "26A 청년", 4, "근거 쪽과 원문 표 행 ID의 쪽이 일치하지 않음"),
 ])
-def test_unsupported_evidence_clears_every_value_and_marks_each_one_unresolved(row_ids, quote, page, reason):
+def test_unsupported_evidence_marks_every_value_unresolved(row_ids, quote, page, reason):
     entry = Entry("청년", {"reserveCount": 20, "rentalDeposit": 46920000, "monthlyRent": None})
 
     findings, failure = check(entry, quote, source(ROW, ROW_VALUES), row_ids, page)
 
-    # 경고할 사유는 하나이고, 비운 값마다의 사유는 미확인에만 남는다.
+    # 경고할 사유는 하나이고, 값마다의 사유는 미확인에만 남는다.
     assert failure == reason
-    assert (entry.label, entry.values["reserveCount"], entry.values["rentalDeposit"]) == ("", None, None)
+    assert (entry.label, entry.values["reserveCount"], entry.values["rentalDeposit"]) == ("청년", 20, 46920000)
     assert findings == [Finding(entry, "", reason), Finding(entry, "label", f"{reason}; 문자열 원문을 확인하지 못함"),
                         Finding(entry, "reserveCount", f"{reason}; 수치 원문을 확인하지 못함"),
                         Finding(entry, "rentalDeposit", f"{reason}; 수치 원문을 확인하지 못함")]

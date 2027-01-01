@@ -5,6 +5,21 @@ export interface RecentComplex {
   readonly agencyCode?: string | null
   readonly agencyName?: string | null
   readonly rentalType?: string | null
+  /** 본 때의 금액·면적·모집 기간. 이 값이 없던 예전 기록은 이름과 주소만 보인다. */
+  readonly snapshot?: RecentComplexSnapshot
+}
+
+export interface RecentComplexSnapshot {
+  readonly depositMin: number | null
+  readonly depositMax: number | null
+  readonly monthlyRentMin: number | null
+  readonly monthlyRentMax: number | null
+  readonly exclusiveAreaMin: number | null
+  readonly exclusiveAreaMax: number | null
+  readonly applicationStartAt: string | null
+  readonly applicationEndAt: string | null
+  /** 모집 중이지만 이번 공고의 금액이 아닌지. 예전에 남긴 기록에는 없다. */
+  readonly pastAmounts?: boolean
 }
 
 export const RECENT_COMPLEXES_KEY = 'toadzip.recent-complexes.v1'
@@ -77,4 +92,15 @@ function isRecentComplex(value: unknown): value is RecentComplex {
     && (!('agencyCode' in value) || value.agencyCode === null || typeof value.agencyCode === 'string')
     && (!('agencyName' in value) || value.agencyName === null || typeof value.agencyName === 'string')
     && (!('rentalType' in value) || value.rentalType === null || typeof value.rentalType === 'string')
+    && (!('snapshot' in value) || isSnapshot(value.snapshot))
+}
+
+const SNAPSHOT_NUMBERS = ['depositMin', 'depositMax', 'monthlyRentMin', 'monthlyRentMax', 'exclusiveAreaMin', 'exclusiveAreaMax']
+const SNAPSHOT_DATES = ['applicationStartAt', 'applicationEndAt']
+
+function isSnapshot(value: unknown): value is RecentComplexSnapshot {
+  if (typeof value !== 'object' || value === null) return false
+  const fields = new Map<string, unknown>(Object.entries(value))
+  return SNAPSHOT_NUMBERS.every((key) => fields.get(key) === null || typeof fields.get(key) === 'number')
+    && SNAPSHOT_DATES.every((key) => fields.get(key) === null || typeof fields.get(key) === 'string')
 }

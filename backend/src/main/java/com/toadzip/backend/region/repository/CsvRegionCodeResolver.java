@@ -1,5 +1,6 @@
 package com.toadzip.backend.region.repository;
 
+import com.toadzip.backend.location.domain.RoadNumberAddress;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -10,9 +11,14 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
@@ -32,6 +38,10 @@ public final class CsvRegionCodeResolver implements RegionCodeResolver, RegionSe
     private static final int DISPLAY_NAME_INDEX = 3;
     private static final int LEGACY_REGION_CODE_INDEX = 0;
     private static final int CURRENT_REGION_CODE_INDEX = 1;
+    /** "경기도 수원시 장안구 파장동"처럼 시도·시·일반구·동을 모두 적은 이름의 낱말 수. */
+    private static final int LONGEST_NAME_WORDS = 4;
+    /** 광주광역시를 줄여 적은 '광주시 광산구 …'는 구가 이어진다. */
+    private static final Pattern GYEONGGI_GWANGJU = Pattern.compile("광주시\\s+(?!\\S+구(?:\\s|$)).+");
 
     private final Map<String, RegionSearchResult> canonicalRegions;
     private final Map<String, String> regionCodeAliases;
@@ -41,6 +51,8 @@ public final class CsvRegionCodeResolver implements RegionCodeResolver, RegionSe
     private final Set<String> registeredProvinceCodes;
     private final Map<String, RegionSearchResult> neighborhoods;
     private final Map<String, Set<String>> neighborhoodEquivalences;
+    private final Map<String, RegionSearchResult> regionsByName;
+    private final Map<String, Set<String>> provincesByDistrict;
 
     @Autowired
     CsvRegionCodeResolver(
@@ -55,6 +67,12 @@ public final class CsvRegionCodeResolver implements RegionCodeResolver, RegionSe
         regionCodeAliases = loadRegionCodeAliases(aliasResource, canonicalRegions);
         neighborhoods = NeighborhoodRegionCatalog.load(neighborhoodResource, canonicalRegions);
         neighborhoodEquivalences = NeighborhoodRegionCatalog.equivalentCodes(neighborhoods);
+        regionsByName = Stream.concat(canonicalRegions.values().stream(), neighborhoods.values().stream())
+                .collect(Collectors.toUnmodifiableMap(region -> withShortProvince(region.displayName()), Function.identity(),
+                        (first, second) -> first));
+        provincesByDistrict = canonicalRegions.values().stream().filter(region -> region.districtName() != null)
+                .collect(Collectors.groupingBy(region -> firstWord(region.districtName()),
+                        Collectors.mapping(RegionSearchResult::provinceName, Collectors.toUnmodifiableSet())));
         List<RegionSearchResult> allRegions = new ArrayList<>(createSearchResults(canonicalRegions));
         allRegions.addAll(neighborhoods.values());
         allRegions.sort(Comparator.comparing(region -> RegionDisplayOrder.key(region.regionCode())));
@@ -96,6 +114,63 @@ public final class CsvRegionCodeResolver implements RegionCodeResolver, RegionSe
             return Optional.empty();
         }
         return Optional.ofNullable(provinceCodeEquivalences.get(provinceCode));
+    }
+
+    @Override
+    public Optional<String> neighborhoodName(String legalDongCode) {
+        if (legalDongCode == null || !legalDongCode.matches("[0-9]{10}")) {
+            return Optional.empty();
+        }
+        String neighborhoodCode = legalDongCode.substring(0, 8) + "00";
+        return neighborhoodEquivalences.getOrDefault(neighborhoodCode, Set.of()).stream()
+                .map(neighborhoods::get).filter(Objects::nonNull).findFirst()
+                .map(region -> region.displayName().substring(region.displayName().lastIndexOf(' ') + 1));
+    }
+
+    @Override
+    public Optional<RegionSearchResult> findByAddress(String address) {
+        if (address == null) {
+            return Optional.empty();
+        }
+        List<String> words = List.of(withShortProvince(address.strip()).split("\\s+"));
+        return IntStream.iterate(Math.min(words.size(), LONGEST_NAME_WORDS), count -> count > 0, count -> count - 1)
+                .mapToObj(count -> regionsByName.get(String.join(" ", words.subList(0, count))))
+                .filter(Objects::nonNull).findFirst();
+    }
+
+    @Override
+    public String withProvince(String address) {
+        if (address == null || startsWithProvince(address.strip())) {
+            return address;
+        }
+        Set<String> provinces = provincesByDistrict.getOrDefault(firstWord(address.strip()), Set.of());
+        if (provinces.size() != 1) {
+            return address;
+        }
+        return provinces.iterator().next() + " " + address.strip();
+    }
+
+    /** 시도부터 적은 주소인지. 구 없이 적은 '광주시 경안로 1'은 광주광역시가 아니라 경기도 광주시다. */
+    private static boolean startsWithProvince(String address) {
+        return RoadNumberAddress.province(address).isPresent() && !GYEONGGI_GWANGJU.matcher(address).matches();
+    }
+
+    private static String firstWord(String value) {
+        return value.split("\\s+", 2)[0];
+    }
+
+    /**
+     * 맨 앞의 시도를 짧은 표기로 맞춘다. 공고문은 '광주광역시'나 '전라남도'처럼 합치기 전 이름이나 '서울'처럼 줄인 이름을 쓴다.
+     * '세종대로'처럼 도로명으로 시작하는 주소는 시도가 아니라 그대로 둔다.
+     */
+    private static String withShortProvince(String address) {
+        String[] parts = address.split("\\s+", 2);
+        if (!parts[0].matches("[가-힣]{2}|[가-힣]+[시도]")) {
+            return address;
+        }
+        return RoadNumberAddress.province(address)
+                .map(province -> parts.length == 1 ? province : province + " " + parts[1])
+                .orElse(address);
     }
 
     @Override

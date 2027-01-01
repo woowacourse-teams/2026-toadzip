@@ -13,6 +13,8 @@ import java.util.Optional;
  *     <li>마지막 성공 뒤 성공하지 못한 실행이 이어지면 마지막 실행에서 10분, 30분, 60분을 차례로 기다린다.</li>
  *     <li>여러 유형이 기다리면 가장 오래 성공하지 못한 유형 하나를 시작한다. 실행 잠금은 하나라서 한 번에 하나만 돈다.</li>
  *     <li>LH 공고 갱신은 전체 수집 간격 안에 전체 범위로 성공했으면 증분으로, 아니면 전체로 받는다.</li>
+ *     <li>평면도와 지난 모집 결과는 늘 증분으로 받는다. 여러 번 읽지 못해 멈춘 공고와 이미 받은 기준일의 자료는 관리자 실행만
+ *     다시 받는다.</li>
  * </ul>
  */
 public final class AutoCollectionPolicy {
@@ -51,6 +53,10 @@ public final class AutoCollectionPolicy {
     }
 
     private DataPipelineCollectionScope scopeOf(Instant now, AutoCollectionRecord record) {
+        if (record.type() == DataPipelineType.FLOOR_PLAN_COLLECTION
+                || record.type() == DataPipelineType.RECRUITMENT_RESULT_COLLECTION) {
+            return DataPipelineCollectionScope.INCREMENTAL;
+        }
         if (record.type() != DataPipelineType.ANNOUNCEMENT_SYNC) {
             return null;
         }

@@ -45,7 +45,7 @@ public class NotificationAudienceRepository {
 
     public Optional<String> visibleTitle(long announcementId, NotificationAudienceSnapshot snapshot) {
         String types = "('ORIGINAL','원공고')";
-        if (snapshot != null && snapshot.schedule() != null) {
+        if (snapshot != null && snapshot.includesCorrections()) {
             types = "('ORIGINAL','원공고','CORRECTION','정정공고')";
         }
         return jdbc.query("""
@@ -75,7 +75,8 @@ public class NotificationAudienceRepository {
         while (true) {
             List<String> candidates = jdbc.queryForList("""
                     SELECT DISTINCT target_id FROM notification_subscriptions
-                    WHERE target_type='REGION' AND target_id>? AND active ORDER BY target_id LIMIT 200
+                    WHERE target_type='REGION' AND target_id>? AND active AND NOT eligible_only
+                    ORDER BY target_id LIMIT 200
                     """, String.class, after);
             candidates.stream().filter(code -> regions.filterCodes(code).map(RegionCode::setOf)
                             .map(snapshot::matchesRegion).orElse(false))
@@ -113,7 +114,7 @@ public class NotificationAudienceRepository {
         // 발송마다 실행되므로 대상 목록을 배열 파라미터로 넘겨 SQL 문장을 고정한다(긴 IN 목록의 계획 수립 반복 방지).
         return Boolean.TRUE.equals(jdbc.queryForObject("""
                 SELECT EXISTS(SELECT 1 FROM notification_subscriptions WHERE user_id=? AND active
-                    AND expires_at>? AND activated_at<=?
+                    AND expires_at>? AND activated_at<=? AND NOT eligible_only
                     AND ((target_type='COMPLEX' AND target_id=ANY(?::varchar[]))
                         OR (target_type='REGION' AND target_id=ANY(?::varchar[]))))
                 """, Boolean.class, userId, Timestamp.from(now), Timestamp.from(occurredAt), complexIds,
@@ -137,7 +138,7 @@ public class NotificationAudienceRepository {
                 .addValue("complexes", complexIds).addValue("regions", nonEmptyTargets(snapshot.regions()));
         return new NamedParameterJdbcTemplate(jdbc).query("""
                 SELECT DISTINCT ON (s.user_id) s.user_id,s.target_type,s.target_id FROM notification_subscriptions s
-                WHERE s.active AND s.expires_at>:now AND s.activated_at<=:occurred
+                WHERE s.active AND s.expires_at>:now AND s.activated_at<=:occurred AND NOT s.eligible_only
                     AND s.user_id>:after AND s.user_id<=:upper
                     AND ((s.target_type='COMPLEX' AND s.target_id IN (:complexes))
                         OR (s.target_type='REGION' AND s.target_id IN (:regions)))
@@ -145,6 +146,20 @@ public class NotificationAudienceRepository {
                 LIMIT :limit
                 """, parameters, (row, index) -> new NotificationRecipient(row.getLong(1),
                         announcementContent(row.getString(2), row.getString(3))));
+    }
+
+    /** 회원이 '내 조건에 맞는 공고만' 받겠다고 한 관심 지역. 더 구체적인 지역부터 준다. */
+    public List<String> eligibleOnlyRegions(long userId, Instant occurredAt, Instant now) {
+        return jdbc.queryForList("""
+                SELECT target_id FROM notification_subscriptions
+                WHERE user_id=? AND target_type='REGION' AND eligible_only
+                    AND active AND expires_at>? AND activated_at<=?
+                ORDER BY length(target_id) DESC,target_id
+                """, String.class, userId, Timestamp.from(now), Timestamp.from(occurredAt));
+    }
+
+    public NotificationContent eligibleContent(String regionCode) {
+        return NotificationContent.eligible(regionCode, regionName(regionCode));
     }
 
     private NotificationContent announcementContent(String targetType, String targetId) {
@@ -164,7 +179,7 @@ public class NotificationAudienceRepository {
         }
         return Boolean.TRUE.equals(jdbc.queryForObject("""
                 SELECT EXISTS(SELECT 1 FROM notification_subscriptions WHERE user_id=? AND target_type=? AND target_id=?
-                    AND active AND expires_at>? AND activated_at<=?)
+                    AND active AND expires_at>? AND activated_at<=? AND NOT eligible_only)
                 """, Boolean.class, userId, content.targetType(), content.targetId(), Timestamp.from(now), Timestamp.from(occurredAt)));
     }
 

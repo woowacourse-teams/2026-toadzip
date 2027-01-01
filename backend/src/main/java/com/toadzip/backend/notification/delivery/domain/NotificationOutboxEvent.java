@@ -46,6 +46,10 @@ public class NotificationOutboxEvent {
     @Column(name = "recipient_upper_bound", nullable = true)
     private Long recipientUpperBound;
 
+    /** 회원 한 명에게만 보내는 알림의 회원. 단지·지역·일정 알림은 비어 있다. */
+    @Column(name = "recipient_user_id", nullable = true)
+    private Long recipientUserId;
+
     @Column(name = "next_attempt_at", nullable = false)
     private Instant nextAttemptAt;
 

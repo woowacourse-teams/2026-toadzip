@@ -10,12 +10,14 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.toadzip.backend.announcement.attachment.domain.AnnouncementAttachment;
 import com.toadzip.backend.announcement.attachment.domain.AttachmentType;
 import com.toadzip.backend.announcement.attachment.repository.AnnouncementAttachmentRepository;
+import com.toadzip.backend.announcement.complex.domain.AgencyComplex;
 import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.domain.AnnouncementFixture;
 import com.toadzip.backend.announcement.fixture.SupplySheetInputs;
@@ -31,6 +33,7 @@ import com.toadzip.backend.notification.delivery.repository.NotificationOutboxRe
 import com.toadzip.backend.writeownership.service.WriteOwnershipService;
 import jakarta.persistence.EntityManager;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -122,6 +125,44 @@ class UnconfirmedAnnouncementIntegrationTest {
 
         mvc.perform(get(publicPath)).andExpect(status().isNotFound());
         assertThat(outboxCount("SH:900001")).isZero();
+    }
+
+    @Test
+    void 이을_단지가_아직_없는_공고도_준비_단지_주소의_지역을_보이고_그_지역으로_거르면_나온다() throws Exception {
+        LocalDate date = LocalDate.now().plusDays(10);
+        Announcement announcement = announcements.saveAndFlush(AnnouncementFixture.announcement()
+                .sourceAnnouncementIdentifier("LH:900012")
+                .name("과천 신축 공고")
+                .supplyType(RentalType.HAPPY_HOUSING)
+                .postedDate(LocalDate.now())
+                .applicationPeriod(date, date.plusDays(4))
+                .winnerAnnouncementDate(date.plusDays(30))
+                .originalUrl("https://example.com/lh/900012")
+                .build());
+        entityManager.persist(AgencyComplex.observe(announcement, "과천주암 C2", "경기도 과천시 주암동", 344));
+        entityManager.flush();
+        entityManager.clear();
+
+        String listed = "$.data.items[?(@.announcementId == " + announcement.getId() + ")]";
+        for (String regionCode : List.of("41", "41290", "4129010600")) {
+            mvc.perform(get("/api/v1/announcements").param("regionCode", regionCode))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath(listed + ".regionNames[0]").value("경기도 과천시"))
+                    .andExpect(jsonPath(listed + ".applicationStatus").value("BEFORE_APPLICATION"));
+        }
+        mvc.perform(get("/api/v1/announcements").param("regionCode", "11140"))
+                .andExpect(jsonPath(listed).isEmpty());
+        mvc.perform(get("/api/v1/announcements/" + announcement.getId()))
+                .andExpect(jsonPath("$.data.regionNames[0]").value("경기도 과천시"))
+                .andExpect(jsonPath("$.data.supplyComplexCount").value(0));
+        mvc.perform(get("/api/v1/search").param("query", "주암동"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("과천 신축 공고")));
+
+        jdbc.update("UPDATE agency_complexes SET present_in_source = false WHERE announcement_id = ?",
+                announcement.getId());
+        mvc.perform(get("/api/v1/announcements").param("regionCode", "41290"))
+                .andExpect(jsonPath(listed).isEmpty());
     }
 
     @Test

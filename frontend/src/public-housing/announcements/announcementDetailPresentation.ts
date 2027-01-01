@@ -1,6 +1,8 @@
+import { countsOnlyWaitlist, recruitmentCount, recruitsBeyondWaitlist, recruitsOnlyWaitlist } from './recruitmentCount'
 import { isWaitlistOnly } from './supplyCountLabel'
 import { rentalTypeLabel } from '../../housing/rentalTypeLabel.ts'
 import { MISSING_DATA_LABEL } from '../../housing/missingData.ts'
+import { rowsByHome } from '../../housing/recruitedHome.ts'
 import type { HousingAnnouncementDetailAttachment } from '../documents/AnnouncementAttachments.tsx'
 import type {
   HousingAnnouncementDetailData,
@@ -13,14 +15,24 @@ import type {
   AnnouncementSupplyRow,
 } from '../../housing/publicHousing.ts'
 
+/** 신청자가 고르는 단위. 매입임대는 '전주시 덕진구'처럼 건물 여러 곳을 묶어 신청받고 그 안에서 집을 정하기도 한다. */
+export interface HousingAnnouncementSupplyUnit {
+  readonly name: string
+  readonly homeCount: number
+  /** 이 단위에서 뽑는 수. 모르면 null */
+  readonly recruitmentCount: number | null
+  /** 뽑는 수가 바로 입주할 집이 아니라 예비입주자 수인지 */
+  readonly waitlistOnly: boolean
+}
+
 export interface HousingAnnouncementSupplyComplexGroup {
+  /** 건물 여러 곳을 묶어 신청받을 때만 있다. */
+  readonly unit?: HousingAnnouncementSupplyUnit
   readonly key: string
   readonly complexId: string | null
   readonly name: string
   readonly address: string | null
   readonly totalHouseholdCount: number | null
-  readonly overviewImageUrl: string | null
-  readonly supplyHouseholdCount: number | null
   readonly rows: readonly HousingAnnouncementDetailSupplyRow[]
 }
 
@@ -41,20 +53,21 @@ export function toHousingAnnouncementDetailData(
     documentLinkUrl: detail.documentLinkUrl,
     publicationTypeLabel: publicationTypeLabel(detail.publicationType),
     publishedAt: detail.publishedAt,
+    viewCount: detail.viewCount,
     receptionPlaces: detail.receptionPlaces.map(toReceptionPlace),
-    recruitmentTypeLabel: recruitmentTypeLabel(detail.recruitmentType),
     regionNames: detail.regionNames,
     rentalTypeLabel: rentalTypeLabel(detail.rentalType) ?? MISSING_DATA_LABEL,
     schedules: detail.schedules.map(toSchedule),
     applicationSchedules: detail.applicationSchedules ?? [],
     supplyComplexCount: detail.supplyComplexCount,
     supplyHouseholdCount: detail.supplyHouseholdCount,
-    waitlistOnly: isWaitlistOnly(detail.recruitmentType),
+    waitlistOnly: (isWaitlistOnly(detail.recruitmentType) && !recruitsBeyondWaitlist(detail.supplyRows)) || recruitsOnlyWaitlist(detail.supplyRows)
+      // 모집 수가 적힌 신규 모집 공고는 목록 카드(서버)가 공급 세대로 세므로 상세도 그렇게 센다.
+      || (detail.supplyRows.every((row) => row.totalSupplyHouseholdCount === null) && countsOnlyWaitlist(detail.supplyRows)),
     supplyRows: detail.supplyRows.map(toSupplyRow),
     supplyConfirmed: detail.supplyConfirmed,
     targets: detail.targets,
     title: detail.title,
-    viewCount: detail.viewCount,
     winnerAnnouncementAt: detail.winnerAnnouncementAt,
   }
 }
@@ -63,11 +76,17 @@ export function groupAnnouncementSupplyRows(
   rows: readonly HousingAnnouncementDetailSupplyRow[],
 ): readonly HousingAnnouncementSupplyComplexGroup[] {
   const groups = new Map<string, HousingAnnouncementDetailSupplyRow[]>()
-  rows.forEach((row) => {
-    const key = supplyComplexKey(row)
-    const current = groups.get(key) ?? []
-    groups.set(key, [...current, row])
-  })
+  const units = new Map<string, HousingAnnouncementSupplyUnit>()
+  for (const row of rows) {
+    const unit = supplyUnit(row)
+    for (const split of rowsByHome(row)) {
+      const key = `${unit ? `unit:${row.supplyRowId}:` : ''}${supplyComplexKey(split)}`
+      if (unit) units.set(key, unit)
+      const current = groups.get(key)
+      if (current) current.push(split)
+      else groups.set(key, [split])
+    }
+  }
 
   return [...groups.entries()].map(([key, groupedRows]) => {
     const first = groupedRows[0]
@@ -75,24 +94,30 @@ export function groupAnnouncementSupplyRows(
       throw new Error('공급 행 그룹에는 한 개 이상의 행이 필요합니다.')
     }
     const complex = first.complex
-    const sharedCounts = new Map(groupedRows.flatMap(row => row.sharedRecruitment ? [row.sharedRecruitment] : [])
-      .map(group => [group.id, group.householdCount]))
+    const unit = units.get(key)
     return {
+      ...(unit ? { unit } : {}),
       address: complex?.address ?? null,
       complexId: complex?.complexId ?? null,
       key,
       name: complex?.name
         ?? first.sourceComplexName
         ?? MISSING_DATA_LABEL,
-      overviewImageUrl: complex?.overviewImageUrl ?? null,
       rows: groupedRows,
-      supplyHouseholdCount: sumNullable(
-        [...sharedCounts.values(), ...groupedRows.filter(row => !row.sharedRecruitment)
-          .map(row => row.totalSupplyHouseholdCount)],
-      ),
       totalHouseholdCount: complex?.totalHouseholdCount ?? null,
     }
   })
+}
+
+/** 집마다 따로 신청하는 공고는 묶는 단위가 없다. */
+function supplyUnit(row: HousingAnnouncementDetailSupplyRow): HousingAnnouncementSupplyUnit | null {
+  if (!row.homes?.length || !row.homesGrouped) return null
+  return {
+    name: row.sourceComplexName ?? MISSING_DATA_LABEL,
+    homeCount: row.homes.length,
+    recruitmentCount: recruitmentCount(row, row.targets)?.count ?? null,
+    waitlistOnly: countsOnlyWaitlist([row]),
+  }
 }
 
 function toReceptionPlace(
@@ -141,15 +166,17 @@ function toSupplyRow(
     ...('exclusiveArea' in row ? { exclusiveArea: row.exclusiveArea, supplyArea: row.supplyArea } : {}),
     ...(row.sharedRecruitment ? { sharedRecruitment: row.sharedRecruitment } : {}),
     complex: row.complex,
+    ...(row.complexes ? { complexes: row.complexes } : {}),
+    ...(row.homes ? { homes: row.homes, homesGrouped: row.homesGrouped } : {}),
     housingType: row.housingType,
     occupancyExpectedYearMonth: row.occupancyExpectedYearMonth,
     sourceComplexName: row.sourceComplexName,
     sourceHousingTypeName: row.sourceHousingTypeName,
     displayHousingTypeName: row.displayHousingTypeName,
     supplyRowId: row.supplyRowId,
-    supplyTypeLabel: supplyTypeLabel(row.supplyType),
     targets: row.targets,
     totalSupplyHouseholdCount: row.totalSupplyHouseholdCount,
+    maintenanceFee: row.maintenanceFee,
   }
 }
 
@@ -160,21 +187,13 @@ function supplyComplexKey(row: HousingAnnouncementDetailSupplyRow) {
   return `source:${row.sourceComplexName ?? 'unknown'}`
 }
 
-function sumNullable(values: readonly (number | null)[]) {
-  const known = values.filter((value): value is number => value !== null)
-  if (known.length === 0) {
-    return null
-  }
-  return known.reduce((total, value) => total + value, 0)
-}
-
 export function applicationStatusLabel(value: string | null) {
   return codeLabel(value, {
     APPLYING: '접수중',
     BEFORE_APPLICATION: '공고중',
     CANCELLED: '공고취소',
     CONDITIONAL: '조건부 접수',
-    CLOSED: '접수마감',
+    CLOSED: '접수 마감',
   }, MISSING_DATA_LABEL)
 }
 
@@ -183,14 +202,6 @@ function publicationTypeLabel(value: string | null) {
     CANCELLATION: '취소공고',
     CORRECTION: '정정공고',
     ORIGINAL: '원공고',
-  }, MISSING_DATA_LABEL)
-}
-
-function recruitmentTypeLabel(value: string | null) {
-  return codeLabel(value, {
-    ETC: '기타 모집',
-    NEW: '신규 입주자 모집',
-    WAITLIST: '예비입주자 모집',
   }, MISSING_DATA_LABEL)
 }
 
@@ -209,7 +220,7 @@ function receptionMethodLabel(value: string | null) {
   return codeLabel(value, {
     ETC: '기타',
     MAIL: '우편',
-    ONLINE: '온라인',
+    ONLINE: '인터넷',
     VISIT: '방문',
   }, MISSING_DATA_LABEL)
 }
@@ -221,13 +232,6 @@ function attachmentTypeLabel(value: string | null) {
     CORRECTION: '정정공고문',
     ETC: '기타 첨부파일',
     REFERENCE: '참고자료',
-  }, MISSING_DATA_LABEL)
-}
-
-function supplyTypeLabel(value: string | null) {
-  return codeLabel(value, {
-    NEW: '신규공급',
-    RESUPPLY: '재공급',
   }, MISSING_DATA_LABEL)
 }
 

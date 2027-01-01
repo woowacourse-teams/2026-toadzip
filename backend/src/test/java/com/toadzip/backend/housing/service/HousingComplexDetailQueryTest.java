@@ -15,6 +15,7 @@ import com.toadzip.backend.housing.dto.response.CurrentAnnouncementResponse;
 import com.toadzip.backend.housing.dto.response.HousingComplexDetailResponse;
 import com.toadzip.backend.housing.dto.response.HousingTypeDetailResponse;
 import com.toadzip.backend.housing.exception.HousingComplexNotFoundException;
+import com.toadzip.backend.housing.maintenance.service.MaintenanceFeeReader;
 import com.toadzip.backend.housing.repository.ComplexDetailQueryRepository;
 import com.toadzip.backend.housing.repository.ComplexDetailRow;
 import com.toadzip.backend.housing.repository.ComplexSummaryQueryRepository;
@@ -55,6 +56,8 @@ class HousingComplexDetailQueryTest {
     private List<CurrentAnnouncementTargetRow> targets = List.of();
     private Set<Long> unconfirmed = Set.of();
 
+    private final MaintenanceFeeReader maintenanceFees = mock(MaintenanceFeeReader.class);
+
     private HousingComplexQueryService service;
 
     @BeforeEach
@@ -72,7 +75,7 @@ class HousingComplexDetailQueryTest {
         HousingComplexDetailMapper detailMapper = new HousingComplexDetailMapper(codeMapper, regionCodeResolver);
         ComplexCurrentSupplies currentSupplies = mock(ComplexCurrentSupplies.class);
         when(currentSupplies.read(eq(COMPLEX_ID), anyList()))
-                .thenAnswer(invocation -> new ComplexCurrentSupplies.Result(conditions, targets, unconfirmed));
+                .thenAnswer(invocation -> new ComplexCurrentSupplies.Result(conditions, targets, List.of(), unconfirmed));
         RegionCodeResolver noOpSearchRegionCodeResolver = (provinceCode, cityCountyDistrictCode) -> Optional.empty();
         service = new HousingComplexQueryService(
                 summaryRepository,
@@ -80,6 +83,7 @@ class HousingComplexDetailQueryTest {
                 detailRepository,
                 detailMapper,
                 currentSupplies,
+                maintenanceFees,
                 new HousingComplexSearchRequestNormalizer(noOpSearchRegionCodeResolver, CLOCK),
                 CLOCK
         );
@@ -137,8 +141,7 @@ class HousingComplexDetailQueryTest {
                 () -> assertNull(firstType.supplyArea()),
                 () -> assertNull(firstType.floorPlan3dImageUrl()),
                 () -> assertEquals(Boolean.FALSE, firstType.isDuplex()),
-                () -> assertNull(firstType.maintenanceFee()),
-                () -> assertEquals(123456L, secondType.maintenanceFee()),
+                () -> assertNull(secondType.maintenanceFee()),
                 () -> assertEquals(10000000L, firstType.currentSupplyConditions().getFirst().deposit()),
                 () -> assertEquals(100000L, firstType.currentSupplyConditions().getFirst().monthlyRent()),
                 () -> assertEquals(1000000L,
@@ -153,7 +156,7 @@ class HousingComplexDetailQueryTest {
     }
 
     @Test
-    void 상세의_금액_범위는_현재_공급조건이_있는_주택형은_그_금액을_없는_주택형은_기본_임대조건을_쓴다() {
+    void 현재_공급조건이_있는_단지의_상세_금액_범위는_이번_모집_금액만_쓴다() {
         when(detailRepository.findHousingTypes(COMPLEX_ID)).thenReturn(List.of(
                 pricedHousingType(101L, 1_000L, 10L), pricedHousingType(102L, 50_000_000L, 500_000L)));
         conditions = List.of(
@@ -165,9 +168,59 @@ class HousingComplexDetailQueryTest {
 
         assertAll(
                 () -> assertEquals(20_000_000L, response.depositMin()),
-                () -> assertEquals(50_000_000L, response.depositMax()),
+                () -> assertEquals(30_000_000L, response.depositMax()),
                 () -> assertEquals(200_000L, response.monthlyRentMin()),
-                () -> assertEquals(500_000L, response.monthlyRentMax())
+                () -> assertEquals(400_000L, response.monthlyRentMax())
+        );
+    }
+
+    @Test
+    void 보증금과_월세가_모두_0원이면_모르는_금액이라_상세의_금액_범위에서_뺀다() {
+        when(detailRepository.findHousingTypes(COMPLEX_ID)).thenReturn(List.of(
+                pricedHousingType(101L, 0L, 0L), pricedHousingType(102L, 5_000L, 0L),
+                pricedHousingType(103L, 7_000L, 70L)));
+        conditions = List.of();
+
+        HousingComplexDetailResponse response = getExistingComplex();
+
+        assertAll(
+                () -> assertEquals(5_000L, response.depositMin()),
+                () -> assertEquals(7_000L, response.depositMax()),
+                () -> assertEquals(0L, response.monthlyRentMin()),
+                () -> assertEquals(70L, response.monthlyRentMax())
+        );
+    }
+
+    @Test
+    void 이번_모집_금액이_모두_0원이면_상세도_이전_금액으로_채우지_않는다() {
+        when(detailRepository.findHousingTypes(COMPLEX_ID)).thenReturn(List.of(
+                pricedHousingType(101L, 1_000L, 10L), pricedHousingType(102L, 5_000L, 50L)));
+        conditions = List.of(pricedCondition(101L, 401L, "0.00", "0.00"));
+
+        HousingComplexDetailResponse response = getExistingComplex();
+
+        assertAll(
+                () -> assertNull(response.depositMin()),
+                () -> assertNull(response.monthlyRentMin())
+        );
+    }
+
+    @Test
+    void 월세를_적지_않는_장기전세_모집은_상세의_월세를_0원으로_읽는다() {
+        ComplexDetailRow row = complexRow(null, "INDIVIDUAL", "APARTMENT", "STAIR");
+        stubDetail(new ComplexDetailRow(row.complexId(), row.name(), row.imageUrl(), row.provinceCode(),
+                row.cityCountyDistrictCode(), row.roadAddress(), "장기전세", row.agencyCode(), row.latitude(),
+                row.longitude(), row.completionDate(), row.buildingType(), row.hasElevator(), row.heatingType(),
+                row.corridorType(), row.moveOutCountLastYear(), row.totalHouseholdCount(), row.totalParkingCount()));
+        when(detailRepository.findHousingTypes(COMPLEX_ID)).thenReturn(List.of(pricedHousingType(101L, 1_000L, 0L)));
+        conditions = List.of(pricedCondition(101L, 401L, "700000000.00", null));
+
+        HousingComplexDetailResponse response = getExistingComplex();
+
+        assertAll(
+                () -> assertEquals(700_000_000L, response.depositMin()),
+                () -> assertEquals(0L, response.monthlyRentMin()),
+                () -> assertEquals(0L, response.monthlyRentMax())
         );
     }
 
@@ -249,7 +302,6 @@ class HousingComplexDetailQueryTest {
                 101L,
                 "46A",
                 new BigDecimal("46.8000"),
-                null,
                 null,
                 null,
                 null,
@@ -398,7 +450,6 @@ class HousingComplexDetailQueryTest {
                         null,
                         "https://example.com/36a.png",
                         false,
-                        null,
                         null, null, null, null, null, null
                 ),
                 new HousingTypeDetailRow(
@@ -408,7 +459,6 @@ class HousingComplexDetailQueryTest {
                         new BigDecimal("51.10"),
                         "https://example.com/44b.png",
                         true,
-                        new BigDecimal("123456.00"),
                         null, null, null, null, null, null
                 )
         ));
@@ -510,7 +560,7 @@ class HousingComplexDetailQueryTest {
     }
 
     private HousingTypeDetailRow pricedHousingType(long id, Long basicDeposit, Long basicMonthlyRent) {
-        return new HousingTypeDetailRow(id, "주택형 " + id, new BigDecimal("36.12"), null, null, false, null, null,
+        return new HousingTypeDetailRow(id, "주택형 " + id, new BigDecimal("36.12"), null, null, false, null,
                 basicDeposit, basicMonthlyRent, basicDeposit == null ? null : Instant.parse("2026-08-01T00:00:00Z"),
                 basicDeposit == null ? null : "MYHOME", null);
     }
@@ -518,7 +568,8 @@ class HousingComplexDetailQueryTest {
     private CurrentSupplyConditionRow pricedCondition(long housingTypeId, long cellId, String deposit,
             String monthlyRent) {
         return new CurrentSupplyConditionRow(201L, 301L, housingTypeId, cellId, "대상 " + cellId,
-                deposit == null ? null : new BigDecimal(deposit), new BigDecimal(monthlyRent), null, TODAY, true);
+                deposit == null ? null : new BigDecimal(deposit),
+                monthlyRent == null ? null : new BigDecimal(monthlyRent), null, TODAY, true);
     }
 
     private List<Long> housingTypeIds(HousingComplexDetailResponse response) {

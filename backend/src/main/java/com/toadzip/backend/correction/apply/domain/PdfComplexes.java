@@ -19,12 +19,17 @@ import java.util.Optional;
  */
 public final class PdfComplexes {
 
-    /** 공고문 단지 개요. address와 totalHouseholdCount는 공고문에 없으면 null이다. */
-    public record Overview(String name, String address, Integer totalHouseholdCount) {
+    /** 공고문 단지 개요. 이름 말고는 공고문에 없으면 null이다. */
+    public record Overview(String name, String address, Integer totalHouseholdCount, Integer parkingCount) {
 
         public Overview {
             name = name == null ? "" : name.strip();
             address = address == null || address.isBlank() ? null : address.strip();
+        }
+
+        /** 주차대수는 단지를 찾는 데 쓰지 않는다. 단지 찾기만 하면 이것으로 충분하다. */
+        public Overview(String name, String address, Integer totalHouseholdCount) {
+            this(name, address, totalHouseholdCount, null);
         }
     }
 

@@ -3,6 +3,7 @@ package com.toadzip.backend.announcement.supply.repository;
 import com.toadzip.backend.announcement.complex.domain.AnnouncementComplex;
 import com.toadzip.backend.announcement.complex.repository.AnnouncementComplexRepository;
 import com.toadzip.backend.announcement.domain.Announcement;
+import com.toadzip.backend.announcement.home.repository.HomeListProtection;
 import com.toadzip.backend.announcement.supply.domain.SupplyRow;
 import com.toadzip.backend.announcement.supply.domain.SupplySheetDraft;
 import com.toadzip.backend.announcement.supply.domain.SupplySheetDraft.Cell;
@@ -46,7 +47,8 @@ import org.springframework.stereotype.Component;
  * <p>JDBC로 쓰므로 같은 영속성 컨텍스트에 이미 읽어 둔 공급표 엔티티(공급대상·칸·묶음·임대조건)는 낡는다. 쓴 뒤 공급표를 다시 읽으려면 영속성 컨텍스트를 비우고 읽는다.
  *
  * <p>공급표를 쓰면 공고의 정본이 확정된다({@link Announcement#confirmSupply}). 공개·관리 조회는 확정한 공고에서만 이 공급표를 읽는다.
- * 공급표를 쓰는 곳은 관리자 등록·JSON 등록·작업실·PDF 보정 적용이고, 정제는 쓰지 않는다.
+ * 공급표를 쓰는 곳은 관리자 등록·JSON 등록·작업실·PDF 보정 적용·주택목록 저장이고, 정제는 쓰지 않는다. 주택목록이 있는 공고의 공급표는
+ * {@link HomeListProtection}의 규칙을 지켜야 한다.
  *
  * <p>{@code @Repository}의 예외 변환을 받지 않게 {@code @Component}로 둔다. 다른 공고의 공급행 거부는 IllegalArgumentException 그대로 전한다.
  */
@@ -60,6 +62,7 @@ public class SupplySheetStore {
     private final SupplyRowRepository supplyRows;
     private final AnnouncementComplexRepository announcementComplexes;
     private final JdbcClient jdbc;
+    private final HomeListProtection homeLists;
 
     public Saved replace(Announcement announcement, SupplySheetDraft draft) {
         entities.flush();
@@ -79,8 +82,10 @@ public class SupplySheetStore {
                 WHERE st.announcement_id = ?
                   AND NOT EXISTS (SELECT 1 FROM supply_row_targets c WHERE c.supply_target_id = st.id)
                 """).param(announcementId).update();
+        homeLists.requireNoHomesIn(rows.stale().stream().map(SupplyRow::getId).toList());
         rows.stale().forEach(entities::remove);
         entities.flush();
+        homeLists.requireHomesOwnValues(announcementId);
         return new Saved(rows.ids(), targetIds, cellIds);
     }
 
@@ -91,9 +96,12 @@ public class SupplySheetStore {
         Map<String, SupplyRow> matched = new HashMap<>();
         types.stream().filter(type -> type.supplyRowId() != null)
                 .forEach(type -> matched.put(type.key(), claimById(unclaimed, type.supplyRowId())));
-        types.stream().filter(type -> type.supplyRowId() == null)
-                .forEach(type -> claimBySheetKey(unclaimed, complexes.get(type.key()), type)
-                        .ifPresent(row -> matched.put(type.key(), row)));
+        // 한 단지에 이름이 같은 주택형이 둘일 수 있어, 같은 주택타입에 이은 행을 모두 찾은 뒤에 이름만 같은 행을 찾는다.
+        for (boolean sameLink : new boolean[] {true, false}) {
+            types.stream().filter(type -> type.supplyRowId() == null && !matched.containsKey(type.key()))
+                    .forEach(type -> claimBySheetKey(unclaimed, complexes.get(type.key()), type, sameLink)
+                            .ifPresent(row -> matched.put(type.key(), row)));
+        }
         Map<String, Long> ids = new LinkedHashMap<>();
         types.forEach(type -> ids.put(type.key(),
                 write(announcement, matched.get(type.key()), complexes.get(type.key()), type).getId()));
@@ -134,9 +142,11 @@ public class SupplySheetStore {
     }
 
     private static Optional<SupplyRow> claimBySheetKey(List<SupplyRow> unclaimed, AnnouncementComplex complex,
-            HousingTypeRow type) {
+            HousingTypeRow type, boolean sameLink) {
         Optional<SupplyRow> row = unclaimed.stream()
-                .filter(candidate -> candidate.sameSheetHousingType(complex, type.typeName())).findFirst();
+                .filter(candidate -> candidate.sameSheetHousingType(complex, type.typeName()))
+                .filter(candidate -> !sameLink || candidate.getHousingType() != null
+                        && candidate.getHousingType().getId().equals(type.housingTypeId())).findFirst();
         row.ifPresent(unclaimed::remove);
         return row;
     }
@@ -217,6 +227,7 @@ public class SupplySheetStore {
             Place place = new Place(rowIds.get(cell.housingTypeKey()), targetIds.get(cell.targetKey()));
             ids.put(cell.key(), keepOrInsert(stored.remove(place), place, cell.displayOrder()));
         }
+        homeLists.requireNoLeasesIn(stored.values());
         stored.values().forEach(id -> jdbc.sql("DELETE FROM supply_row_targets WHERE id = ?").param(id).update());
         return ids;
     }

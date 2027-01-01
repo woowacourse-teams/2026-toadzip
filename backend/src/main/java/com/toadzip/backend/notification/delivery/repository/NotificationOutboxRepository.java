@@ -1,6 +1,7 @@
 package com.toadzip.backend.notification.delivery.repository;
 
 import com.toadzip.backend.announcement.domain.Announcement;
+import com.toadzip.backend.eligibility.domain.EligibleNoticeDiscovered;
 import com.toadzip.backend.notification.delivery.configuration.NotificationProperties;
 import com.toadzip.backend.notification.delivery.domain.NewAnnouncementNotificationPolicy;
 import com.toadzip.backend.notification.delivery.domain.NotificationAudienceSnapshot;
@@ -64,6 +65,22 @@ public class NotificationOutboxRepository {
                 Timestamp.from(reminder.dueAt()), Timestamp.from(reminder.dueAt()), json.writeValueAsString(snapshot)) == 1;
     }
 
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean appendEligibleNotice(EligibleNoticeDiscovered event) {
+        if (!properties.publisherEnabled() || event.discoveredAt().isBefore(properties.activationAt())) {
+            return false;
+        }
+        return jdbc.update("""
+                INSERT INTO notification_outbox_events(event_key,announcement_id,source_identifier,occurred_at,
+                    status,attempts,next_attempt_at,recipient_cursor,target_snapshot,recipient_user_id)
+                VALUES(?,?,?,?,'PENDING',0,?,0,?,?) ON CONFLICT(event_key) DO NOTHING
+                """, "ELIGIBLE_DISCOVERY:" + event.discoveryId(), event.announcementId(),
+                "eligible:" + event.announcementId(), Timestamp.from(event.discoveredAt()),
+                Timestamp.from(event.discoveredAt()),
+                json.writeValueAsString(NotificationAudienceSnapshot.eligibleNotice(event.rootAnnouncementId())),
+                event.userId()) == 1;
+    }
+
     public Set<String> existingEventKeys(List<String> eventKeys) {
         Set<String> existing = new HashSet<>();
         for (int offset = 0; offset < eventKeys.size(); offset += EVENT_KEY_BATCH_SIZE) {
@@ -82,7 +99,8 @@ public class NotificationOutboxRepository {
                 ORDER BY next_attempt_at,id LIMIT 1 FOR UPDATE SKIP LOCKED
                 """, (row, number) -> new PendingNotificationEvent(row.getLong("id"), row.getLong("announcement_id"),
                 row.getTimestamp("occurred_at").toInstant(), decodeSnapshot(row.getString("target_snapshot")),
-                row.getLong("recipient_cursor"), row.getObject("recipient_upper_bound", Long.class)),
+                row.getLong("recipient_cursor"), row.getObject("recipient_upper_bound", Long.class),
+                row.getObject("recipient_user_id", Long.class)),
                 Timestamp.from(now)).stream().findFirst();
     }
 
@@ -109,10 +127,11 @@ public class NotificationOutboxRepository {
                 eventId);
     }
 
-    public void awaitLinks(PendingNotificationEvent event, Instant now) {
+    /** 아직 보낼 수 없는 이유를 남기고 1분 뒤에 다시 본다. */
+    public void postpone(PendingNotificationEvent event, String reason, Instant now) {
         jdbc.update("""
                 UPDATE notification_outbox_events SET status=?,next_attempt_at=?,attempts=attempts+1,
-                    last_error_code='COMPLEX_LINK_PENDING' WHERE id=?
-                """, event.awaitingLinksStatus(now).name(), Timestamp.from(now.plusSeconds(60)), event.id());
+                    last_error_code=? WHERE id=?
+                """, event.postponedStatus(now).name(), Timestamp.from(now.plusSeconds(60)), reason, event.id());
     }
 }

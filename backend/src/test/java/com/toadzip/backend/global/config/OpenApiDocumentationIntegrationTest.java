@@ -205,7 +205,7 @@ class OpenApiDocumentationIntegrationTest {
     }
 
     @Test
-    void 단지_목록_OpenAPI만_다섯_정렬과_cursor_size_계약을_제공한다() throws Exception {
+    void 단지_목록_OpenAPI만_정렬과_cursor_size_계약을_제공한다() throws Exception {
         HttpResponse<String> response = TestHttpClient.get(port, "/v3/api-docs");
 
         assertEquals(200, response.statusCode());
@@ -215,13 +215,14 @@ class OpenApiDocumentationIntegrationTest {
         Map<String, Object> sizeSchema = schema(size);
         assertAll(
                 () -> assertEquals(List.of(
+                        "RECRUITING_FIRST",
                         "LATEST_ANNOUNCEMENT",
                         "DEPOSIT_ASC",
                         "MONTHLY_RENT_ASC",
                         "AREA_DESC",
                         "COMPLETION_DATE_DESC"
                 ), sortSchema.get("enum")),
-                () -> assertEquals("LATEST_ANNOUNCEMENT", sortSchema.get("default")),
+                () -> assertEquals("RECRUITING_FIRST", sortSchema.get("default")),
                 () -> assertEquals(20, sizeSchema.get("default")),
                 () -> assertTrue(queryParameterNames(response.body(), "/api/v1/complexes")
                         .containsAll(LIST_ONLY_PARAMETERS)),

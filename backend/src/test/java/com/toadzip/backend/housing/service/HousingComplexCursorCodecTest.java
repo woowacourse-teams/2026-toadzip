@@ -18,6 +18,7 @@ import com.toadzip.backend.housing.query.domain.ComplexSort;
 import com.toadzip.backend.housing.repository.ComplexSummaryCursor;
 import com.toadzip.backend.housing.repository.ComplexSummaryCursor.DateValue;
 import com.toadzip.backend.housing.repository.ComplexSummaryCursor.DecimalValue;
+import com.toadzip.backend.housing.repository.ComplexSummaryCursor.RecruitingDateValue;
 
 class HousingComplexCursorCodecTest {
 
@@ -79,7 +80,9 @@ class HousingComplexCursorCodecTest {
             "v2|COMPLETION_DATE_DESC|0|1.5|41",
             "v2|DEPOSIT_ASC|0|2026-08-27|41",
             "v2|MONTHLY_RENT_ASC|0|2026-08-27|41",
-            "v2|AREA_DESC|0|2026-08-27|41"
+            "v2|AREA_DESC|0|2026-08-27|41",
+            "v2|RECRUITING_FIRST|0|2026-08-27|41",
+            "v2|RECRUITING_FIRST|0|2:2026-08-27|41"
     })
     void sort와_다른_value_type의_v2_커서를_거부한다(String payload) {
         String cursor = encodedCursor(payload);
@@ -179,7 +182,18 @@ class HousingComplexCursorCodecTest {
                         45L
                 ),
                 new ComplexSummaryCursor(ComplexSort.LATEST_ANNOUNCEMENT, null, 46L),
-                new ComplexSummaryCursor(ComplexSort.DEPOSIT_ASC, null, 47L)
+                new ComplexSummaryCursor(ComplexSort.DEPOSIT_ASC, null, 47L),
+                new ComplexSummaryCursor(
+                        ComplexSort.RECRUITING_FIRST,
+                        new RecruitingDateValue(true, LocalDate.of(2026, 8, 27)),
+                        48L
+                ),
+                new ComplexSummaryCursor(
+                        ComplexSort.RECRUITING_FIRST,
+                        new RecruitingDateValue(false, LocalDate.of(2026, 8, 27)),
+                        49L
+                ),
+                new ComplexSummaryCursor(ComplexSort.RECRUITING_FIRST, null, 50L)
         );
     }
 

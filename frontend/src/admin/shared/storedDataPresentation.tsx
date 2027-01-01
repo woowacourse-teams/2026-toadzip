@@ -19,6 +19,7 @@ export function storedDataValue(path: string, value: unknown) {
   if (value === null) return '값 없음 (null)'
   if (value === undefined) return '기록 없음'
   if (value === '') return '빈 문자열'
+  if (path === 'published') return value === true ? '공개' : '비공개'
   if (Array.isArray(value)) return '항목 없는 배열'
   if (typeof value === 'object') return '항목 없는 객체'
   if (typeof value === 'string') {

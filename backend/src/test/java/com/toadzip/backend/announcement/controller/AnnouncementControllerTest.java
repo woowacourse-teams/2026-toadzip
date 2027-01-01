@@ -25,6 +25,7 @@ import com.toadzip.backend.announcement.dto.response.AnnouncementDetailResponse;
 import com.toadzip.backend.announcement.dto.response.AnnouncementListItemResponse;
 import com.toadzip.backend.announcement.dto.response.AnnouncementListResponse;
 import com.toadzip.backend.announcement.dto.response.AnnouncementScheduleResponse;
+import com.toadzip.backend.announcement.dto.response.CalendarEventResponse;
 import com.toadzip.backend.announcement.dto.response.CompetitionResponse;
 import com.toadzip.backend.announcement.dto.response.HousingTypeResponse;
 import com.toadzip.backend.announcement.dto.response.ReceptionPlaceResponse;
@@ -35,6 +36,7 @@ import com.toadzip.backend.announcement.exception.AnnouncementNotFoundException;
 import com.toadzip.backend.announcement.exception.InvalidAnnouncementCursorException;
 import com.toadzip.backend.announcement.query.domain.AnnouncementSort;
 import com.toadzip.backend.announcement.schedule.domain.ApplicationStatus;
+import com.toadzip.backend.announcement.schedule.domain.CalendarEventKind;
 import com.toadzip.backend.announcement.schedule.domain.ScheduleType;
 import com.toadzip.backend.announcement.service.AnnouncementQueryService;
 import com.toadzip.backend.announcement.supply.domain.SupplyType;
@@ -383,11 +385,14 @@ class AnnouncementControllerTest {
                 7L,
                 1,
                 null,
+                null,
                 new AgencyResponse(AgencyCode.LH, "한국토지주택공사"),
                 new BigDecimal("2.5000"),
                 null,
                 null,
                 List.of(),
+                List.of(new CalendarEventResponse(CalendarEventKind.APPLICATION, "봉동 접수",
+                        LocalDateTime.of(2026, 8, 10, 10, 0), LocalDateTime.of(2026, 8, 10, 17, 0))),
                 true
         );
         return new AnnouncementListResponse(List.of(item), null, false, 1);
@@ -415,6 +420,8 @@ class AnnouncementControllerTest {
                         101L,
                         "서울 행복주택",
                         "서울특별시 중구 세종대로 110",
+                        new BigDecimal("37.566000"),
+                        new BigDecimal("126.978000"),
                         100,
                         null
                 ),
@@ -512,11 +519,18 @@ class AnnouncementControllerTest {
                       "viewCount": 7,
                       "supplyComplexCount": 1,
                       "supplyHouseholdCount": null,
+                      "waitlistCount": null,
                       "agency": {"code": "LH", "name": "한국토지주택공사"},
                       "actualCompetitionRate": 2.5000,
                       "predictedCompetitionRate": null,
                       "thumbnailImageUrl": null,
                       "applicationSchedules": [],
+                      "calendarEvents": [{
+                        "kind": "APPLICATION",
+                        "name": "봉동 접수",
+                        "startAt": "2026-08-10T10:00:00",
+                        "endAt": "2026-08-10T17:00:00"
+                      }],
                       "supplyConfirmed": true
                     }],
                     "nextCursor": null,
@@ -580,6 +594,8 @@ class AnnouncementControllerTest {
                         "complexId": 101,
                         "name": "서울 행복주택",
                         "address": "서울특별시 중구 세종대로 110",
+                        "latitude": 37.566000,
+                        "longitude": 126.978000,
                         "totalHouseholdCount": 100,
                         "overviewImageUrl": null
                       },
@@ -596,6 +612,15 @@ class AnnouncementControllerTest {
                       "totalSupplyHouseholdCount": 5,
                       "exclusiveArea": null, "supplyArea": null, "corrected": false,
                       "displayHousingTypeName": "36A",
+                      "complexes": [{
+                        "complexId": 101,
+                        "name": "서울 행복주택",
+                        "address": "서울특별시 중구 세종대로 110",
+                        "latitude": 37.566000,
+                        "longitude": 126.978000,
+                        "totalHouseholdCount": 100,
+                        "overviewImageUrl": null
+                      }],
                       "targets": [{
                         "supplyTargetId": 401,
                         "target": "청년",
@@ -620,6 +645,7 @@ class AnnouncementControllerTest {
                       "totalSupplyHouseholdCount": null,
                       "exclusiveArea": null, "supplyArea": null, "corrected": false,
                       "displayHousingTypeName": "미매칭 44A",
+                      "complexes": [],
                       "targets": []
                     }],
                     "competition": {"actualRate": 2.5000, "predictedRate": null},

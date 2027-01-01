@@ -114,7 +114,7 @@ UTM이 없는 방문은 페이지를 처음 열 때의 리퍼러를 고정 목�
 검색·필터 적용·알림 신청·원문 클릭·다운로드 요청을 발생 건수로 센다.
 허용 목록의 원본은 [campaignStats.ts](../../../frontend/src/analytics/campaignStats.ts)다.
 팀원 제외 키, 브라우저 DNT와 GPC가 켜져 있으면 전송하지 않는다.
-이 집계는 개인정보처리방침 `privacy-2026-11-10-v1`의 이용 정보 분석 절에 고지한다. 전송 내용의 성격이나 거부 방법을 바꾸면 방침 새 버전을 함께 발행한다.
+이 집계는 개인정보처리방침 `privacy-2026-12-28-v1`의 이용 정보 분석 절에 고지한다. 전송 내용의 성격이나 거부 방법을 바꾸면 방침 새 버전을 함께 발행한다.
 
 전송 속성은 세 UTM 또는 `organic_source`, 행동명 `action`, `count=1`, 공개 단지·공고 ID, 환경·스키마·측정 방식과 수집 제어값으로 제한한다.
 쿠키·인증·원시 리퍼러·계정·개별 알림 ID·방문/기기/세션 ID·제품 이벤트 연결 키·프로필 속성은 보내지 않는다.
@@ -182,7 +182,7 @@ PostHog에서는 `campaign_activity`, `measurement_kind=campaign_counts_v1`, 목
 | `search_more_failed` | 추가 페이지 응답 실패 | 위 요청 속성 |
 | `search_closed` | 통합 검색을 닫거나 선택·탐색 이동으로 종료 | `search_id`, `surface`, `query_length_bucket`, `reason` |
 | `region_selected` | 검색 또는 행정구역 집계 마커에서 실제 지역 선택 | `entry_point`, `region_code`, 가능한 `region_level`, `surface` |
-| `list_opened` | 지역 단지·공고·최근 본 목록이 실제 탐색 가능한 상태로 열림 | `list_view_id`, `list_type`, `entry_point` |
+| `list_opened` | 지역 단지·공고·최근 본 목록이 실제 탐색 가능한 상태로 열림. 상세를 닫고 돌아온 방문은 `entry_point`가 `detail_return`이고, 돌아올 때마다 한 번만 센다. 공고 상세의 '나에게 맞는 다른 공고 찾기'로 온 방문은 `announcement_detail`이다. 목록이 이미 열려 있는 PC에서는 두 경우 모두 목록을 다시 쓰기 시작할 때 센다 | `list_view_id`, `list_type`, `entry_point` |
 | `list_closed` | 현재 목록 탐색 구간이 종료되거나 목록 종류·조건 변경 | `list_view_id`, `list_type` |
 | `list_scrolled` | 목록 탐색 구간에서 첫 사용자 스크롤. 숨김·inert·프로그램 스크롤 제외 | `list_view_id`, `list_type` |
 | `list_more_requested` | 목록의 더보기 요청 시작 | `list_view_id`, `list_type`, `request_id` |
@@ -221,7 +221,6 @@ PostHog에서는 `campaign_activity`, `measurement_kind=campaign_counts_v1`, 목
 | `view_complex` | 대상 데이터와 일치하는 단지 상세가 실제 전경에 표시 | `complex_id`, `detail_visit_id`, `entry_point` |
 | `view_announcement` | 대상 데이터와 일치하는 공고 상세가 실제 전경에 표시 | `announcement_id`, `detail_visit_id`, `entry_point` |
 | `detail_scrolled` | 같은 상세 방문 중 첫 사용자 스크롤 | `target_type`, `target_id`, `detail_visit_id` |
-| `housing_type_selected` | 최초 선택 이후 실제 다른 주택형 선택 | `complex_id`, `housing_type_id`, `detail_visit_id` |
 | `detail_back_used` | 상세 간 이전 화면으로 복귀 | `target_type`, `complex_id` 또는 `announcement_id`, `detail_visit_id` |
 | `detail_closed` | 현재 상세 닫기 | 위 상세 복귀 속성 |
 | `announcement_source_clicked` | 외부 공고 원문 링크 클릭. 외부 도착·읽기 완료를 뜻하지 않음 | `announcement_id`, `detail_visit_id` |

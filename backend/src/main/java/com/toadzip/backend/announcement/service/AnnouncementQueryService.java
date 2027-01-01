@@ -4,6 +4,7 @@ import com.toadzip.backend.announcement.attachment.domain.AnnouncementAttachment
 import com.toadzip.backend.announcement.attachment.repository.AnnouncementAttachmentRepository;
 import com.toadzip.backend.announcement.complex.domain.AnnouncementHousingComplex;
 import com.toadzip.backend.announcement.complex.repository.AnnouncementHousingComplexRepository;
+import com.toadzip.backend.announcement.complex.repository.UnlinkedComplexRegions;
 import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
 import com.toadzip.backend.announcement.dto.request.AnnouncementSearchRequest;
@@ -12,6 +13,7 @@ import com.toadzip.backend.announcement.dto.response.AnnouncementListItemRespons
 import com.toadzip.backend.announcement.dto.response.AnnouncementListResponse;
 import com.toadzip.backend.announcement.exception.AnnouncementNotFoundException;
 import com.toadzip.backend.announcement.exception.InvalidAnnouncementRequestException;
+import com.toadzip.backend.announcement.home.service.RecruitedHomes;
 import com.toadzip.backend.announcement.query.domain.AnnouncementListPhase;
 import com.toadzip.backend.announcement.query.domain.AnnouncementSort;
 import com.toadzip.backend.announcement.repository.AnnouncementDeadlineRow;
@@ -26,6 +28,7 @@ import com.toadzip.backend.announcement.schedule.repository.ApplicationProgressR
 import com.toadzip.backend.announcement.supply.service.AnnouncementSupplies;
 import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.HousingComplex;
+import com.toadzip.backend.housing.maintenance.service.MaintenanceFeeReader;
 import com.toadzip.backend.region.domain.RegionCode;
 import com.toadzip.backend.region.exception.InvalidRegionCodeException;
 import com.toadzip.backend.region.repository.RegionCodeResolver;
@@ -56,7 +59,10 @@ public class AnnouncementQueryService {
     private final AnnouncementScheduleRepository announcementScheduleRepository;
     private final AnnouncementAttachmentRepository announcementAttachmentRepository;
     private final AnnouncementHousingComplexRepository links;
+    private final UnlinkedComplexRegions unlinkedRegions;
     private final AnnouncementSupplies supplies;
+    private final RecruitedHomes homes;
+    private final MaintenanceFeeReader maintenanceFees;
     private final AnnouncementResponseMapper announcementResponseMapper;
     private final AnnouncementCursorCodec announcementCursorCodec;
     private final Clock clock;
@@ -70,7 +76,10 @@ public class AnnouncementQueryService {
             AnnouncementScheduleRepository announcementScheduleRepository,
             AnnouncementAttachmentRepository announcementAttachmentRepository,
             AnnouncementHousingComplexRepository links,
+            UnlinkedComplexRegions unlinkedRegions,
             AnnouncementSupplies supplies,
+            RecruitedHomes homes,
+            MaintenanceFeeReader maintenanceFees,
             AnnouncementResponseMapper announcementResponseMapper,
             AnnouncementCursorCodec announcementCursorCodec,
             Clock clock,
@@ -83,7 +92,10 @@ public class AnnouncementQueryService {
         this.announcementScheduleRepository = announcementScheduleRepository;
         this.announcementAttachmentRepository = announcementAttachmentRepository;
         this.links = links;
+        this.unlinkedRegions = unlinkedRegions;
         this.supplies = supplies;
+        this.homes = homes;
+        this.maintenanceFees = maintenanceFees;
         this.announcementResponseMapper = announcementResponseMapper;
         this.announcementCursorCodec = announcementCursorCodec;
         this.clock = clock;
@@ -153,6 +165,7 @@ public class AnnouncementQueryService {
                 announcements,
                 supplies.read(announcements),
                 linkedComplexes(announcementIds),
+                unlinkedRegions.findAll(announcementIds),
                 applicationScheduleRepository.findAllByAnnouncementIdIn(announcementIds).stream()
                         .filter(schedule -> condition.regionCodes().isEmpty() || schedule.getHousingComplex() == null
                                 || matchesRegion(condition.regionCodes(), schedule.getHousingComplex().getAddress()))
@@ -174,12 +187,16 @@ public class AnnouncementQueryService {
         List<AnnouncementAttachment> attachments = announcementAttachmentRepository.findAllByAnnouncementIdIn(
                 announcementIds
         );
+        List<HousingComplex> complexes = linkedComplexes(announcementIds).getOrDefault(announcement.getId(), List.of());
         return announcementResponseMapper.toDetailResponse(
                 announcement,
                 schedules,
                 attachments,
                 supplies.read(announcement),
-                linkedComplexes(announcementIds).getOrDefault(announcement.getId(), List.of()),
+                homes.ofAnnouncement(announcementId),
+                complexes,
+                maintenanceFees.findAll(complexes.stream().map(HousingComplex::getId).toList()),
+                unlinkedRegions.findAll(announcementIds).getOrDefault(announcement.getId(), List.of()),
                 applicationScheduleRepository.findAllByAnnouncementIdIn(announcementIds),
                 progressRepository.findAll(announcementIds, today).get(announcement.getId())
         ).withListPhase(listPhase(announcement.getId(), today));

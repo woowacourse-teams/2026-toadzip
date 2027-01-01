@@ -107,6 +107,8 @@ def _check_sheet_quotes(sheet: "SupplySheet", page_count: int, texts: list[str],
             warnings.append(PdfDefect(f"{label}: 근거 인용문의 {', '.join(missing[:3])}이(가) {page}쪽 원문에 없음"))
     for shared in sheet.shared:
         page = shared.page
+        if page is None:
+            continue  # 원문 쪽을 만들지 못한 공통 수량이다. 조립이 이미 미확인으로 남겼다.
         if not isinstance(page, int) or isinstance(page, bool) or not 1 <= page <= page_count:
             names = ", ".join(sheet.label(owner) for owner in shared.owners)
             warnings.append(PdfDefect(f"공통 수량({names}): 첨부한 쪽 범위를 벗어난 근거 쪽 번호({page})"))
@@ -211,7 +213,7 @@ def missing_housing_types(sheet: dict, row_values: dict[str, dict[str, str]]) ->
         housing, house = _text(values.get("housingType")).strip(), _text(values.get("houseType")).strip()
         if housing:
             key = _type_key(housing)
-            if key in _SUMMARY_WORDS or _SUMMARY_ROW.match(key) or key == "-" or key in complexes:
+            if is_summary(key) or key == "-" or key in complexes:
                 current.pop(table, None)
                 continue
             current[table] = housing
@@ -228,6 +230,11 @@ def missing_housing_types(sheet: dict, row_values: dict[str, dict[str, str]]) ->
             warnings.append(PdfDefect(f"원본 {page}쪽 공급표의 주택형 {label}이(가) 추출 결과에 없어 "
                                       "저장하면 지금 공급표의 그 주택형이 지워질 수 있음"))
     return warnings
+
+
+def is_summary(key: str) -> bool:
+    """공백을 뺀 칸 글이 합계 줄의 이름인지. 칸이 붙어 '합계59A5919'로 읽힌 것도 합계다."""
+    return key in _SUMMARY_WORDS or _SUMMARY_ROW.match(key) is not None
 
 
 def _covered(name: str, extracted: set[str]) -> bool:

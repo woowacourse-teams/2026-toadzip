@@ -7,7 +7,7 @@ const MINIMUM_TEXT_LENGTH = 50
 export const PRERENDERED_DIRECTORY = 'prerendered'
 
 export function prerenderedFilePath(route: PublicRoute) {
-  return route === '/' ? `${PRERENDERED_DIRECTORY}/index.html` : `${PRERENDERED_DIRECTORY}${route}/index.html`
+  return `${PRERENDERED_DIRECTORY}${route}/index.html`
 }
 
 export function injectIntoTemplate(template: string, markup: string) {

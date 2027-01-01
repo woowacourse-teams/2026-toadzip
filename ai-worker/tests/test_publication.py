@@ -33,14 +33,14 @@ ELIGIBILITY = {"common": {"requirements": [REQUIREMENT, {"kind": "OTHER", "asWri
 
 def assessment(answers=None, collected=COLLECTED, notice=NOTICE, quotes=QUOTES, unresolved=(), rows=ROWS,
                eligibility=None, warnings=(), failing=(), judged=True, seconds=30, unresolved_data=(), tables=(SCHEDULE,),
-               complex_names=("단지",), eligibility_quotes=None, schedules=(), complexes=()):
+               complex_names=("단지",), eligibility_quotes=None, schedules=(), complexes=(), supply_area=None):
     """answers는 질문 키 → 답(Noul은 확률, Choice는 (선택, 확률))이다. 없는 키는 통과하는 답을 받는다.
     eligibility_quotes는 신청자격 근거 경로 → 인용문이고, 없으면 ELIGIBILITY의 두 요건 인용이다."""
     evidence = [{"path": "announcement." + field, "page": 1, "quote": quote} for field, quote in quotes.items()]
     if eligibility_quotes is None:
         eligibility_quotes = {"eligibility.common.requirements[0]": "만 19세 이상", "eligibility.common.requirements[1]": "유의사항"}
     evidence += [{"path": path, "page": 3, "quote": quote} for path, quote in eligibility_quotes.items()]
-    sheet = {"housingTypes": [{"name": "36A", "complexName": name} for name in complex_names], "cells": [1], "quotas": [1],
+    sheet = {"housingTypes": [{"name": "36A", "complexName": name, "supplyArea": supply_area} for name in complex_names], "cells": [1], "quotas": [1],
              "unresolvedFields": list(unresolved), "evidence": [{"path": "housingTypes[0]", "page": 2, "quote": "36A\t12"}]}
     tree = {"data": {"announcement": dict(notice), "supplySheet": sheet, "schedules": list(schedules), "eligibility": eligibility,
                      "unresolvedFields": list(unresolved_data),
@@ -256,7 +256,7 @@ def test_a_complex_name_the_table_cannot_confirm_passes_only_when_the_notice_has
 
 
 def test_unconfirmed_optional_values_are_left_blank_without_holding_the_notice():
-    """건설호수·공용면적·공급면적·전환보증금은 확인하지 못하면 추출이 비운 채 공개한다(일정과 같은 방식).
+    """건설호수·공용면적·공급면적·전환보증금은 확인하지 못해도 공개한다(일정과 같은 방식).
     전용면적·이름·모집 수처럼 공급표를 이루는 값과, 서버가 값과 상관없이 보류하는 세부 주택타입의 값은 그대로 보류한다."""
     reason = "추출한 수치가 같은 의미의 원문 표 열에서 확인되지 않음"
     optional = ["housingTypes[0].constructedHouseholdCount", "housingTypes[1].commonArea", "housingTypes[0].supplyArea",
@@ -268,6 +268,13 @@ def test_unconfirmed_optional_values_are_left_blank_without_holding_the_notice()
                 "housingTypes[2].houseTypes[0].commonArea"]
     held, _ = assessment(unresolved=[{"path": path, "reason": reason} for path in required])
     assert len(held["reasons"]) == len(required)
+
+
+def test_an_unconfirmed_supply_area_that_is_still_filled_in_holds_the_notice():
+    """서버는 공급면적을 그대로 적용하므로, 추출한 값이 남아 있으면 사람이 확인하기 전에 공개하지 않는다."""
+    reason = "추출한 수치가 같은 의미의 원문 표 열에서 확인되지 않음"
+    decision, calls = assessment(unresolved=[{"path": "housingTypes[0].supplyArea", "reason": reason}], supply_area=99.9)
+    assert len(decision["reasons"]) == 1 and reason in decision["reasons"][0] and not calls
 
 
 RESERVE = {"path": "cells[0].reserve", "reason": RESERVE_MISSING}

@@ -1,5 +1,7 @@
 import type {
+  AnnouncementCalendarEvent,
   ComplexBasicRentalCondition,
+  ComplexFloorPlan,
   HousingAgency,
   RawAnnouncementAttachment,
   RawAnnouncementApplicationSchedule,
@@ -10,6 +12,7 @@ import type {
   RawAnnouncementPage,
   RawAnnouncementReceptionPlace,
   RawAnnouncementSchedule,
+  RawAnnouncementHome,
   RawAnnouncementSupplyComplex,
   RawAnnouncementSupplyRow,
   RawAnnouncementSupplyTarget,
@@ -81,6 +84,32 @@ export function decodeAnnouncementDetailEnvelope(
 export function decodeComplexDetailEnvelope(value: unknown): RawComplexDetail {
   const envelope = recordAt(value, '$')
   return decodeComplexDetail(recordField(envelope, 'data', '$'), '$.data')
+}
+
+export function decodeComplexFloorPlansEnvelope(value: unknown): readonly ComplexFloorPlan[] {
+  const data = recordAt(recordField(recordAt(value, '$'), 'data', '$'), '$.data')
+  return arrayAt(recordField(data, 'floorPlans', '$.data'), '$.data.floorPlans')
+    .map((plan, index) => decodeComplexFloorPlan(plan, `$.data.floorPlans[${index}]`))
+}
+
+function decodeComplexFloorPlan(value: unknown, path: string): ComplexFloorPlan {
+  const plan = recordAt(value, path)
+  const source = recordAt(recordField(plan, 'source', path), `${path}.source`)
+  return {
+    typeName: stringAt(recordField(plan, 'typeName', path), `${path}.typeName`),
+    exclusiveArea: nullableFiniteNumberAt(recordField(plan, 'exclusiveArea', path), `${path}.exclusiveArea`),
+    imageUrl: stringAt(recordField(plan, 'imageUrl', path), `${path}.imageUrl`),
+    perspectiveImageUrl: nullableStringAt(recordField(plan, 'perspectiveImageUrl', path), `${path}.perspectiveImageUrl`),
+    housingTypeIds: arrayAt(recordField(plan, 'housingTypeIds', path), `${path}.housingTypeIds`)
+      .map((id, index) => String(positiveSafeIntegerAt(id, `${path}.housingTypeIds[${index}]`))),
+    source: {
+      agency: stringAt(recordField(source, 'agency', `${path}.source`), `${path}.source.agency`),
+      kind: stringAt(recordField(source, 'kind', `${path}.source`), `${path}.source.kind`),
+      name: stringAt(recordField(source, 'name', `${path}.source`), `${path}.source.name`),
+      publishedDate: nullableDateStringAt(recordField(source, 'publishedDate', `${path}.source`), `${path}.source.publishedDate`),
+      url: stringAt(recordField(source, 'url', `${path}.source`), `${path}.source.url`),
+    },
+  }
 }
 
 export function decodeMapComplexEnvelope(
@@ -397,6 +426,11 @@ function decodeAnnouncementSupplyRow(
     ...(Object.hasOwn(row, 'corrected') ? { corrected: booleanAt(row.corrected, `${path}.corrected`) } : {}),
     ...(Object.hasOwn(row, 'displayHousingTypeName') ? { displayHousingTypeName: nullableStringAt(row.displayHousingTypeName, `${path}.displayHousingTypeName`) } : {}),
     ...(Object.hasOwn(row, 'exclusiveArea') ? { exclusiveArea: nullableFiniteNumberAt(row.exclusiveArea, `${path}.exclusiveArea`), supplyArea: nullableFiniteNumberAt(row.supplyArea, `${path}.supplyArea`) } : {}),
+    ...(Object.hasOwn(row, 'complexes') ? { complexes: arrayAt(row.complexes, `${path}.complexes`)
+      .map((complex, index) => decodeAnnouncementSupplyComplex(complex, `${path}.complexes[${index}]`)) } : {}),
+    ...(Object.hasOwn(row, 'homes') ? {
+      homes: decodeHomes(row.homes, `${path}.homes`), homesGrouped: booleanAt(recordField(row, 'homesGrouped', path), `${path}.homesGrouped`),
+    } : {}),
     ...(row.sharedRecruitment != null ? { sharedRecruitment: decodeSharedRecruitment(row.sharedRecruitment, `${path}.sharedRecruitment`) } : {}),
     supplyRowId: positiveSafeIntegerAt(
       recordField(row, 'supplyRowId', path),
@@ -430,10 +464,46 @@ function decodeAnnouncementSupplyRow(
       recordField(row, 'totalSupplyHouseholdCount', path),
       `${path}.totalSupplyHouseholdCount`,
     ),
+    ...(row.maintenanceFee == null ? {} : { maintenanceFee: nullableSafeIntegerAt(row.maintenanceFee, `${path}.maintenanceFee`) }),
     targets: decodeAnnouncementSupplyTargets(
       recordField(row, 'targets', path),
       `${path}.targets`,
     ),
+  }
+}
+
+function decodeHomes(value: unknown, path: string): readonly RawAnnouncementHome[] {
+  return arrayAt(value, path).map((item, index) => decodeHome(item, `${path}[${index}]`))
+}
+
+function decodeHome(value: unknown, path: string): RawAnnouncementHome {
+  const home = recordAt(value, path)
+  const text = (key: string) => nullableStringAt(recordField(home, key, path), `${path}.${key}`)
+  return {
+    housingComplexId: positiveSafeIntegerAt(recordField(home, 'housingComplexId', path), `${path}.housingComplexId`),
+    buildingDong: text('buildingDong'),
+    unitNumber: stringAt(recordField(home, 'unitNumber', path), `${path}.unitNumber`),
+    unitTypeName: text('unitTypeName'),
+    exclusiveArea: nullableFiniteNumberAt(recordField(home, 'exclusiveArea', path), `${path}.exclusiveArea`),
+    roomCount: nullableSafeIntegerAt(recordField(home, 'roomCount', path), `${path}.roomCount`),
+    floorLabel: text('floorLabel'),
+    elevatorInstalled: home.elevatorInstalled === null ? null
+      : booleanAt(recordField(home, 'elevatorInstalled', path), `${path}.elevatorInstalled`),
+    genderLimit: text('genderLimit'),
+    leases: arrayAt(recordField(home, 'leases', path), `${path}.leases`).map((item, index) => {
+      const leasePath = `${path}.leases[${index}]`
+      const lease = recordAt(item, leasePath)
+      const won = (key: string) => nullableSafeIntegerAt(recordField(lease, key, leasePath), `${leasePath}.${key}`)
+      return {
+        supplyTargetId: positiveSafeIntegerAt(recordField(lease, 'supplyTargetId', leasePath), `${leasePath}.supplyTargetId`),
+        target: nullableStringAt(recordField(lease, 'target', leasePath), `${leasePath}.target`),
+        deposit: won('deposit'),
+        monthlyRent: won('monthlyRent'),
+        maxConvertedDeposit: won('maxConvertedDeposit'),
+        minConvertedMonthlyRent: won('minConvertedMonthlyRent'),
+        noDepositMonthlyRent: won('noDepositMonthlyRent'),
+      }
+    }),
   }
 }
 
@@ -447,10 +517,10 @@ function decodeNullableAnnouncementSupplyComplex(
   value: unknown,
   path: string,
 ): RawAnnouncementSupplyComplex | null {
-  if (value === null) {
-    return null
-  }
+  return value === null ? null : decodeAnnouncementSupplyComplex(value, path)
+}
 
+function decodeAnnouncementSupplyComplex(value: unknown, path: string): RawAnnouncementSupplyComplex {
   const complex = recordAt(value, path)
   return {
     complexId: positiveSafeIntegerAt(
@@ -469,6 +539,11 @@ function decodeNullableAnnouncementSupplyComplex(
       recordField(complex, 'totalHouseholdCount', path),
       `${path}.totalHouseholdCount`,
     ),
+    // 위치와 예비 모집 구분을 주지 않는 이전 서버의 응답도 읽는다.
+    ...(complex.latitude === undefined ? {} : {
+      latitude: nullableFiniteNumberAt(complex.latitude, `${path}.latitude`),
+      longitude: nullableFiniteNumberAt(complex.longitude, `${path}.longitude`),
+    }),
     overviewImageUrl: nullableStringAt(
       recordField(complex, 'overviewImageUrl', path),
       `${path}.overviewImageUrl`,
@@ -699,6 +774,19 @@ function decodeComplexDetail(value: unknown, path: string): RawComplexDetail {
       recordField(detail, 'currentAnnouncements', path),
       `${path}.currentAnnouncements`,
     ),
+    ...(Object.hasOwn(detail, 'currentHomes') ? { currentHomes: arrayAt(detail.currentHomes, `${path}.currentHomes`).map((item, index) => {
+      const homesPath = `${path}.currentHomes[${index}]`
+      const current = recordAt(item, homesPath)
+      return {
+        announcementId: positiveSafeIntegerAt(recordField(current, 'announcementId', homesPath), `${homesPath}.announcementId`),
+        groups: arrayAt(recordField(current, 'groups', homesPath), `${homesPath}.groups`).map((group, groupIndex) => {
+          const groupPath = `${homesPath}.groups[${groupIndex}]`
+          const { name, waitlistCount } = recordAt(group, groupPath)
+          return { name: stringAt(name, `${groupPath}.name`), waitlistCount: nullableSafeIntegerAt(waitlistCount, `${groupPath}.waitlistCount`) }
+        }),
+        homes: decodeHomes(recordField(current, 'homes', homesPath), `${homesPath}.homes`),
+      }
+    }) } : {}),
   }
 }
 
@@ -928,6 +1016,10 @@ function decodeComplexListItem(
       recordField(item, 'regionName', path),
       `${path}.regionName`,
     ),
+    // 이 값을 주지 않는 이전 서버의 응답도 읽는다.
+    ...(item.neighborhoodName === undefined ? {} : {
+      neighborhoodName: nullableStringAt(item.neighborhoodName, `${path}.neighborhoodName`),
+    }),
     name: nullableStringAt(recordField(item, 'name', path), `${path}.name`),
     rentalType: nullableStringAt(
       recordField(item, 'rentalType', path),
@@ -1034,6 +1126,9 @@ function decodeAnnouncementListItem(
       recordField(item, 'supplyHouseholdCount', path),
       `${path}.supplyHouseholdCount`,
     ),
+    ...(item.waitlistCount === undefined ? {} : {
+      waitlistCount: nullableSafeIntegerAt(item.waitlistCount, `${path}.waitlistCount`),
+    }),
     agency: decodeNullableAgency(
       recordField(item, 'agency', path),
       `${path}.agency`,
@@ -1050,9 +1145,23 @@ function decodeAnnouncementListItem(
       recordField(item, 'thumbnailImageUrl', path),
       `${path}.thumbnailImageUrl`,
     ),
+    ...(item.calendarEvents === undefined ? {} : {
+      calendarEvents: arrayAt(item.calendarEvents, `${path}.calendarEvents`)
+        .map((event, index) => decodeCalendarEvent(event, `${path}.calendarEvents[${index}]`)),
+    }),
     ...(item.supplyConfirmed === undefined ? {} : {
       supplyConfirmed: booleanAt(item.supplyConfirmed, `${path}.supplyConfirmed`),
     }),
+  }
+}
+
+function decodeCalendarEvent(value: unknown, path: string): AnnouncementCalendarEvent {
+  const { kind, name, startAt, endAt } = recordAt(value, path)
+  return {
+    kind: stringAt(kind, `${path}.kind`),
+    name: stringAt(name, `${path}.name`),
+    startAt: dateTimeStringAt(startAt, `${path}.startAt`),
+    endAt: dateTimeStringAt(endAt, `${path}.endAt`),
   }
 }
 
@@ -1283,7 +1392,10 @@ function nullableDateTimeStringAt(
   if (value === null) {
     return null
   }
+  return dateTimeStringAt(value, path)
+}
 
+function dateTimeStringAt(value: unknown, path: string): string {
   const dateTime = stringAt(value, path)
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/.test(dateTime)) {
     throw new PublicHousingContractError(path)

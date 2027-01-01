@@ -46,7 +46,7 @@ Node.js 계약을 변경할 때는 같은 행의 두 정의를 함께 갱신한�
 
 | 계층 | 폴더 | 두는 것 |
 |---|---|---|
-| 화면 | `public-housing`, `admin`, `landing` | 탐색·관리자·랜딩 화면과 그 화면만 쓰는 상태 |
+| 화면 | `public-housing`, `admin` | 탐색·관리자 화면과 그 화면만 쓰는 상태 |
 | 회원 기능 | `user`, `notifications` | 로그인·내 조건·북마크·마이페이지, 알림함·푸시·관심 알림 신청(`notifications/interest`) |
 | 공용 데이터와 주소 | `housing`, `explorer-location` | 공고·단지·지역 모델과 API 저장소·값 표기, 탐색 화면 주소 규칙과 복귀 위치 |
 | 바닥 | `design-system`, `api` | 토큰과 다른 기능을 import하지 않는 공용 표시 컴포넌트(접수 상태 배지·요청 오류 포함)·`useMobileViewport`, API 기본 주소와 HTTP 오류 본문 해석 |

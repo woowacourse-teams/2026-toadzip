@@ -2,10 +2,7 @@ package com.toadzip.backend.correction.apply.service;
 
 import com.toadzip.backend.announcement.attachment.domain.AnnouncementAttachment;
 import com.toadzip.backend.announcement.attachment.repository.AnnouncementAttachmentRepository;
-import com.toadzip.backend.announcement.complex.domain.AnnouncementHousingComplex;
-import com.toadzip.backend.announcement.complex.repository.AnnouncementHousingComplexRepository;
 import com.toadzip.backend.announcement.domain.Announcement;
-import com.toadzip.backend.announcement.domain.AnnouncementPublished;
 import com.toadzip.backend.announcement.dto.request.AdminAnnouncementUpdateRequest;
 import com.toadzip.backend.announcement.exception.AnnouncementNotFoundException;
 import com.toadzip.backend.announcement.registration.dto.AdminAnnouncementImportRequest;
@@ -16,6 +13,7 @@ import com.toadzip.backend.announcement.repository.AnnouncementRepository;
 import com.toadzip.backend.announcement.schedule.domain.AnnouncementSchedule;
 import com.toadzip.backend.announcement.schedule.repository.AnnouncementScheduleRepository;
 import com.toadzip.backend.announcement.service.AdminAnnouncementManagementService;
+import com.toadzip.backend.announcement.service.AnnouncementPublishing;
 import com.toadzip.backend.announcement.supply.dto.SupplySheetView;
 import com.toadzip.backend.correction.apply.domain.CorrectionSelections;
 import com.toadzip.backend.correction.apply.domain.CorrectionSelections.ItemChange;
@@ -23,6 +21,7 @@ import com.toadzip.backend.correction.apply.domain.CorrectionSelections.Kind;
 import com.toadzip.backend.correction.apply.domain.PdfCorrection;
 import com.toadzip.backend.correction.apply.dto.AnnouncementJsonCorrection.Apply;
 import com.toadzip.backend.correction.apply.dto.AnnouncementJsonCorrection.Event;
+import com.toadzip.backend.correction.apply.dto.AnnouncementJsonCorrection.HousingTypeValue;
 import com.toadzip.backend.correction.apply.dto.AnnouncementJsonCorrection.Preview;
 import com.toadzip.backend.correction.apply.dto.AnnouncementJsonCorrection.Request;
 import com.toadzip.backend.correction.apply.dto.AnnouncementJsonCorrection.Selection;
@@ -42,7 +41,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -66,8 +64,7 @@ public class AnnouncementJsonCorrectionService {
     private final AdminAnnouncementImportJson importJson;
     private final ObjectMapper json;
     private final Validator validator;
-    private final ApplicationEventPublisher events;
-    private final AnnouncementHousingComplexRepository links;
+    private final AnnouncementPublishing publishing;
     private final HousingComplexRepository complexes;
     private final AnnouncementComplexNames complexNames;
     private final Clock clock;
@@ -105,7 +102,8 @@ public class AnnouncementJsonCorrectionService {
             written = supplies.writeWithoutHistory(id, plan.supply(), supplyApply, actor);
         }
         // 값이 같은 주택형도 반영한 공고 게시 시각을 남겨야 더 이른 공고가 나중에 값을 되돌리지 않는다. 공고 값이 없으면 아무것도 쓰지 않는다.
-        housingTypes.apply(announcement, plan.metadata().postedDate(), plan.supply(), request.housingTypeValues(), written, actor);
+        housingTypes.apply(announcement, plan.metadata().postedDate(), plan.supply(), plan.housingTypeValues(), written,
+                actor);
         if (!plan.preview().fields().isEmpty()) {
             announcement.reviseByAdmin(plan.metadata().basics(), clock.instant());
         }
@@ -114,7 +112,7 @@ public class AnnouncementJsonCorrectionService {
         writeEvents(announcement, plan.preview().schedules());
         writeAttachments(announcement, plan.preview().attachments());
         if (plan.preview().publishes()) {
-            publish(announcement);
+            publishing.publish(announcement);
         }
         announcements.flush();
         var after = workspace(id);
@@ -180,7 +178,9 @@ public class AnnouncementJsonCorrectionService {
         var typeWarnings = new ArrayList<String>();
         // 게시일도 이 저장에서 고칠 수 있으므로 고친 뒤의 게시일로 공고 순서를 판단한다.
         var postedDate = metadata.postedDate();
-        var typeChanges = housingTypes.plan(postedDate, supplyPlan, request.housingTypeValues(), typeWarnings);
+        var typeValues = housingTypes.keepingHouseholdTotals(postedDate, supplyPlan, request.housingTypeValues(),
+                typeWarnings);
+        var typeChanges = housingTypes.plan(postedDate, supplyPlan, typeValues, typeWarnings);
         correction.verifyPublishable(() -> complexes.findAllById(planned.housingTypes().stream()
                 .map(SupplySheetView.HousingType::housingComplexId).filter(Objects::nonNull).collect(Collectors.toSet())));
         // 공고에 연결한 기존 단지의 이름을 공고의 단지명으로 맞춘다. 공고 값과 같은지 확인한 보정도 이름이 다르면 바꾼다.
@@ -189,10 +189,10 @@ public class AnnouncementJsonCorrectionService {
                 eventChanges, attachmentChanges, typeChanges, renames);
         // 공고문과 지금 값이 같으면 거절하지 않고 '변경 없음'으로 끝낸다. 적용도 아무것도 쓰지 않는다(사용자 결정).
         boolean unchanged = correction.unchanged(changes,
-                housingTypes.advancesObservation(postedDate, supplyPlan, request.housingTypeValues()));
+                housingTypes.advancesObservation(postedDate, supplyPlan, typeValues));
         var warnings = correction.warnings(before.detail().scheduleReviewed(), complexNames.warnings(renames));
         String token = hash(correction.confirmationContents(request, changes));
-        return new Prepared(before, metadata, supplyPlan, renames, new Preview(token, fields.changes(), supply,
+        return new Prepared(before, metadata, supplyPlan, typeValues, renames, new Preview(token, fields.changes(), supply,
                 eventChanges, attachmentChanges, typeChanges, List.copyOf(typeWarnings), warnings,
                 correction.publishes(), unchanged));
     }
@@ -231,17 +231,6 @@ public class AnnouncementJsonCorrectionService {
             throw new AdminDataInvalidException(errors.stream().map(error -> error.getPropertyPath() + ": "
                     + error.getMessage()).sorted().collect(Collectors.joining(" / ")));
         }
-    }
-
-    /**
-     * 공개와 새 공고 알림 적재는 여기서만 함께 일어난다. 공고가 적용한 결과로 공개 조건을 다시 확인하므로 미리보기와 어긋나면 409로
-     * 거절되고 아무것도 저장하지 않는다.
-     */
-    private void publish(Announcement announcement) {
-        var linked = links.findAllByAnnouncementId(announcement.getId()).stream()
-                .map(AnnouncementHousingComplex::getHousingComplex).toList();
-        announcement.publish(linked);
-        events.publishEvent(new AnnouncementPublished(announcement));
     }
 
     private void writeEvents(Announcement announcement, List<ItemChange<ScheduleRequest>> planned) {
@@ -302,5 +291,6 @@ public class AnnouncementJsonCorrectionService {
 
     private String hash(Object value) { return importJson.hash(json.writeValueAsString(value)); }
     private record Prepared(Workspace before, AdminAnnouncementUpdateRequest metadata, SupplySheetPlan supply,
-            List<AnnouncementComplexNames.Rename> renames, Preview preview) { }
+            List<HousingTypeValue> housingTypeValues, List<AnnouncementComplexNames.Rename> renames,
+            Preview preview) { }
 }

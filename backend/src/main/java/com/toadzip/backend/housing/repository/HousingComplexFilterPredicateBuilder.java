@@ -97,48 +97,22 @@ public final class HousingComplexFilterPredicateBuilder {
             )
             """.formatted(AnnouncementComplexLinkSql.LINKS).strip();
 
-    private static final String MATCHED_TYPE_START = """
+    /** 지금 볼 수 있는 면적과 금액 한 벌({@link HousingTypePriceSql#OFFERS})이 모든 금액·면적 조건에 맞아야 한다. */
+    private static final String MATCHED_OFFER_START = """
               AND EXISTS (
                     SELECT 1
-                    FROM housing_types matched_housing_type
+                    FROM """ + " " + HousingTypePriceSql.OFFERS + """
+                     matched_offer
+                    WHERE matched_offer.housing_complex_id = housing_complex.id
             """;
 
-    /** 금액 조건이 있을 때만 붙인다. 주택형의 지금 금액 한 행(공급조건 하나 또는 기본 임대조건)이 모든 금액 조건에 맞아야 한다. */
-    private static final String MATCHED_PRICE_JOIN = "        "
-            + HousingTypePriceSql.join("matched_housing_type", "matched_price");
-
-    private static final String MATCHED_TYPE_WHERE = """
-                    WHERE matched_housing_type.housing_complex_id = housing_complex.id
-                      AND matched_housing_type.admin_deleted = false
-            """;
-
-    private static final String MATCHED_DEPOSIT = HousingTypePriceSql.deposit("matched_housing_type", "matched_price");
-
-    private static final String MATCHED_MONTHLY_RENT =
-            HousingTypePriceSql.monthlyRent("matched_housing_type", "matched_price");
-
+    /**
+     * OFFSET 0은 DB가 이 EXISTS를 조인으로 바꾸지 못하게 해, 단지마다 그 단지의 주택형과 집만 색인으로 찾게 한다. 조인으로 바뀌면 되풀이해 실행한
+     * 질의(공용 실행 계획)가 단지마다 모든 주택형과 집을 다시 훑어 단지 2천 곳에 20초가 걸린다.
+     */
     private static final String EXISTS_END = """
+                    OFFSET 0
               )
-            """;
-
-    private static final String MIN_DEPOSIT_FILTER =
-            "          AND " + MATCHED_DEPOSIT + " >= :minDeposit\n";
-
-    private static final String MAX_DEPOSIT_FILTER =
-            "          AND " + MATCHED_DEPOSIT + " <= :maxDeposit\n";
-
-    private static final String MIN_MONTHLY_RENT_FILTER =
-            "          AND " + MATCHED_MONTHLY_RENT + " >= :minMonthlyRent\n";
-
-    private static final String MAX_MONTHLY_RENT_FILTER =
-            "          AND " + MATCHED_MONTHLY_RENT + " <= :maxMonthlyRent\n";
-
-    private static final String MIN_EXCLUSIVE_AREA_FILTER = """
-                      AND matched_housing_type.exclusive_area >= :minExclusiveArea
-            """;
-
-    private static final String MAX_EXCLUSIVE_AREA_FILTER = """
-                      AND matched_housing_type.exclusive_area <= :maxExclusiveArea
             """;
 
     private static final Map<ApplicationStatus, String> APPLICATION_STATUS_FILTERS = applicationStatusFilters();
@@ -268,51 +242,51 @@ public final class HousingComplexFilterPredicateBuilder {
         return filters.toString();
     }
 
+    /**
+     * 고른 금액·면적 조건을 지금 볼 수 있는 면적과 금액 한 벌({@link HousingTypePriceSql#OFFERS}의 한 행)에 거는 AND 절. 단지를 고를 때와 그
+     * 단지의 금액·면적 범위를 낼 때 함께 써서, 목록에 보이는 금액이 언제나 고른 조건 안의 금액이 되게 한다. 이름 붙은 인자는 {@link #build}가 채운다.
+     */
+    String priceAreaConditions(HousingComplexFilterCondition condition, String offerAlias) {
+        String deposit = offerAlias + ".deposit";
+        String monthlyRent = offerAlias + ".monthly_rent";
+        String exclusiveArea = offerAlias + ".exclusive_area";
+        return bound(condition.minDeposit(), deposit + " >= :minDeposit")
+                + bound(condition.maxDeposit(), deposit + " <= :maxDeposit")
+                + bound(condition.minMonthlyRent(), monthlyRent + " >= :minMonthlyRent")
+                + bound(condition.maxMonthlyRent(), monthlyRent + " <= :maxMonthlyRent")
+                + bound(condition.minExclusiveArea(), exclusiveArea + " >= :minExclusiveArea")
+                + bound(condition.maxExclusiveArea(), exclusiveArea + " <= :maxExclusiveArea");
+    }
+
+    private String bound(Object value, String predicate) {
+        if (value == null) {
+            return "";
+        }
+        return "          AND " + predicate + "\n";
+    }
+
     private void addPriceAreaFilters(
             HousingComplexFilterCondition condition,
             StringBuilder sql,
             Map<String, Object> parameters
     ) {
-        if (!hasAreaFilter(condition) && !hasPriceFilter(condition)) {
+        String conditions = priceAreaConditions(condition, "matched_offer");
+        if (conditions.isEmpty()) {
             return;
         }
-        sql.append(MATCHED_TYPE_START);
-        if (hasPriceFilter(condition)) {
-            sql.append(MATCHED_PRICE_JOIN);
+        sql.append(MATCHED_OFFER_START).append(conditions).append(EXISTS_END);
+        putPresent(parameters, "minDeposit", condition.minDeposit());
+        putPresent(parameters, "maxDeposit", condition.maxDeposit());
+        putPresent(parameters, "minMonthlyRent", condition.minMonthlyRent());
+        putPresent(parameters, "maxMonthlyRent", condition.maxMonthlyRent());
+        putPresent(parameters, "minExclusiveArea", condition.minExclusiveArea());
+        putPresent(parameters, "maxExclusiveArea", condition.maxExclusiveArea());
+    }
+
+    private void putPresent(Map<String, Object> parameters, String name, Object value) {
+        if (value != null) {
+            parameters.put(name, value);
         }
-        sql.append(MATCHED_TYPE_WHERE);
-        addPriceBounds(condition, sql, parameters);
-        addAreaBounds(condition, sql, parameters);
-        sql.append(EXISTS_END);
-    }
-
-    private void addPriceBounds(
-            HousingComplexFilterCondition condition,
-            StringBuilder sql,
-            Map<String, Object> parameters
-    ) {
-        addFilter(condition.minDeposit(), MIN_DEPOSIT_FILTER, "minDeposit", sql, parameters);
-        addFilter(condition.maxDeposit(), MAX_DEPOSIT_FILTER, "maxDeposit", sql, parameters);
-        addFilter(condition.minMonthlyRent(), MIN_MONTHLY_RENT_FILTER, "minMonthlyRent", sql, parameters);
-        addFilter(condition.maxMonthlyRent(), MAX_MONTHLY_RENT_FILTER, "maxMonthlyRent", sql, parameters);
-    }
-
-    private void addAreaBounds(
-            HousingComplexFilterCondition condition,
-            StringBuilder sql,
-            Map<String, Object> parameters
-    ) {
-        addFilter(condition.minExclusiveArea(), MIN_EXCLUSIVE_AREA_FILTER, "minExclusiveArea", sql, parameters);
-        addFilter(condition.maxExclusiveArea(), MAX_EXCLUSIVE_AREA_FILTER, "maxExclusiveArea", sql, parameters);
-    }
-
-    private boolean hasPriceFilter(HousingComplexFilterCondition condition) {
-        return condition.minDeposit() != null || condition.maxDeposit() != null
-                || condition.minMonthlyRent() != null || condition.maxMonthlyRent() != null;
-    }
-
-    private boolean hasAreaFilter(HousingComplexFilterCondition condition) {
-        return condition.minExclusiveArea() != null || condition.maxExclusiveArea() != null;
     }
 
     private void addStoredValueFilter(

@@ -1,11 +1,13 @@
 package com.toadzip.backend.eligibility.controller;
 
+import static com.toadzip.backend.eligibility.domain.EligibilityWork.Kind.PROFILE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -13,13 +15,21 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import com.toadzip.backend.eligibility.BasicComparisonFixtures;
+import com.toadzip.backend.eligibility.domain.EligibilityProfile;
+import com.toadzip.backend.eligibility.domain.ProfileField;
+import com.toadzip.backend.eligibility.dto.EligibilityRequests.SaveProfile;
 import com.toadzip.backend.eligibility.service.EligibilityExtractionDraftService;
+import com.toadzip.backend.eligibility.service.EligibilityRecheckWorker;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.support.TransactionSynchronizationUtils;
@@ -29,6 +39,8 @@ import tools.jackson.databind.JsonNode;
 class EligibilityExtractionDraftIntegrationTest extends EligibilityIntegrationSupport {
     private static final String SHA = "a".repeat(64);
     private static final String FILE = "인천석남 공고문.pdf";
+
+    @Autowired EligibilityRecheckWorker rechecks;
 
     @Test
     void 최신_추출과_공급행으로_신청자격을_만들어_곧바로_사용자에게_공개한다() throws Exception {
@@ -87,9 +99,65 @@ class EligibilityExtractionDraftIntegrationTest extends EligibilityIntegrationSu
         assertThat(created.path("published").asBoolean()).isFalse();
         assertThat(created.path("ruleSet").path("status").asString()).isEqualTo("DRAFT");
         assertThat(texts(created.path("notices"))).contains(
-                "공고가 아직 공개 전이라 신청자격은 저장만 했습니다. 공고를 공개한 뒤 보정을 다시 적용하면 사용자에게 반영됩니다.");
+                "공고가 아직 공개 전이라 신청자격은 저장만 했습니다. 공고를 공개한 뒤 신청자격을 다시 반영하면 사용자에게 보입니다.");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM basic_comparison_rule_sets WHERE announcement_id = ?"
                 + " AND status = 'PUBLISHED'", Long.class, announcement)).isZero();
+    }
+
+    @Test
+    void 주택목록에_집이_있는_공급행은_모집수가_없어도_모집_중이고_예비_0명이면_잇지_않는다() throws Exception {
+        // 매입임대는 당첨자 모집수가 없고 예비 모집인원도 비울 수 있다. 집마다 신청하는 공고에는 두 수가 모두 없다.
+        long announcement = notice(true);
+        jdbc.update("DELETE FROM supply_quotas WHERE announcement_id = ?", announcement);
+        JsonNode unknown = response(fromExtraction(announcement, SHA, null, 0).andExpect(status().isOk()));
+        assertThat(texts(unknown.at("/ruleSet/content/options"), "recruitmentStatus")).containsOnly("UNKNOWN");
+        home(announcement);
+
+        JsonNode recruiting = response(fromExtraction(announcement, SHA, null, 0).andExpect(status().isOk()));
+
+        assertThat(texts(recruiting.at("/ruleSet/content/options"), "recruitmentStatus")).containsOnly("RECRUITING");
+        jdbc.update("""
+                WITH quota AS (INSERT INTO supply_quotas (announcement_id, kind, household_count, admin_modified)
+                    VALUES (?, 'RESERVE', 0, false) RETURNING id, announcement_id)
+                INSERT INTO supply_quota_members (supply_quota_id, supply_row_target_id)
+                SELECT quota.id, cell.id FROM quota JOIN supply_rows supply_row USING (announcement_id)
+                JOIN supply_row_targets cell ON cell.supply_row_id = supply_row.id""", announcement);
+        fromExtraction(announcement, SHA, null, 0).andExpect(status().isConflict());
+    }
+
+    @Test
+    void 매입임대_공고는_금액_구분을_순위로_가려_잇고_모집권역에_사는_사람만_지원_가능으로_비교한다() throws Exception {
+        long announcement = notice(true);
+        jdbc.update("UPDATE announcements SET supply_type = '매입임대' WHERE id = ?", announcement);
+        jdbc.update("DELETE FROM supply_quotas WHERE announcement_id = ?", announcement);
+        jdbc.update("UPDATE announcement_supply_targets SET label = CASE display_order WHEN 0 THEN '청년 1순위'"
+                + " ELSE '청년 2순위, 3순위' END WHERE announcement_id = ?", announcement);
+        home(announcement);
+        List<Map<String, Object>> routes = new ArrayList<>();
+        for (String name : List.of("1순위", "2순위", "3순위")) {
+            routes.add(Map.of("target", name, "supplyTarget", "청년", "supplyTargets", List.of(),
+                    "requirements", List.of(Map.of("kind", "AGE", "scope", "APPLICANT", "minimum", 19, "maximum", 39,
+                            "asWritten", "만 19세 이상 39세 이하")),
+                    "qualifications", List.of(), "summary", name));
+        }
+        // LH 공고문의 모집권역은 시·도를 줄여 적는다.
+        replaceExtraction(announcement, Map.of("targets", routes, "common", Map.of("requirements", List.of(
+                Map.of("kind", "RESIDENCE", "regions", List.of("부산", "울산", "경남"), "asWritten", "거주하고 있는 모집권역")),
+                "qualifications", List.of(), "summary", "모집권역 거주자")), List.of(), List.of(
+                        "eligibility.common.requirements[0]", "eligibility.targets[0].requirements[0]",
+                        "eligibility.targets[1].requirements[0]", "eligibility.targets[2].requirements[0]"));
+
+        JsonNode created = response(fromExtraction(announcement, SHA, null, 0).andExpect(status().isOk()));
+
+        assertThat(created.path("published").asBoolean()).isTrue();
+        assertThat(texts(created.path("notices"))).isEmpty();
+        assertThat(created.at("/ruleSet/content/options")).extracting(
+                        option -> option.path("pathId").asString() + " " + option.path("recruitmentStatus").asString()
+                                + " " + option.at("/supplyTargets/0/label").asString())
+                .containsExactly("path-1 RECRUITING 청년 1순위", "path-2 RECRUITING 청년 2순위, 3순위",
+                        "path-3 RECRUITING 청년 2순위, 3순위");
+        assertThat(compared(announcement, 0, "48240")).containsExactly("ELIGIBLE", "ELIGIBLE", "ELIGIBLE");
+        assertThat(compared(announcement, 1, "11140")).containsExactly("INELIGIBLE", "INELIGIBLE", "INELIGIBLE");
     }
 
     @Test
@@ -281,9 +349,10 @@ class EligibilityExtractionDraftIntegrationTest extends EligibilityIntegrationSu
         assertThat(texts(content.path("options"), "supplyUnitId")).containsExactly("unit-" + first);
     }
 
-    @Test
-    void 모집수가_0이어도_예비자를_모집하는_대상은_선택지에_잇는다() throws Exception {
-        // 예비입주자 모집 공고에 모집수 0과 예비자 수가 저장된 경우. 예비자로 신청할 수 있는 대상이라 거절하지 않는다.
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void 모집수가_0이거나_없어도_예비자를_모집하는_대상은_모집_중인_선택지에_잇는다(boolean zeroWinners) throws Exception {
+        // 예비입주자 모집 공고는 모집수를 0으로 적거나(다산진건) 아예 적지 않는다(구미송정). 예비자로 신청할 수 있는 대상이다.
         long announcement = notice(true);
         long row = jdbc.queryForObject("SELECT id FROM supply_rows WHERE announcement_id = ?", Long.class, announcement);
         jdbc.update("UPDATE supply_quotas SET household_count = 0 WHERE announcement_id = ? AND kind = 'WINNER'",
@@ -292,6 +361,12 @@ class EligibilityExtractionDraftIntegrationTest extends EligibilityIntegrationSu
                 SELECT c.id FROM supply_row_targets c JOIN announcement_supply_targets t ON t.id = c.supply_target_id
                 WHERE c.supply_row_id = ? AND t.label = '청년'
                 """, Long.class, row);
+        if (!zeroWinners) {
+            jdbc.update("""
+                    DELETE FROM supply_quotas q USING supply_quota_members m
+                    WHERE m.supply_quota_id = q.id AND m.supply_row_target_id = ? AND q.kind = 'WINNER'
+                    """, youthCell);
+        }
         Long reserve = jdbc.queryForObject("""
                 INSERT INTO supply_quotas (announcement_id, kind, household_count, admin_modified)
                 VALUES (?, 'RESERVE', 50, false) RETURNING id
@@ -471,6 +546,33 @@ class EligibilityExtractionDraftIntegrationTest extends EligibilityIntegrationSu
         }
     }
 
+    /** 공고의 공급행에 주택목록의 집 한 채를 넣는다. */
+    /** 이 시군구에 사는 회원의 '내 조건과 비교' 결과를 신청 단위 순서로 읽는다. */
+    private List<String> compared(long announcement, long profileVersion, String region) throws Exception {
+        EligibilityProfile profile = BasicComparisonFixtures.with(BasicComparisonFixtures.b(),
+                ProfileField.RESIDENCE_REGION, region);
+        mvc.perform(put("/api/v2/me/eligibility-profile").with(user(Long.toString(USER)).roles("USER")).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(new SaveProfile(profileVersion, 3, profile))))
+                .andExpect(status().isOk());
+        assertThat(rechecks.runOnce(PROFILE)).isTrue();
+        return texts(response(mvc.perform(get("/api/v2/announcements/" + announcement + "/eligibility")
+                .with(user(Long.toString(USER)).roles("USER"))).andExpect(status().isOk())).at("/result/options"), "status");
+    }
+
+    private void home(long announcement) {
+        jdbc.update("""
+                WITH building AS (INSERT INTO housing_complexes (source_complex_identifier, name, supply_type, provider,
+                        road_address, legal_dong_code, province_code, city_county_district_code, latitude, longitude)
+                    VALUES ('ADMIN:home-test', '을지로 30', 'PURCHASED_RENTAL', 'LH', '서울특별시 중구 을지로 30', '1114010300',
+                        '11', '11140', 37.5665, 126.978) RETURNING id)
+                INSERT INTO recruited_homes (announcement_id, supply_row_id, housing_complex_id, unit_number, display_order,
+                    grouped)
+                SELECT supply_row.announcement_id, supply_row.id, building.id, '101', 0, false
+                FROM building, supply_rows supply_row WHERE supply_row.announcement_id = ?""", announcement);
+        entities.clear();
+    }
+
     /** 공고 하나: 공급행 1개(청년 10명, 고령자 대상), PDF 첨부, 신청자격이 든(또는 이전 워커라 없는) 성공 추출. */
     private long notice(boolean withEligibility) throws Exception {
         long announcement = announcement();
@@ -530,6 +632,12 @@ class EligibilityExtractionDraftIntegrationTest extends EligibilityIntegrationSu
     /** 공고의 성공 추출을 이 신청자격 경로(eligibility 안의 칸)와 공급표 대상으로 바꾼다. 공통 요건은 무주택세대구성원이다. */
     private void replaceExtraction(long announcement, Map<String, Object> eligibility, List<Map<String, Object>> targets)
             throws Exception {
+        replaceExtraction(announcement, eligibility, targets, List.of("eligibility.common.requirements[0]"));
+    }
+
+    /** evidencePaths는 원문 근거가 있는 요건이다. 근거가 없는 요건은 판정하지 않는다. */
+    private void replaceExtraction(long announcement, Map<String, Object> eligibility, List<Map<String, Object>> targets,
+            List<String> evidencePaths) throws Exception {
         Map<String, Object> body = new LinkedHashMap<>(Map.of("common", Map.of("requirements", List.of(Map.of(
                         "kind", "NO_HOUSE", "scope", "HOUSEHOLD", "asWritten", "무주택세대구성원")),
                 "qualifications", List.of(), "summary", "무주택세대구성원"), "exclusions", List.of()));
@@ -537,8 +645,8 @@ class EligibilityExtractionDraftIntegrationTest extends EligibilityIntegrationSu
         String extraction = json.writeValueAsString(Map.of("data", Map.of(
                         "announcement", Map.of("name", "인천석남 행복주택"), "eligibility", body,
                         "supplySheet", Map.of("targets", targets)),
-                "evidence", List.of(Map.of("path", "eligibility.common.requirements[0]", "page", 3,
-                        "quote", "무주택세대구성원"))));
+                "evidence", evidencePaths.stream().map(path -> Map.of("path", path, "page", 3, "quote", "무주택세대구성원"))
+                        .toList()));
         jdbc.update("UPDATE ai_jobs SET result = jsonb_set(result, '{json}', to_jsonb(?::text)) WHERE announcement_id = ?",
                 extraction, announcement);
         entities.clear();

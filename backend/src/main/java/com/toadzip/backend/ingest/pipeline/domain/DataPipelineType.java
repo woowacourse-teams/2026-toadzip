@@ -35,7 +35,16 @@ public enum DataPipelineType {
     SH_ANNOUNCEMENT_COLLECTION("sh-announcement-collection", AgencyCode.SH,
             DataPipelineStep.COLLECT_REFINE_SH_ANNOUNCEMENTS),
     GH_ANNOUNCEMENT_COLLECTION("gh-announcement-collection", AgencyCode.GH,
-            DataPipelineStep.COLLECT_REFINE_GH_ANNOUNCEMENTS);
+            DataPipelineStep.COLLECT_REFINE_GH_ANNOUNCEMENTS),
+    /** 공고 수집과 따로 돌아, 기관 웹페이지를 읽지 못해도 공고 수집의 성공 기록이 멈추지 않는다. */
+    FLOOR_PLAN_COLLECTION("floor-plan-collection", Domain.ANNOUNCEMENT, false, false, null, null, true, List.of(
+            DataPipelineStep.COLLECT_REFINE_FLOOR_PLANS)),
+    /** 기관이 매달 새로 올리는 지난 모집 결과. 새 자료가 없으면 확인만 하고 끝난다. */
+    RECRUITMENT_RESULT_COLLECTION("recruitment-result-collection", Domain.ANNOUNCEMENT, false, false, null, null, true,
+            List.of(DataPipelineStep.COLLECT_RECRUITMENT_RESULTS)),
+    /** K-apt가 매달 공개하는 단지 관리비. 하루 호출 제한 안에서 실행마다 몇십 단지씩 나눠 받는다. */
+    MAINTENANCE_FEE_COLLECTION("maintenance-fee-collection", Domain.ANNOUNCEMENT, true, false, null, null, true,
+            List.of(DataPipelineStep.COLLECT_REFINE_MAINTENANCE_FEES));
 
     private final String pathValue;
     private final Domain domain;

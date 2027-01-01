@@ -16,13 +16,13 @@ class PendingNotificationEventTest {
 
     @Test
     void 단지_연결을_기다리는_동안_창이_열려_있으면_대기로_남긴다() {
-        assertThat(event(null, null).awaitingLinksStatus(OCCURRED_AT.plusSeconds(86399)))
+        assertThat(event(null, null).postponedStatus(OCCURRED_AT.plusSeconds(86399)))
                 .isEqualTo(NotificationOutboxStatus.PENDING);
     }
 
     @Test
     void 단지_연결을_기다리다_창이_닫히면_실패로_끝낸다() {
-        assertThat(event(null, null).awaitingLinksStatus(OCCURRED_AT.plusSeconds(86400)))
+        assertThat(event(null, null).postponedStatus(OCCURRED_AT.plusSeconds(86400)))
                 .isEqualTo(NotificationOutboxStatus.FAILED);
     }
 
@@ -39,10 +39,10 @@ class PendingNotificationEventTest {
     void 일정_알림은_제목과_일정만_담은_대상을_만든다() {
         var reminder = new ScheduleReminder(1L, ScheduleType.APPLICATION, "청약 접수", LocalDate.of(2026, 10, 14),
                 LocalDate.of(2026, 10, 15), null, null, null, null, null, null, ReminderPhase.START, OCCURRED_AT);
-        var stored = new NotificationAudienceSnapshot("옛 제목", List.of(), List.of(), reminder);
+        var stored = NotificationAudienceSnapshot.schedule("옛 제목", reminder);
 
         assertThat(event(stored, null).scheduleSnapshot("새 제목"))
-                .contains(new NotificationAudienceSnapshot("새 제목", List.of(), List.of(), reminder));
+                .contains(NotificationAudienceSnapshot.schedule("새 제목", reminder));
     }
 
     @Test
@@ -69,6 +69,6 @@ class PendingNotificationEventTest {
     }
 
     private static PendingNotificationEvent event(NotificationAudienceSnapshot snapshot, Long upperBound) {
-        return new PendingNotificationEvent(1L, 2L, OCCURRED_AT, snapshot, 7L, upperBound);
+        return new PendingNotificationEvent(1L, 2L, OCCURRED_AT, snapshot, 7L, upperBound, null);
     }
 }

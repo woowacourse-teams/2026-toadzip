@@ -61,6 +61,23 @@ class EligibilityExtractionDraftServiceTest {
     }
 
     @Test
+    void 공고문이_줄여_적은_시도_이름도_시도_코드로_바꾼다() {
+        // LH 든든전세의 모집권역은 '부산·울산·경남'처럼 적힌다. 바꾸지 못하면 거주 요건을 판정하지 않아 전국 누구나 지원 가능이 된다.
+        List<RegionSearchResult> catalog = List.of(
+                new RegionSearchResult("26110", "부산광역시", "중구", "부산광역시 중구"),
+                new RegionSearchResult("48121", "경상남도", "창원시 의창구", "경상남도 창원시 의창구"),
+                new RegionSearchResult("12210", "전남광주통합특별시", "동구", "전남광주통합특별시 동구"),
+                new RegionSearchResult("41610", "경기도", "광주시", "경기도 광주시"));
+
+        assertThat(EligibilityExtractionDraftService.regionCodes(catalog, "부산")).containsExactly("26");
+        assertThat(EligibilityExtractionDraftService.regionCodes(catalog, "경남")).containsExactly("48");
+        assertThat(EligibilityExtractionDraftService.regionCodes(catalog, "전라남도")).containsExactly("12");
+        assertThat(EligibilityExtractionDraftService.regionCodes(catalog, "광주")).containsExactly("12");
+        assertThat(EligibilityExtractionDraftService.regionCodes(catalog, "광주시")).containsExactly("41610");
+        assertThat(EligibilityExtractionDraftService.regionCodes(catalog, "해당 지역")).isEmpty();
+    }
+
+    @Test
     void 계약에_없는_종류는_저장이_커밋된_뒤에_종류마다_한_줄_기록한다() {
         transaction.executeWithoutResult(status -> {
             EligibilityExtractionDraftService.warnUnknownKinds(7L, UNKNOWN_KINDS);

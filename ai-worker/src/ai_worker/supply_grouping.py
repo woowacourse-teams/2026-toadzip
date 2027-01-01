@@ -12,7 +12,8 @@ import re
 from dataclasses import dataclass, field
 
 from ai_worker.checks import PdfDefect
-from ai_worker.supply_assembly import Draft, DraftCell, SharedCount, reserve_only_table
+from ai_worker.source_check import reserve_only_table
+from ai_worker.supply_assembly import Draft, DraftCell, SharedCount
 from ai_worker.tables import (SupplyTable, increase_limit, source_row_id, supply_type_qualifier, table_column_headers,
                               with_supply_type_qualifier)
 
@@ -128,13 +129,15 @@ def group(tables: list[SupplyTable], row_values: dict[str, dict[str, str]],
     row_values = {row_id: dict(values) for row_id, values in row_values.items()}
 
     matched: dict[int, list[_SourceRow]] = {}
-    unmatched_pages = []
+    unmatched = []
     for rental in rentals:
         owners = [quantity for quantity in quantities if _rental_applies(rental, quantity, quantities)]
         if not owners:
-            unmatched_pages.append(rental.table.page)
+            unmatched.append(rental)
         for quantity in owners:
             matched.setdefault(id(quantity), []).append(rental)
+    if any(id(quantity) not in matched and _splits_target(rental, quantity) for rental in unmatched for quantity in quantities):
+        return None  # 수량표 한 칸의 '대학생,청년'을 임대조건표는 대학생·청년 줄로 나눴다. 코드로 읽으면 그 대상의 금액이 빈다.
 
     rows, item_indexes = [], {}
     for quantity in quantities:
@@ -171,7 +174,7 @@ def group(tables: list[SupplyTable], row_values: dict[str, dict[str, str]],
         for page in tableless_pages if page - 1 in quantity_pages and page not in supply_pages
     ]
     warnings += [PdfDefect(f"원본 {page}쪽 임대조건 행을 공급행과 잇지 못했습니다. 원본을 확인해 주세요.")
-                 for page in _unique(unmatched_pages)]
+                 for page in _unique([rental.table.page for rental in unmatched])]
     # 전환보증금 열이 전환 뒤 총액이면 대상마다 미확인을 쌓으면 다른 미확인이 묻힌다. 표 단위로 한 줄만 알린다(사용자 결정).
     total_pages = sorted({row.table.page for row in [*quantities, *rentals]
                           if _present(row.cells.get("convertedDeposit")) and not _is_conversion_limit(row)})
@@ -299,6 +302,12 @@ def _same_type(rental: _SourceRow, quantity: _SourceRow) -> bool:
         and _compact(quantity.housing_type) in _names(rental.housing_type, _HOUSING_TOKEN)
 
 
+def _splits_target(rental: _SourceRow, quantity: _SourceRow) -> bool:
+    """수량표가 한 칸에 묶은 대상 가운데 하나를 적은 임대조건 행이다."""
+    return _compact(rental.target) in _names(quantity.target, _TARGET_TOKEN) \
+        and bool(_names(rental.housing_type, _HOUSING_TOKEN) & _names(quantity.housing_type, _HOUSING_TOKEN))
+
+
 def _names(cell: str, token: re.Pattern) -> set[str]:
     return {_compact(cell), *(_compact(value) for value in token.findall(cell))}
 
@@ -318,7 +327,7 @@ def _read_rows(tables: list[SupplyTable]) -> list[_SourceRow]:
             value = {name: cells[column] if column < len(cells) else None for name, column in columns.items()}
             if value.get("convertedDeposit") is not None:
                 # 한도액 칸의 증액(+) 한도만 전환보증금이다. 감액(-) 한도 줄은 빈칸으로 읽혀 위 줄 값과 어긋나지 않는다.
-                value["convertedDeposit"] = increase_limit(cells, columns["convertedDeposit"])
+                value["convertedDeposit"] = increase_limit(table.cells, index, columns)
             row_id = source_row_id(table.page, table.number, index + 1)
             complex_name, housing, target = value.get("complexName"), value.get("housingType"), value.get("target")
             detail = value.get("targetDetail")

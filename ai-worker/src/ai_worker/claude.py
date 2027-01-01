@@ -6,6 +6,7 @@
 
 import json
 import logging
+import re
 import socket
 import threading
 import time
@@ -19,7 +20,7 @@ from ai_worker.extraction import MODEL_RESPONSE_INVALID, PermanentError, Transie
 log = logging.getLogger(__name__)
 
 BASE_URL = "https://api.anthropic.com/v1"
-MODEL = "claude-sonnet-5-5"
+MODEL = "claude-sonnet-5-6"
 EFFORT = "medium"
 # 추출 단계마다 쓰는 (모델, effort). 단계의 모델이나 effort를 바꾸면 대표 PDF로 그 단계의 정확도를 다시 잰다.
 # 공급은 금액을, 본문은 단지 주소를 Haiku가 더 놓쳐 Sonnet을 쓴다.
@@ -31,6 +32,9 @@ MAX_TOKENS = 64000
 CONNECT_TIMEOUT = 10
 # 요청은 남은 마감 시간까지 기다리므로 마감을 넘기지 않는다. 호출하는 쪽은 응답 뒤 처리에 쓸 여유로 이만큼 일찍 마감을 잡는다.
 READ_TIMEOUT = 60
+# 거절 이유를 알려 주는 응답 문구의 앞부분(https://platform.claude.com/docs/en/api/rate-limits).
+SPEND_LIMIT_TEXT = re.compile(r"You have reached your specified (workspace )?API usage limits")
+LOW_CREDIT_TEXT = "Your credit balance is too low"
 
 
 @dataclass(frozen=True)
@@ -76,10 +80,8 @@ class Claude:
             "messages": [{"role": "user", "content": blocks(content)}],
         }
         status, payload = self.post(body, deadline)
-        if status in (408, 429) or status >= 500:
-            raise TransientError("MODEL_UNAVAILABLE", "AI 모델이 잠시 요청을 받지 못합니다.")
         if status != 200:
-            raise PermanentError("MODEL_REJECTED", f"AI 모델이 요청을 거절했습니다(HTTP {status}).")
+            raise failure_of(status, payload)
         try:
             data = json.loads(payload)
             parts = data["content"]
@@ -121,6 +123,30 @@ class Claude:
             if time.monotonic() > deadline:
                 raise TransientError("MODEL_TIMEOUT", "AI 모델 응답이 늦습니다.") from error
             raise TransientError("MODEL_UNAVAILABLE", "AI 모델에 연결하지 못했습니다.") from error
+
+
+def failure_of(status: int, payload: bytes) -> TransientError | PermanentError:
+    """거절 응답은 원문 대신 관리자가 할 일이 갈리는 이유만 가려 정해 둔 문구로 바꾼다. 가리지 못하면 상태 코드만 보인다."""
+    try:
+        response = json.loads(payload)
+        error = response["error"]
+        text, details = str(error.get("message")), error.get("details")
+    except (ValueError, KeyError, TypeError, AttributeError):
+        response, text, details = {}, "", None
+    # 요금제의 월 한도는 429로 오지만 한도가 풀릴 때까지 계속 거절되므로 재시도하지 않는다.
+    capped = isinstance(details, dict) and details.get("error_code") == "enforced_spend_limit_reached"
+    if (status in (408, 429) or status >= 500) and not capped:
+        return TransientError("MODEL_UNAVAILABLE", "AI 모델이 잠시 요청을 받지 못합니다.")
+    # 이유를 가리지 못한 거절도 Anthropic Console에서 찾을 수 있게 요청 번호를 남긴다.
+    log.warning("AI 모델이 요청을 거절했습니다(HTTP %d, 요청 번호 %s).", status, response.get("request_id"))
+    # 직접 정한 한도와 크레딧 부족은 문서에 구분하는 코드가 없어 문구로 가린다. 문구가 바뀌면 상태 코드만 보인다.
+    if capped or SPEND_LIMIT_TEXT.match(text):
+        reason = "AI 모델 사용 한도를 다 써서 요청이 거절됐습니다. Anthropic Console에서 한도를 확인해 주세요."
+    elif text.startswith(LOW_CREDIT_TEXT):
+        reason = "AI 모델 크레딧이 모자라 요청이 거절됐습니다. Anthropic Console에서 크레딧을 확인해 주세요."
+    else:
+        reason = f"AI 모델이 요청을 거절했습니다(HTTP {status})."
+    return PermanentError("MODEL_REJECTED", reason)
 
 
 def blocks(content: str) -> list[dict]:

@@ -4,21 +4,22 @@ from importlib.resources import files
 import pytest
 
 from ai_worker import eligibility
+from ai_worker.eligibility import SupplyGroups
 
 # 첨부 순번 N은 원본 N + 10쪽이다. 쪽 번호를 그대로 쓰면 첨부 순번을 원본 쪽으로 바꾸지 않아도 테스트가 통과한다.
 _FIRST_SOURCE_PAGE = 11
 
 
-def _normalize(requirements, routes=(), pages=None, posted="2026-09-30", **rest):
+def _normalize(requirements, routes=(), pages=None, posted="2026-09-30", outside=(), supply_groups=None, **rest):
     """requirements에 id(r1, r2 …)와 첨부 1쪽을 기본으로 붙여 정리한다. pages는 첨부 순서대로의 쪽 글이고,
-    주지 않으면 요건·자격·제한 문구가 모두 적힌 한 쪽이다."""
+    주지 않으면 요건·자격·제한 문구가 모두 적힌 한 쪽이다. outside는 모델에 보내지 않은, 그 뒤 원본 쪽들의 글이다."""
     requirements = [{"id": f"r{index}", "page": 1, **item} for index, item in enumerate(requirements, 1)]
     if pages is None:
         written = [*requirements, *rest.get("qualifications", []), *rest.get("exclusions", []), rest.get("rankLimit") or {}]
         pages = ["\n".join(str(item.get(key, "")) for item in written for key in ("text", "name", "title", "body"))]
     numbers = list(range(_FIRST_SOURCE_PAGE, _FIRST_SOURCE_PAGE + len(pages)))
     return eligibility.normalize({"requirements": requirements, "routes": list(routes), **rest}, posted, numbers,
-                                 dict(zip(numbers, pages)))
+                                 dict(enumerate([*pages, *outside], _FIRST_SOURCE_PAGE)), supply_groups)
 
 
 def _common(result):
@@ -37,6 +38,9 @@ def _unverified(result):
     ("( 24,500 )만원", 245_000_000), ("( 4,542 )만원 이하", 45_420_000),
     # 국민임대 표준 양식은 총자산을 백만원 단위로 적는다(인천논현2단지: 이 표기를 읽지 못해 자산 기준이 원문 그대로 목록에 남았다).
     ("( 345 )백만원 이하", 345_000_000), ("345백만원", 345_000_000),
+    # SH·민간임대 공고는 만 단위 안에 천·백을 한글로 적는다(SH 178번: 이 표기를 읽지 못해 총자산 기준이 목록에 남았다).
+    ("2억4천5백만원 이하", 245_000_000), ("1억 6천만원", 160_000_000), ("3천만원", 30_000_000), ("4천5백42만원", 45_420_000),
+    ("2백5십만원", 2_500_000), ("5천원", 5_000), ("3억만원", None), ("천만원", None),
 ])
 def test_amount_written_in_korean_units_becomes_won(written, expected):
     assert eligibility.amount_krw(written) == expected
@@ -182,7 +186,7 @@ def test_requirements_shared_by_every_route_become_common_and_the_rest_stay_with
         ("eligibility.targets[1].requirements[0]", 13, "대학에 재학 중인 사람"),
         ("eligibility.exclusions[0]", 13, "공공임대 당첨자")]
     # 하위 경로(취업준비생)의 요약은 그 경로가 속한 공급표 대상(대학생)에 붙는다.
-    assert result.conditions == [{"target": "고령자", "condition": "65세 이상"}, {"target": "대학생", "condition": "재학 중"}]
+    assert [(item["target"], item["condition"]) for item in result.conditions] == [("고령자", "65세 이상"), ("대학생", "재학 중")]
     assert [(item["path"], item["page"]) for item in result.condition_evidence] == [
         ("applicationConditions[0]", 12), ("applicationConditions[1]", 13)]
     assert result.warnings == []
@@ -201,7 +205,7 @@ def test_a_single_unnamed_route_applies_to_the_whole_announcement_and_a_single_n
     assert whole.conditions == [{"target": None, "condition": "무주택 수급자"}]
     # 경로가 하나여도 이름이 있으면 그 대상의 요건이다. 공고 전체로 올리면 공급표의 다른 대상에도 적용된다.
     assert _common(single) == [] and [item["kind"] for item in single.data["targets"][0]["requirements"]] == ["NO_HOUSE"]
-    assert single.conditions == [{"target": "고령자", "condition": "무주택 고령자"}]
+    assert [(item["target"], item["condition"]) for item in single.conditions] == [("고령자", "무주택 고령자")]
 
 
 def test_unlinked_and_unknown_items_are_dropped_with_readable_warnings():
@@ -429,6 +433,41 @@ def test_residence_months_that_are_not_a_number_clear_the_regions_too():
     assert (residence["regions"], residence["minimumMonths"]) == ([], None)
 
 
+_ZONES = """주민등록표등본상 거주하고 있
+는 모집권역에 한하여 신청 가능
+* 모집권역 구분  : ❶서울·인천·경기 ❷대전·세종·충남 ❸충북 ❹광주·전남·제주 ❺ 전북
+❻ 대구·경북 ❼ 부산·울산·경남 ❽ 강원
+☞ 거주지 모집권역 이외 지역에 신청하는 경우 무효 처리"""
+_EVERY_REGION = "서울 인천 경기 대전 세종 충남 충북 광주 전남 제주 전북 대구 경북 부산 울산 경남 강원".split()
+
+
+@pytest.mark.parametrize(("title", "regions"), [
+    ("경남지역본부 든든전세주택 입주자 모집공고(비분양전환형)", ["부산", "울산", "경남"]),
+    ("LH 경기남부지역본부 든든전세주택 입주자 모집공고", ["서울", "인천", "경기"]),
+    # 권역을 하나로 정하지 못하면 전국 목록을 남기지 않고 판정하지 않는다.
+    ("든든전세주택 입주자 모집공고", []),
+    ("충북지역본부·강원지역본부 든든전세주택 입주자 모집공고", []),
+])
+@pytest.mark.parametrize("text", ["거주하고 있 는 모집권역에 한하여 신청 가능", "주민등록표등본상 거주"])
+def test_a_notice_open_to_its_recruit_zone_does_not_accept_residents_of_the_whole_country(title, regions, text):
+    # 경남 든든전세: 모델이 권역 목록의 17개 시·도를 모두 옮겨 전국 누구나 거주 요건을 충족했다.
+    result = _normalize([{"kind": "RESIDENCE", "regions": _EVERY_REGION, "text": text}], pages=[title + "\n" + _ZONES])
+
+    [residence] = _common(result)
+    assert residence["regions"] == regions
+    assert [warning for warning in result.warnings if "권역" in warning]
+
+
+# '경기도 광주시'에는 다른 권역의 지역 이름(광주)도 들어 있다.
+@pytest.mark.parametrize("region", ["창원시", "경기도 광주시"])
+def test_a_narrower_residence_requirement_beside_the_recruit_zones_is_kept(region):
+    page = f"경남지역본부 든든전세주택 입주자 모집공고\n{_ZONES}\n{region}에 거주하는 자"
+
+    [residence] = _common(_normalize([{"kind": "RESIDENCE", "regions": [region], "text": f"{region}에 거주하는 자"}], pages=[page]))
+
+    assert residence["regions"] == [region]
+
+
 def test_extra_percent_without_a_unit_on_the_page_and_an_amount_inside_eok_are_not_accepted():
     """쪽 글에 단위 없는 숫자(120세대)만 있으면 가구원 수별 비율로 인정하지 않고, '3억 3,700만원' 안의 '3,700만원'도 맞추지 않는다.
     맞지 않은 숫자는 비우고 숫자 확인 필요로 알린다."""
@@ -480,6 +519,68 @@ def test_household_size_extra_written_with_the_word_household_is_accepted_withou
     ], pages=["가산비율 : 1인 가구 20%p, 2인 가구 10%p", "월평균소득의 70% 이하"]))
 
     assert income["householdSizeExtraPercent"] == [{"householdSize": 1, "percent": 20}]
+
+
+@pytest.mark.parametrize("written", [
+    # SH 178번: '%p' 없이 두 짝을 이어 적고 '가산'을 끝에 한 번만 적는다. 이를 못 읽어 1·2인 가산이 맞는데도 소득 기준이 목록에 남았다.
+    "※ 가구당 월평균 소득기준은 1인 가구 20%, 2인 가구 10% 가산하여 적용",
+    # LH 장기임대와 SH 175·180번
+    "가구원 수 가산항목 및 비율 : 1인 가구 20% 가산, 2인 가구 10% 가산", "· 1인 가구 : 20%p 가산 · 2인 가구 : 10%p 가산",
+    # 조사를 붙인 SH 176·263번
+    "기준금액에 1인 가구는 20%p 가산, 2인가구는 10%p 가산한 금액임", "가구원수별 기준금액에 1인은 20% 가산, 2인은 10% 가산한 금액임",
+    # 자녀 가산 바로 뒤에 이어 적은 가구원 수 가산
+    "출산자녀 1인 10% 가산, 1인 가구 20% 가산, 2인 가구 10% 가산",
+])
+def test_household_size_extras_written_without_the_point_sign_are_accepted(written):
+    result = _normalize([
+        {"kind": "INCOME", "scope": "HOUSEHOLD", "year": "전년도", "percent": 50,
+         "extraBySize": [{"size": 1, "extra": 20}, {"size": 2, "extra": 10}], "text": "월평균소득 50%이하"},
+    ], pages=["월평균소득 50%이하\n" + written])
+
+    [income] = _common(result)
+    assert (income["percent"], income["householdSizeExtraPercent"]) == (
+        50, [{"householdSize": 1, "percent": 20}, {"householdSize": 2, "percent": 10}])
+    assert _unverified(result) == []
+
+
+@pytest.mark.parametrize("written", [
+    "1인 가구 20%, 2인 가구 10% 공급",  # 가산이라고 적지 않은 비율
+    "출산자녀 2인 이상 20% 가산, 출산자녀 1인 20% 가산",  # 출산자녀 수 가산
+    "출산자녀 1인 가구 20% 가산, 2인 이상 가구 30% 가산", "출생자녀 2인 가구 10%, 1인 가구 20% 가산",  # '가구'를 붙인 출산자녀 수 가산
+    "출산자녀(태아 포함) 1인 가구 20% 가산", "출산자녀 수에 따라 1인 가구 20% 가산",
+])
+def test_percents_that_are_not_household_size_extras_are_not_accepted_without_the_point_sign(written):
+    result = _normalize([
+        {"kind": "INCOME", "scope": "HOUSEHOLD", "year": "전년도", "percent": 50, "extraBySize": [{"size": 1, "extra": 20}],
+         "text": "월평균소득 50%이하"},
+    ], pages=["월평균소득 50%이하\n" + written])
+
+    assert _common(result)[0]["percent"] is None
+    assert "원문 쪽에 없는 가구원 수별 소득 비율(1인 70%)" in _unverified(result)[0]
+
+
+def test_final_percent_moved_into_the_extra_field_is_not_accepted_even_next_to_the_word_extra():
+    """모델이 가산 뒤 최종 비율(90%)을 가산값 칸에 옮기면 1인 가구가 70%+90%로 판정된다. 최종 비율은 기본 비율보다 작을 수 없으므로,
+    기본 비율 이상인 값은 가산값으로 보지 않는다."""
+    result = _normalize([
+        {"kind": "INCOME", "scope": "HOUSEHOLD", "year": "전년도", "percent": 70,
+         "extraBySize": [{"size": 1, "extra": 90}, {"size": 2, "extra": 80}], "text": "월평균소득 70% 이하"},
+    ], pages=["월평균소득 70% 이하\n1인 가구 90%, 2인 가구 80% 가산 적용"])
+
+    assert _common(result)[0]["percent"] is None
+    assert "원문 쪽에 없는 가구원 수별 소득 비율(1인 160%)" in _unverified(result)[0]
+
+
+def test_amount_written_with_korean_thousands_and_hundreds_is_checked_by_value():
+    """'2억4천5백만원'은 값으로 대조한다. 모델이 앞자리를 빠뜨려 '4천5백만원'으로 옮기면 더 큰 금액의 일부라 받지 않는다."""
+    page = "총 자산기준 2억4천5백만원 이하\n자동차가액기준 4,542만원 이하"
+    result = _normalize([
+        {"kind": "ASSETS", "scope": "HOUSEHOLD", "amount": "24,500만원", "text": "총 자산기준 2억4천5백만원 이하"},
+        {"kind": "ASSETS", "scope": "HOUSEHOLD", "amount": "4천5백만원", "text": "총 자산기준 4천5백만원 이하"},
+        {"kind": "ASSETS", "scope": "HOUSEHOLD", "amount": "5백만원", "text": "총 자산기준 2억4천5백만원 이하"},
+    ], pages=[page])
+
+    assert [asset["maximumKrw"] for asset in _common(result)] == [245_000_000, None, None]
 
 
 def test_base_percent_taken_from_percents_by_size_must_be_in_the_requirement_text():
@@ -1016,6 +1117,73 @@ def test_income_base_year_not_settled_by_the_source_clears_the_numbers_with_a_wa
     assert result.warnings == [f"신청자격 요건 '소득기준 : 기준 중위소득의 150% 이하'(소득): 숫자를 읽지 못해 판정하지 않고 목록으로 남깁니다({reason})."]
 
 
+_URBAN_INCOME = {"kind": "INCOME", "scope": "HOUSEHOLD", "standard": "URBAN_WORKER_MONTHLY_INCOME", "percent": 70,
+                 "text": "월평균소득 70% 이하"}
+
+
+def test_income_base_year_written_only_outside_the_eligibility_pages_is_taken_from_there():
+    """LH 46번은 신청자격 쪽에 '월평균소득 70% 이하'만 적고 '2025년도 도시근로자 …'는 뒤쪽 기준표에 적는다. 모델은 그 쪽을 받지 못해
+    연도를 비운다. 신청자격 쪽에 연도가 없을 때만 나머지 쪽에서 찾고, 어느 쪽에서 찾았는지 알린다."""
+    result = _normalize([_URBAN_INCOME], outside=["신청방법 안내", "2025년도 도시근로자 가구당 월평균소득", "전년도 도시근로자 월평균소득"])
+
+    [income] = _common(result)
+    assert (income["incomeBaseYear"], income["percent"]) == (2025, 70)
+    assert result.warnings == ["신청자격 요건 '월평균소득 70% 이하'(소득): 소득 기준 연도를 모델이 비워, 원문 p.13의 '2025년' 표기로 "
+                               "2025년을 기준 연도로 정했습니다."]
+
+
+@pytest.mark.parametrize("page, outside, year", [
+    # 신청자격 쪽에 적힌 연도가 먼저다. 다른 쪽의 연도(재계약 기준 등)와 달라도 흔들리지 않는다.
+    ("월평균소득 70% 이하\n2025년도 도시근로자 월평균소득", ["2024년도 도시근로자 월평균소득"], 2025),
+    # 뒤에 이어진 '모집공고일'은 쪽 머리말이 아니라 앞의 기준 연도를 빼지 않는다.
+    ("월평균소득 70% 이하\n도시근로자 가구당 월평균소득(2025년도 적용) ※ 입주자 모집공고일 현재 기준",
+     ["2024년도 도시근로자 월평균소득"], 2025),
+    # 나머지 쪽에 연도가 여럿이면 짐작하지 않는다.
+    ("월평균소득 70% 이하", ["2024년도 도시근로자 월평균소득", "2025년도 도시근로자 월평균소득"], None),
+])
+def test_income_base_year_outside_the_eligibility_pages_never_overrides_or_guesses(page, outside, year):
+    [income] = _common(_normalize([_URBAN_INCOME], pages=[page], outside=outside))
+
+    assert (income["incomeBaseYear"], income["percent"]) == (year, 70 if year else None)
+
+
+@pytest.mark.parametrize("written", [
+    "'25년도 도시근로자 가구원수별 가구당 월평균소득", "2025년도 가구원수별 가구당 월평균소득 금액",
+    "소득기준 년도 도시근로자 가구당 월평균소득 [ 2025 ]", "'25년 도시근로자 가구원수별 가구당 월평균소득",
+])
+def test_income_year_the_worker_cannot_settle_on_the_eligibility_pages_is_not_replaced_by_another_page(written):
+    """신청자격 쪽에 연도가 적혀 있는데 워커가 확정하지 못하면, 다른 쪽(재계약 기준 등)의 연도로 바꿔 쓰지 않고 그 표기를 알린다."""
+    result = _normalize([_URBAN_INCOME], pages=["월평균소득 70% 이하\n" + written],
+                        outside=["재계약 기준 : 2024년도 도시근로자 가구원수별 가구당 월평균소득"])
+
+    [income] = _common(result)
+    assert (income["incomeBaseYear"], income["percent"]) == (None, None)
+    assert "25" in result.warnings[0] and "2024" not in result.warnings[0]
+
+
+@pytest.mark.parametrize("outside, year", [
+    # SH 173번 35쪽: 쪽 머리말의 공고 연도는 소득 기준 연도가 아니다.
+    ("35 2026년 재개발임대주택 입주자 모집공고 제출서류 발급처 - 도시근로자 가구당 월평균소득의 70% 이하인 국가유공자", None),
+    ("35 2026년 재개발임대주택 입주자 모집공고 제출서류 발급처 - 전년도 도시근로자 가구당 월평균소득의 70% 이하", 2025),
+])
+def test_announcement_year_in_a_page_header_is_not_the_income_base_year(outside, year):
+    [income] = _common(_normalize([_URBAN_INCOME], outside=[outside]))
+
+    assert (income["incomeBaseYear"], income["percent"]) == (year, 70 if year else None)
+
+
+def test_pages_outside_the_eligibility_section_only_supply_the_base_year():
+    """요건 문구와 가구원 수 가산의 근거는 신청자격 쪽에서만 찾는다. 다른 쪽의 같은 문구는 이번 신청자격의 근거가 아니다."""
+    result = _normalize([
+        {**_URBAN_INCOME, "year": "2025년", "extraBySize": [{"size": 1, "extra": 20}]},
+        {"kind": "AGE", "scope": "APPLICANT", "minimum": 65, "text": "만 65세 이상"},
+    ], pages=["월평균소득 70% 이하"], outside=["1인 가구 20%p 가산", "만 65세 이상"])
+
+    income, age = _common(result)
+    assert (income["percent"], age["minimum"]) == (None, None)
+    assert [item["page"] for item in result.evidence] == [11]
+
+
 def test_income_requirement_without_a_percent_does_not_need_a_base_year():
     """비율이 없는 소득 요건은 판정에 쓰이지 않아 기준 연도를 찾지도, 경고하지도 않는다."""
     result = _normalize([{"kind": "INCOME", "scope": "HOUSEHOLD", "standard": "STANDARD_MEDIAN_INCOME", "text": "소득 기준 충족"}])
@@ -1033,3 +1201,395 @@ def test_income_whose_numbers_are_cleared_anyway_keeps_its_own_warning_without_a
     [income] = _common(result)
     assert (income["incomeBaseYear"], income["percent"]) == (None, None)
     assert len(result.warnings) == 1 and "원문 쪽에 없는 가구원 수별 소득 비율" in _unverified(result)[0]
+
+
+def test_the_rent_column_of_the_rank_table_decides_the_supply_group_of_each_item():
+    """앞쪽 문장('가목~라목')으로 고른 소속 대상보다 순위 표의 임대조건 칸이 먼저다. 소득에 따라 갈리는 목은 두 대상에 모두 속하고,
+    어느 쪽이 적용되는지는 판정하지 않는 요건으로 원문 그대로 남긴다."""
+    ga, na, split = "가군(생계·의료급여수급자 등)", "나군(일반 등)", "수급자 선정기준액 이하인 자 : 「가」군 그 외 : 「나」군"
+    result = _normalize(
+        [{"kind": "NO_HOUSE", "scope": "HOUSEHOLD", "text": "무주택세대구성원"}],
+        [{"name": "나. 국가유공자 등", "supplyTarget": ga, "requires": ["r1"], "summary": "국가유공자"},
+         {"name": "사. 65세 이상 직계존속 부양자", "supplyTarget": na, "requires": ["r1"], "summary": "부양자"},
+         {"name": "청년", "supplyTarget": na, "requires": ["r1"], "summary": "청년"}],
+        pages=["무주택세대구성원 " + split],
+        supply_groups={"나": SupplyGroups([ga, na], split, 11), "사": SupplyGroups([ga], "「가」군", 11)})
+
+    assert [target["supplyTarget"] for target in result.data["targets"]] == [ga, ga, na]
+    assert result.split_targets == {0: [ga, na]}
+    assert [target["requirements"] for target in result.data["targets"]] == [[{"kind": "OTHER", "asWritten": split}], [], []]
+    assert {"path": "eligibility.targets[0].requirements[0]", "page": 11, "quote": split} in result.evidence
+    assert [(item["target"], item["name"]) for item in result.conditions] == [
+        (ga, "국가유공자 등"), (na, "국가유공자 등"), (ga, "65세 이상 직계존속 부양자"), (na, "청년")]
+
+
+_YANGSAN_NO_HOUSE = "예비입주자 모집공고일(2026.12.15.) 현재, 무주택세대구성원(예비신혼부부의 경우 혼인으로 구성될 세대의 세대 구성원 모두 무주택자)"
+_YANGSAN_SUMMARY_PAGE = (
+    "양산시 행복주택 입주자격완화 예비입주자 모집\n(소득·총자산 배제, 무주택요건 완화)\n"
+    "소형 · 저가주택 허용 및 해당지역 또는 연접지역에 주택이 없을 경우 허용\n무주택 요건\n"
+    "* 양산시 및 연접지역외 주택은 모두 무주택으로 간주\n")
+
+
+def _relaxed_warnings(result):
+    return [warning for warning in result.warnings if "무주택 요건을 완화한 공고" in warning]
+
+
+def test_no_house_requirement_of_a_relaxed_notice_is_listed_with_the_relaxed_condition_from_its_first_page():
+    """양산 행복주택 실측: 신청자격 절은 '무주택세대구성원'이라고만 쓰고, 집이 있어도 받는 조건은 신청자격 단계에 보내지 않는 첫 쪽
+    요약표에만 있다. 그대로 두면 다른 지역에 집이 있는 사람이 미충족으로 판정된다. 완화 조건을 첫 쪽 근거와 함께 목록으로 남기고,
+    함께 적힌 다른 요건은 그대로 판정에 쓴다."""
+    age = {"kind": "AGE", "scope": "APPLICANT", "minimum": 65, "text": "65세 이상인 사람"}
+    result = _normalize([{"kind": "NO_HOUSE", "scope": "HOUSEHOLD", "text": _YANGSAN_NO_HOUSE}, age],
+                        pages=[f"{_YANGSAN_NO_HOUSE}\n65세 이상인 사람"], outside=[_YANGSAN_SUMMARY_PAGE])
+
+    relaxed = "소형 · 저가주택 허용 및 해당지역 또는 연접지역에 주택이 없을 경우 허용"
+    house, senior = _common(result)
+    assert house == {"kind": "OTHER", "asWritten": relaxed}
+    assert (senior["kind"], senior["minimum"]) == ("AGE", 65)
+    assert result.evidence[0] == {"path": "eligibility.common.requirements[0]", "page": _FIRST_SOURCE_PAGE + 1, "quote": relaxed}
+    [warning] = _relaxed_warnings(result)
+    assert _YANGSAN_NO_HOUSE[:40] in warning and f"p.{_FIRST_SOURCE_PAGE + 1}" in warning
+
+
+def test_no_house_requirement_that_states_its_own_relaxed_condition_keeps_its_text_and_page():
+    """익산인화 행복주택 실측: 계층마다 '【완화조건】 … 연접지역에 주택이 없을 것'을 요건으로 적는다. 모델은 이것도 무주택으로 분류한다."""
+    text = "⑤ 【완화조건】 주택건설지역 또는 연접지역에 주택이 없을 것(소형· 저가주택은 무주택 간주)"
+    result = _normalize([{"kind": "NO_HOUSE", "scope": "APPLICANT", "text": text}], pages=[text], outside=[
+        "해당지역(익산시) 또는 연접지역(전주시, 군산시, 김제시, 논산시, 완주군)에 주택이 없을 경우 허용, 소형·저가주택은 무주택 간주"])
+
+    assert _common(result) == [{"kind": "OTHER", "asWritten": text}]
+    assert [(item["page"], item["quote"]) for item in result.evidence] == [(_FIRST_SOURCE_PAGE, text)]
+
+
+@pytest.mark.parametrize("page, quote", [
+    ("·주택건설지역 또는 연접지역에\n주택이 없을 경우 허용, 소형· 저가주택은 무주택 간주\n·(주택건설지역 또는 연접지역에 주택이 없을 경우)",
+     "주택건설지역 또는 연접지역에 주택이 없을 경우 허용, 소형· 저가주택은 무주택 간주"),
+    ("∘소형·저가주택*은 무주택으로 간주하고(「주택공급에 관한 규칙」 제53조제9호), ∘해당지역(익산시) 또는 연접지역에 주택이 없을 경우 허용",
+     "소형·저가주택*은 무주택으로 간주하고(「주택공급에 관한 규칙」 제53조제9호), ∘해당지역(익산시) 또는 연접지역에 주택이 없을 경우 허용"),
+    ("해당지역(충북 충주시)과 연접지역(충북 음성군, 제천시)에 주택이 없거나, 전용면적 60㎡이하 주택으로 가격이 1억원 이하의 주택을 소유한 "
+     "경우 무주택으로 간주됩니다.",
+     "해당지역(충북 충주시)과 연접지역(충북 음성군, 제천시)에 주택이 없거나, 전용면적 60㎡이하 주택으로 가격이 1억원 이하의 주택을 소유한 "
+     "경우 무주택으로 간주"),
+    # 앞의 지역 이름이 빠지면 그 지역에는 집이 있어도 되는 것처럼 읽힌다.
+    ("무주택인 세대 •군산시 또는 연접지역(김제시, 익산시, 서천군)에 주택 또는 분양권 등이 없을 경우 허용",
+     "군산시 또는 연접지역(김제시, 익산시, 서천군)에 주택 또는 분양권 등이 없을 경우 허용"),
+    # 저가주택 설명이 괄호로 끼고 '무주택으로 간주'에 따옴표가 있다(삼척도계 국민임대).
+    ("단, 해당지역과 연접지역에 주택이 없으면 입주허용 및 소형·저가주택(전용 60㎡이하이고, 가격이 1억원(수도권 1억 6천만원) 이하의 "
+     "주택을 소유한 자)은 “무주택으로 간주”",
+     "해당지역과 연접지역에 주택이 없으면 입주허용 및 소형·저가주택(전용 60㎡이하이고, 가격이 1억원(수도권 1억 6천만원) 이하의 "
+     "주택을 소유한 자)은 “무주택으로 간주”"),
+    ("세대원 전원 무주택(단, 소형⸱저가주택*은 무주택 간주)", "소형⸱저가주택*은 무주택 간주"),
+    # 앞 항목이 재계약 안내여도 새 항목에서 시작한 이번 모집의 완화다.
+    ("입주 후 2년 단위로 갱신계약 가능합니다.\n■ 입주자격 완화내용(금회 모집에 한하여 적용)\n소형·저가주택 허용", "소형·저가주택 허용"),
+    # 부정하는 말이 있지만 완화를 뒤집지 않는다.
+    ("해당지역 또는 연접지역에 주택이 없을 것(주거용 오피스텔은 주택으로 간주하지 않음)", "해당지역 또는 연접지역에 주택이 없을 것"),
+    ("해당지역 또는 연접지역에 주택이 없을 경우 허용하며 소득요건은 적용하지 않음", "해당지역 또는 연접지역에 주택이 없을 경우 허용"),
+])
+def test_relaxed_condition_is_quoted_as_the_notice_writes_it(page, quote):
+    result = _normalize([{"kind": "NO_HOUSE", "scope": "HOUSEHOLD", "text": "무주택세대구성원"}],
+                        pages=[f"무주택세대구성원\n{page}"])
+
+    assert _common(result) == [{"kind": "OTHER", "asWritten": quote}]
+
+
+@pytest.mark.parametrize("page", [
+    # 소득·기간만 완화하고 무주택은 그대로 둔 공고(양산사송 A-8BL)
+    "입주자격요건(소득, 자산, 기간 등)을 완화하여 모집하오니\n구분 완화내용 주택요건 무주택세대구성원 소득요건 배제",
+    # 앞선 완화 모집으로 들어온 입주자의 재계약 안내
+    "(무주택요건 완화 입주자) 공고일 전 취득한 주택에 한해 1회차까지 재계약이 가능하며",
+    "무주택 완화 입주자의 재계약 요건\n구분 모집 시 1회차 재계약 2회차 재계약\n소형·저가주택 허용 및 해당지역 또는 연접지역에 주택이 없을 경우 허용",
+    "해당지역 또는 연접지역에 주택이 없을 경우 재계약 허용",
+    "소형저가주택(60㎡이하의 주택으로 공시가격 1억원 이하)을 소유하고 있는 경우에 갱신계약이 불가하고",
+    # 집이 있는 사람을 받지 않는다는 문장
+    "소형·저가주택은 무주택으로 간주하지 않습니다",
+    "소형·저가주택은 무주택 간주 대상이 아닙니다",
+    "소형·저가주택은 무주택 간주 제외",
+    "소형·저가주택은 무주택 간주 규정 미적용",
+    "분양주택 청약 시 소형·저가주택은 무주택으로 간주되나, 임대주택은 적용되지 않습니다",
+    "해당지역 또는 연접지역에 주택이 없거나 소형·저가주택인 경우에도 무주택으로 간주하지 않습니다",
+    # 연접지역은 순위를 가르는 거주지 기준에도 쓰인다.
+    "1순위 해당 주택건설지역(양산시) 또는 연접지역(밀양시, 김해시)이 거주지나 소득근거지인 자",
+])
+def test_no_house_requirement_is_still_judged_when_the_notice_does_not_accept_house_owners(page):
+    result = _normalize([{"kind": "NO_HOUSE", "scope": "HOUSEHOLD", "text": "무주택세대구성원"}],
+                        pages=["무주택세대구성원"], outside=[page])
+
+    assert _common(result) == [{"kind": "NO_HOUSE", "asWritten": "무주택세대구성원", "scope": "HOUSEHOLD"}]
+    assert _relaxed_warnings(result) == []
+
+
+def test_relaxed_condition_that_names_both_kinds_of_houses_is_chosen_over_one_that_names_only_one():
+    """삼척도계 국민임대 실측: 첫 쪽 요약표에는 다른 지역 주택만, 신청자격 쪽에는 소형·저가주택까지 적혀 있다. 하나만 보이면
+    소형·저가주택이 있는 사람이 신청할 수 없다고 읽는다."""
+    both = "해당지역과 연접지역에 주택이 없으면 입주허용 및 소형·저가주택은 무주택으로 간주"
+    result = _normalize([{"kind": "NO_HOUSE", "scope": "HOUSEHOLD", "text": "무주택세대구성원"}],
+                        pages=["무주택세대구성원"], outside=[
+        "해당지역(강원특별자치도 삼척시) 및 연접지역(강원특별자치도 동해시, 태백시, 정선군, 경상북도 울진군, 봉화군)에 주택이 없으면 입주허용", both])
+
+    assert _common(result) == [{"kind": "OTHER", "asWritten": both}]
+
+
+def test_no_house_requirement_that_states_the_relaxed_condition_is_listed_even_when_the_page_text_mixes_table_cells():
+    """PDF 글은 표의 옆 칸을 섞어 뽑기도 해서 쪽 글에서는 완화 문구가 이어지지 않는다. 요건의 근거는 낱말마다 찾으므로 붙는다."""
+    text = "주택건설지역 또는 연접지역에 주택이 없을 것"
+    result = _normalize([{"kind": "NO_HOUSE", "scope": "HOUSEHOLD", "text": text}],
+                        pages=["주택건설지역 또는 자격\n연접지역에 기준\n주택이 없을 것"])
+
+    assert _common(result) == [{"kind": "OTHER", "asWritten": text}]
+    assert [(item["page"], item["quote"]) for item in result.evidence] == [(_FIRST_SOURCE_PAGE, text)]
+
+
+def test_relaxed_no_house_option_is_not_judged_either():
+    """선택지 하나가 판정하지 않는 요건이면 서버는 그 선택 요건 전체를 목록으로 둔다."""
+    result = _normalize([
+        {"kind": "ANY_OF", "text": "무주택자 또는 65세 이상인 자", "options": ["r2", "r3"]},
+        {"kind": "NO_HOUSE", "scope": "APPLICANT", "text": "무주택자"},
+        {"kind": "AGE", "scope": "APPLICANT", "minimum": 65, "text": "65세 이상인 자"},
+    ], routes=[{"name": "고령자", "supplyTarget": "고령자", "requires": ["r1"]}],
+        pages=["무주택자 또는 65세 이상인 자"], outside=["소형·저가주택 허용"])
+
+    [any_of] = result.data["targets"][0]["requirements"]
+    assert [option["kind"] for option in any_of["options"]] == ["OTHER", "AGE"]
+    [warning] = _relaxed_warnings(result)
+    assert "소형·저가주택 허용" in warning
+
+
+def test_relaxed_condition_is_quoted_from_the_eligibility_page_when_both_pages_state_it_in_full():
+    """충주 매입임대 실측: 신청자격 쪽에는 온전한 문장이, 다른 쪽 표에는 옆 칸 글자가 섞인 같은 내용이 있다."""
+    condition = "해당지역 또는 연접지역에 주택이 없을 경우 허용, 소형·저가주택은 무주택 간주"
+    result = _normalize([{"kind": "NO_HOUSE", "scope": "HOUSEHOLD", "text": "무주택세대구성원"}],
+                        pages=[f"무주택세대구성원\n{condition}"], outside=["소형·저가주택 허용, 연접지역에 주택이 없을 경우 허용"])
+
+    assert _common(result) == [{"kind": "OTHER", "asWritten": condition}]
+    assert result.evidence[0]["page"] == _FIRST_SOURCE_PAGE
+
+
+_ADULTS_ONLY = "「민법」상 미성년자(19세 미만)는 공급 신청할 수 없습니다."
+
+
+@pytest.mark.parametrize("rule, page, exception", [
+    # LH 매입임대: 모델이 예외 문장을 빼고 옮겨, 자녀가 있는 미성년 세대주도 신청할 수 없는 것으로 읽혔다.
+    (_ADULTS_ONLY, f"※ {_ADULTS_ONLY} 단, 다음 중 하나에 해당하는 경우에는\n미성년자도 공급 신청 가능합니다.\n- 자녀가 있는 미성년 세대주",
+     "단, 다음 중 하나에 해당하는 경우에는 미성년자도 공급 신청 가능합니다."),
+    ("신청자는 민법상 성년자(만19세)이어야 합니다.", "신청자는 민법상 성년자(만19세)이어야 합니다. 단, 아래의 경우 세대주인 미성년자도 신청 가능합니다.\n○ 미성년자가",
+     "단, 아래의 경우 세대주인 미성년자도 신청 가능합니다."),
+    # 두 단으로 짠 쪽에서는 옆 단의 문장이 '다만,'과 '미성년자도' 사이에 끼기도 한다.
+    ("「민법」상 미성년자(19세 미만)는 신청하실 수 없습니다.",
+     "• 다만, 사업주체가 확인한 입주자격은 또는 대리를 통해 미성년자도 공급신청이 가능합니다.\n• 「민법」상 미성년자(19세 미만)는 신청하실 수 없습니다."
+     " 다만, 아래의 어느 하나에 해당하는 경우에는 법정대리인의 동의\n또는 대리를 통해 미성년자도 공급신청이 가능합니다.",
+     "다만, 아래의 어느 하나에 해당하는 경우에는 법정대리인의 동의 또는 대리를 통해 미성년자도 공급신청이 가능합니다."),
+    # 두 단으로 짠 쪽의 전체 글에는 옆 단의 표가 끼고, 그 뒤에 모델이 본 글이 다시 온다.
+    ("주택공급신청자는 성년자", "주택공급신청자는 성년자(형제자매를 32,708,000 21A 부양하여야 하는 세대주인 미성년자를 포함)인"
+     "\n주택공급신청자는 성년자(형제자매를 부양하여야 하는 세대주인 미성년자를 포함)인", "성년자(형제자매를 부양하여야 하는 세대주인 미성년자를 포함)"),
+    # 행복주택: 성년자의 뜻에 세대주인 미성년자를 넣고, 대학생·청년은 미성년자도 받는다.
+    ("주택공급신청자는 성년자", "주택공급신청자는 성년자(형제자매를\n부양하여야 하는 세대주인 미성년자, 미성년자녀가(내국인)이 세대주인 경우 포함)인 무주택세대구성원을 말하며"
+     " 단, 대학생, 청년은 성년자가 아닌 경우에도 신청가능합니다.",
+     "성년자(형제자매를 부양하여야 하는 세대주인 미성년자, 미성년자녀가(내국인)이 세대주인 경우 포함)인 무주택세대구성원을 말하며"
+     " 단, 대학생, 청년은 성년자가 아닌 경우에도 신청가능합니다."),
+])
+def test_the_adult_requirement_carries_the_minors_the_notice_accepts(rule, page, exception):
+    [age] = _common(_normalize([{"kind": "AGE", "scope": "APPLICANT", "minimum": 19, "text": rule}], pages=[page]))
+
+    assert (age["minimum"], age["asWritten"]) == (19, rule)
+    assert age["adjustments"] == [{"kind": "OTHER", "asWritten": exception}]
+
+
+@pytest.mark.parametrize("item, page", [
+    ({"minimum": 19, "text": _ADULTS_ONLY}, f"{_ADULTS_ONLY} 미성년자는 계약 시에 법정대리인 동의서를 지참해야 합니다."),
+    # 청년의 나이 범위는 성년 요건이 아니다. 세대주인 미성년자도 청년 공급대상은 아니다.
+    ({"minimum": 19, "maximum": 39, "text": "만 19세 이상 39세 이하"}, "만 19세 이상 39세 이하 단, 아래의 경우 세대주인 미성년자도 신청 가능합니다."),
+    ({"minimum": 65, "text": "65세 이상"}, "65세 이상 단, 아래의 경우 세대주인 미성년자도 신청 가능합니다."),
+])
+def test_an_age_requirement_without_an_exception_for_minors_carries_none(item, page):
+    [age] = _common(_normalize([{"kind": "AGE", "scope": "APPLICANT", **item}], pages=[page]))
+
+    assert "adjustments" not in age
+
+
+_NO_REVIEW = "수급자, 지원대상 한부모가족, 차상위계층은 소득·자산 검증 불필요(예비신혼부부 제외)"
+_INCOME = {"kind": "INCOME", "scope": "HOUSEHOLD", "standard": "URBAN_WORKER_MONTHLY_INCOME", "year": "전년도", "percent": 130,
+           "text": "전년도 도시근로자 월평균소득의 130% 이하"}
+
+
+def test_the_routes_with_an_income_limit_list_who_is_not_reviewed_for_it():
+    # LH 신혼·신생아 매입임대: 모델이 이 문장을 빠뜨리면 수급자도 소득·자산 기준을 갖춰야 하는 것으로 읽힌다.
+    page = f"혼인 7년 이내 전년도 도시근로자 월평균소득의 130% 이하 무주택세대구성원\n* {_NO_REVIEW}\n※ 자산기준"
+    result = _normalize([_INCOME, {"kind": "NO_HOUSE", "scope": "HOUSEHOLD", "text": "무주택세대구성원"}],
+                        [{"name": "신혼부부", "requires": ["r1", "r2"]}, {"name": "지원대상 한부모가족", "requires": ["r2"]}], pages=[page])
+
+    listed = {target["target"]: [item["asWritten"] for item in target["requirements"] if item["kind"] == "OTHER"] for target in result.data["targets"]}
+    assert listed == {"신혼부부": [_NO_REVIEW], "지원대상 한부모가족": []}
+    assert {"page": _FIRST_SOURCE_PAGE, "quote": _NO_REVIEW} in [{key: item[key] for key in ("page", "quote")} for item in result.evidence]
+
+
+def test_who_is_not_reviewed_is_listed_for_the_whole_notice_when_no_route_divides_it():
+    page = f"전년도 도시근로자 월평균소득의 130% 이하\n• 수급자, 차상위계층은 자산검증을 하지 않습니다."
+    assets = {"kind": "ASSETS", "scope": "HOUSEHOLD", "amount": "1억원", "text": "총자산 1억원 이하"}
+
+    income_only = _common(_normalize([_INCOME], [{"requires": ["r1"]}], pages=[page]))
+    both = _common(_normalize([_INCOME, assets], [{"requires": ["r1", "r2"]}], pages=[page + "\n총자산 1억원 이하"]))
+
+    assert [item["kind"] for item in income_only] == ["INCOME"]
+    assert [item["asWritten"] for item in both][2:] == ["수급자, 차상위계층은 자산검증을 하지 않습니다"]
+
+
+@pytest.mark.parametrize("notice", [
+    "지원대상 한부모가족(한부모가족 증명서), 기초생활수급자, 차상위계층은 소득·자산 검증 불필요",
+    # 자산만 면제한다는 문장이 함께 있어도 소득까지 면제하는 문장을 싣는다.
+    "수급자는 자산 검증 불필요\n* 수급자, 지원대상 한부모가족, 차상위계층은 소득·자산 검증 불필요",
+])
+def test_everyone_the_notice_does_not_review_is_quoted(notice):
+    [_, listed] = _common(_normalize([_INCOME], [{"requires": ["r1"]}], pages=[f"전년도 도시근로자 월평균소득의 130% 이하\n* {notice}"]))
+
+    assert listed["asWritten"] == notice.split("\n* ")[-1]
+
+
+def test_a_route_with_the_limits_only_as_choices_lists_who_is_not_reviewed():
+    page = f"총자산 1억원 이하\n자동차가액 1천만원 이하\n둘 중 하나\n* {_NO_REVIEW}"
+    result = _normalize([{"kind": "ASSETS", "scope": "HOUSEHOLD", "amount": "1억원", "text": "총자산 1억원 이하"},
+                         {"kind": "CAR_VALUE", "scope": "HOUSEHOLD", "amount": "1천만원", "text": "자동차가액 1천만원 이하"},
+                         {"kind": "ANY_OF", "text": "둘 중 하나", "options": ["r1", "r2"]}], [{"name": "일반", "requires": ["r3"]}], pages=[page])
+
+    assert [item["asWritten"] for item in [*_common(result), *(q for t in result.data["targets"] for q in t["requirements"])]
+            if item["kind"] == "OTHER"] == [_NO_REVIEW]
+    assert not [warning for warning in result.warnings if "쓰이지 않은" in warning]
+
+
+def test_an_adult_among_choices_carries_no_exception():
+    page = "만 19세 이상 단, 아래의 경우 세대주인 미성년자도 신청 가능합니다.\n대학생\n둘 중 하나"
+    [choice] = _common(_normalize([{"kind": "AGE", "scope": "APPLICANT", "minimum": 19, "text": "만 19세 이상"},
+                                   {"kind": "UNIVERSITY_STUDENT", "text": "대학생"},
+                                   {"kind": "ANY_OF", "text": "둘 중 하나", "options": ["r1", "r2"]}], [{"requires": ["r3"]}], pages=[page]))
+
+    assert choice["kind"] == "ANY_OF" and all("adjustments" not in option for option in choice["options"])
+
+
+@pytest.mark.parametrize("choice, minors, exception", [
+    # LH 매입임대: 예외 문장을 선택 요건의 문구로, 예외마다 선택지로 옮겼다. 서버는 가리키는 말뿐인 이 문구를 목록에 두지 않아 나이 요건이 통째로 사라졌다.
+    ("단, 아래의 어느 하나에 해당하는 경우에는 미성년자도 공급 신청 가능합니다.", ["자녀가 있는 미성년 세대주", "형제·자매를 부양하여야 하는 미성년 세대주"],
+     "단, 아래의 어느 하나에 해당하는 경우에는 미성년자도 공급 신청 가능합니다."),
+    # 부산송정 행복주택: 예외 문장이 따로 없으면 선택 요건의 문구가 예외를 적은 원문이다.
+    ("성년자(만19세 이상)인 무주택 세대구성원 또는 세대주인 미성년자(자녀양육)의 경우 청약이 가능", ["세대주인 미성년자(자녀양육)"],
+     "성년자(만19세 이상)인 무주택 세대구성원 또는 세대주인 미성년자(자녀양육)의 경우 청약이 가능"),
+])
+def test_an_adult_or_an_excepted_minor_is_the_adult_requirement_with_its_exception(choice, minors, exception):
+    page = "\n".join([_ADULTS_ONLY, choice, *minors])
+    result = _normalize([{"kind": "AGE", "scope": "APPLICANT", "minimum": 19, "text": _ADULTS_ONLY},
+                         *({"kind": "OTHER", "text": text} for text in minors),
+                         {"kind": "ANY_OF", "text": choice, "options": [f"r{index + 1}" for index in range(len(minors) + 1)]}],
+                        [{"requires": [f"r{len(minors) + 2}"]}], pages=[page])
+
+    [age] = _common(result)
+    assert (age["kind"], age["minimum"], age["asWritten"]) == ("AGE", 19, _ADULTS_ONLY)
+    assert age["adjustments"] == [{"kind": "OTHER", "asWritten": exception}]
+    assert [item["quote"] for item in result.evidence if ".requirements[" in item["path"]] == [_ADULTS_ONLY]
+    assert result.warnings == []
+
+
+_PARENTS_INCOME = {"kind": "INCOME", "scope": "APPLICANT_AND_PARENTS", "standard": "URBAN_WORKER_MONTHLY_INCOME", "year": "전년도", "percent": 100,
+                   "text": "본인과 부모의 월평균소득이 전년도 도시근로자 월평균소득의 100% 이하"}
+_OWN_INCOME = {**_PARENTS_INCOME, "scope": "APPLICANT", "text": "본인의 월평균소득이 전년도 도시근로자 월평균소득의 100% 이하"}
+_RENTAL_LIMITS = "국민임대주택 자산기준 충족 - 총자산 34,500만원 이하, 자동차 4,542만원 이하"
+_LIMITS = [{"kind": "ASSETS", "scope": "HOUSEHOLD", "amount": "34,500만원", "text": _RENTAL_LIMITS},
+           {"kind": "CAR_VALUE", "scope": "HOUSEHOLD", "amount": "4,542만원", "text": _RENTAL_LIMITS}]
+
+
+_PARENTS_PAGE = "\n".join(["본인과 부모의 자산이 국민임대주택 자산기준을 충족하는 자", _PARENTS_INCOME["text"], _OWN_INCOME["text"], _RENTAL_LIMITS])
+
+
+def _amount_scopes(result):
+    """묶음마다 자산·자동차가액 요건의 (scope, 금액)"""
+    return {target["target"]: [(item["scope"], item["maximumKrw"]) for item in target["requirements"] if item["kind"] in ("ASSETS", "CAR_VALUE")]
+            for target in [{"target": "공통", **result.data["common"]}, *result.data["targets"]]}
+
+
+@pytest.mark.parametrize("written", ["HOUSEHOLD", "APPLICANT"])
+def test_the_assets_of_the_parents_are_not_read_as_the_assets_of_someone_else(written):
+    # LH 청년 매입임대 2순위: 순위표는 '본인과 부모의 자산'을 보는데 모델은 금액만 적힌 기준표 줄을 세대 자산으로 옮겼다.
+    # 부모와 따로 사는 청년이 부모 자산을 모른 채 충족으로 나온다. 지시문의 자산 scope는 세대·본인뿐이라 본인으로 옮길 수도 있다.
+    limits = [{**limit, "scope": written} for limit in _LIMITS]
+    result = _normalize([_PARENTS_INCOME, _OWN_INCOME, *limits],
+                        [{"name": "1순위", "requires": []}, {"name": "2순위", "requires": ["r1", "r3", "r4"]},
+                         {"name": "3순위", "requires": ["r2", "r3", "r4"]}], pages=[_PARENTS_PAGE])
+
+    # 부모 소득을 보지 않는 3순위가 같은 요건을 함께 가리켜도 그 경로의 기준은 모델이 옮긴 대로다.
+    assert _amount_scopes(result) == {"공통": [], "1순위": [], "2순위": [("APPLICANT_AND_PARENTS", 345_000_000), ("APPLICANT_AND_PARENTS", 45_420_000)],
+                                      "3순위": [(written, 345_000_000), (written, 45_420_000)]}
+    assert [warning.split("(")[-1].split(")")[0] for warning in result.warnings] == ["자산", "자동차가액"]
+
+
+@pytest.mark.parametrize("second, common, own", [
+    # 모든 경로가 부모까지 보면 공고 전체의 부모 자산이고, 한 경로만 보면 경로마다 따로 둔다.
+    ({**_PARENTS_INCOME, "percent": 120, "text": "본인과 부모의 월평균소득이 전년도 도시근로자 월평균소득의 120% 이하"}, "APPLICANT_AND_PARENTS", None),
+    (_OWN_INCOME, None, "HOUSEHOLD"),
+])
+def test_assets_every_route_shares_count_the_parents_only_where_the_income_does(second, common, own):
+    result = _normalize([_PARENTS_INCOME, second, *_LIMITS],
+                        [{"name": "2순위", "requires": ["r1", "r3", "r4"]}, {"name": "3순위", "requires": ["r2", "r3", "r4"]}],
+                        pages=[f"{_PARENTS_PAGE}\n{second['text']}"])
+
+    scopes = {target: [scope for scope, _ in amounts] for target, amounts in _amount_scopes(result).items()}
+    parents = "APPLICANT_AND_PARENTS"
+    assert scopes == {"공통": [common] * 2 if common else [], "2순위": [] if common else [parents] * 2, "3순위": [own] * 2 if own else []}
+
+
+def test_another_routes_choice_keeps_the_assets_it_was_written_with():
+    # 2순위가 직접 쓰는 요건을 3순위는 선택지로 쓴다. 부모 소득을 보지 않는 3순위의 선택지는 그대로여야 판정된다.
+    student = {"kind": "UNIVERSITY_STUDENT", "text": "대학생"}
+    result = _normalize([_PARENTS_INCOME, _OWN_INCOME, _LIMITS[0], student, {"kind": "ANY_OF", "text": "둘 중 하나", "options": ["r3", "r4"]}],
+                        [{"name": "2순위", "requires": ["r1", "r3"]}, {"name": "3순위", "requires": ["r2", "r5"]}],
+                        pages=[f"{_PARENTS_PAGE}\n대학생\n둘 중 하나"])
+
+    assert _amount_scopes(result)["2순위"] == [("APPLICANT_AND_PARENTS", 345_000_000)]
+    [choice] = [item for item in result.data["targets"][1]["requirements"] if item["kind"] == "ANY_OF"]
+    assert [option.get("scope") for option in choice["options"]] == ["HOUSEHOLD", None]
+
+
+def test_assets_written_as_the_applicants_own_do_not_count_the_parents():
+    # 소득은 부모까지, 자산은 본인만 보는 대상이 부모 자산을 보는 순위와 한 공고에 있어도 문구가 말하는 대로 둔다.
+    own = {"kind": "ASSETS", "scope": "APPLICANT", "amount": "10,800만원", "text": "본인의 총자산 10,800만원 이하"}
+    result = _normalize([_PARENTS_INCOME, *_LIMITS, own],
+                        [{"name": "대학생", "requires": ["r1", "r4"]}, {"name": "2순위", "requires": ["r1", "r2", "r3"]}],
+                        pages=[f"{_PARENTS_PAGE}\n{own['text']}"])
+
+    assert _amount_scopes(result)["대학생"] == [("APPLICANT", 108_000_000)]
+
+
+def test_the_assets_stay_with_the_household_when_only_the_income_counts_the_parents():
+    # 행복주택 대학생: 소득은 부모까지 합치고 자산은 합치지 않는다.
+    page = "\n".join([_PARENTS_INCOME["text"], _RENTAL_LIMITS])
+    items = _common(_normalize([_PARENTS_INCOME, *_LIMITS], [{"requires": ["r1", "r2", "r3"]}], pages=[page]))
+
+    assert [item["scope"] for item in items[1:]] == ["HOUSEHOLD", "HOUSEHOLD"]
+
+
+@pytest.mark.parametrize("choice, other", [
+    ("만 19세 이상 또는 보호종료아동", "보호종료아동"),
+    ("성년자, 세대주인 미성년자 또는 외국국적동포로서 거소신고를 한 사람", "외국국적동포로서 거소신고를 한 사람"),
+])
+def test_a_choice_that_is_not_about_minors_stays_a_choice(choice, other):
+    # 예외가 붙은 성년 요건으로 바꾸면 나이 말고 신청할 수 있는 길이 안내에서 사라진다.
+    page = f"성년자(만 19세 이상)\n{choice}\n단, 아래의 경우 세대주인 미성년자도 신청 가능합니다."
+    [kept] = _common(_normalize([{"kind": "AGE", "scope": "APPLICANT", "minimum": 19, "text": "성년자(만 19세 이상)"}, {"kind": "OTHER", "text": other},
+                                 {"kind": "ANY_OF", "text": choice, "options": ["r1", "r2"]}], [{"requires": ["r3"]}], pages=[page]))
+
+    assert kept["kind"] == "ANY_OF" and [option["asWritten"] for option in kept["options"]] == ["성년자(만 19세 이상)", other]
+
+
+def test_the_model_already_listing_who_is_not_reviewed_is_not_repeated():
+    page = f"전년도 도시근로자 월평균소득의 130% 이하\n* {_NO_REVIEW}"
+    written = {"kind": "OTHER", "text": "수급자, 지원대상 한부모가족, 차상위계층은 소득·자산 검증 불필요"}
+
+    assert len(_common(_normalize([_INCOME, written], [{"requires": ["r1", "r2"]}], pages=[page]))) == 2
+
+
+@pytest.mark.parametrize("notice", [
+    # 영구임대 제출서류 안내: 증빙을 내면 검증을 생략한다는 말이지 요건을 면제한다는 말이 아니다.
+    "가목(생계급여수급자), 나목(국군귀환포로)의 경우 관련 신분증빙자료 제출하면 소득자산검증이 생략됩니다.",
+    "증빙서류를 제출한 수급자는 소득·자산 검증 생략", "수급자 증명서를 제출하는 경우는 소득·자산 검증을 생략합니다.", "수급자증명서 제출 시에는 소득·자산 검증 생략",
+    "수급자가 아닌 1순위 신청자는 소득·자산 검증을 하지 않습니다.",
+])
+def test_a_document_that_replaces_the_review_is_not_an_exemption(notice):
+    page = f"전년도 도시근로자 월평균소득의 130% 이하\n{notice}"
+
+    assert [item["kind"] for item in _common(_normalize([_INCOME], [{"requires": ["r1"]}], pages=[page]))] == ["INCOME"]

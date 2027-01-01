@@ -15,6 +15,16 @@ class RoadNumberAddressTest {
     }
 
     @Test
+    void 통합특별시의_자치구_주소는_옛_광주광역시로_시군_주소는_옛_전라남도로_읽는다() {
+        assertThat(RoadNumberAddress.parse("전남광주통합특별시 광산구 무진대로 246-7"))
+                .contains(new RoadNumberAddress("광주", "무진대로", "246-7"))
+                .isEqualTo(RoadNumberAddress.parse("광주광역시 광산구 무진대로 246-7"));
+        assertThat(RoadNumberAddress.parse("전남광주통합특별시 고흥군 도양읍 무진대로 246-7"))
+                .contains(new RoadNumberAddress("전남", "무진대로", "246-7"))
+                .isEqualTo(RoadNumberAddress.parse("전라남도 고흥군 도양읍 무진대로 246-7"));
+    }
+
+    @Test
     void 시도나_건물번호가_없으면_주소_키를_만들지_않는다() {
         assertThat(RoadNumberAddress.parse("화성시 동탄대로 100")).isEmpty();
         assertThat(RoadNumberAddress.parse("경기도 화성시 동탄 A1블록")).isEmpty();
@@ -57,5 +67,16 @@ class RoadNumberAddressTest {
         var first = RoadNumberAddress.parse("경기도 남양주시 다산중앙로 145번길 36").orElseThrow();
         var second = RoadNumberAddress.parse("경기도 남양주시 다산중앙로 145번길 38").orElseThrow();
         assertThat(first.looseKey()).isNotEqualTo(second.looseKey());
+    }
+
+    @Test
+    void 도로명과_건물번호가_같아도_적힌_시군이_다르면_같은_곳이_아니다() {
+        String suwon = "경기도 수원시 팔달구 중앙로 100";
+
+        assertThat(RoadNumberAddress.samePlace(suwon, "경기도 안산시 단원구 중앙로 100")).isFalse();
+        assertThat(RoadNumberAddress.samePlace(suwon, "경기 수원시 중앙로 100")).isTrue();
+        assertThat(RoadNumberAddress.samePlace(suwon, "경기도 중앙로 100")).isTrue();
+        assertThat(RoadNumberAddress.samePlace("경기도 여주군 여흥로 1", "경기도 여주시 여흥로 1")).isTrue();
+        assertThat(RoadNumberAddress.samePlace(suwon, null)).isFalse();
     }
 }

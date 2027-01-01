@@ -1,6 +1,7 @@
 package com.toadzip.backend.announcement.repository;
 
 import com.toadzip.backend.announcement.complex.domain.AnnouncementHousingComplex;
+import com.toadzip.backend.announcement.complex.repository.UnlinkedComplexRegions;
 import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.domain.AnnouncementLifecycle;
 import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
@@ -128,9 +129,11 @@ public class AnnouncementSearchRepository {
             + " WHERE follow_up_announcement.id = ?)";
 
     private final EntityManager entityManager;
+    private final UnlinkedComplexRegions unlinkedRegions;
 
-    public AnnouncementSearchRepository(EntityManager entityManager) {
+    public AnnouncementSearchRepository(EntityManager entityManager, UnlinkedComplexRegions unlinkedRegions) {
         this.entityManager = entityManager;
+        this.unlinkedRegions = unlinkedRegions;
     }
 
     /**
@@ -646,7 +649,8 @@ public class AnnouncementSearchRepository {
                         criteriaBuilder.equal(link.get("announcement"), announcement),
                         regionPredicate(criteriaBuilder, housingComplex, condition.regionCodes())
                 );
-        predicates.add(criteriaBuilder.exists(linkQuery));
+        Set<Long> unlinkedIds = unlinkedRegions.announcementIdsIn(condition.regionCodes());
+        predicates.add(criteriaBuilder.or(criteriaBuilder.exists(linkQuery), announcement.get("id").in(unlinkedIds)));
     }
 
     private Predicate regionPredicate(HibernateCriteriaBuilder builder, Path<HousingComplex> complex,

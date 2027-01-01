@@ -1,5 +1,5 @@
 import { StrictMode, useState } from 'react'
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MapMarkerPresentation } from '../mapMarkerPresentation.ts'
 import type { RegionBoundary } from '../../housing/regionBoundary.ts'
@@ -14,6 +14,7 @@ import {
   NaverMapsSdkError,
   subscribeToNaverMapsAuthenticationFailure,
 } from './loadNaverMapsSdk.ts'
+import { markerWidth } from './complexMarkerButton.ts'
 import { MARKER_HOVER_DELAY_MS } from './markerOverlays.ts'
 
 vi.mock('./loadNaverMapsSdk.ts', async () => {
@@ -35,6 +36,7 @@ interface FakeSdk {
   destroyMap: ReturnType<typeof vi.fn>
   emitDragStart: () => void
   emitIdle: () => void
+  emitBackgroundClick: () => void
   emitInit: () => void
   mapboxOn: ReturnType<typeof vi.fn>
   mapboxOff: ReturnType<typeof vi.fn>
@@ -52,6 +54,7 @@ interface FakeSdk {
     setMap: ReturnType<typeof vi.fn>
     setPosition: ReturnType<typeof vi.fn>
     setZIndex: ReturnType<typeof vi.fn>
+    setIcon: ReturnType<typeof vi.fn>
   }>
   markerSetMap: ReturnType<typeof vi.fn>
   markerSetZIndex: ReturnType<typeof vi.fn>
@@ -64,6 +67,7 @@ interface FakeSdk {
   removeListener: ReturnType<typeof vi.fn>
   setCurrentCenter: (latitude: number, longitude: number) => void
   setCurrentZoom: (zoom: number) => void
+  setCenterMap: ReturnType<typeof vi.fn>
   setZoomMap: ReturnType<typeof vi.fn>
   stopMap: ReturnType<typeof vi.fn>
 }
@@ -83,6 +87,9 @@ function createFakeSdk(): FakeSdk {
   const morphMap = vi.fn((coordinate: unknown, zoom: number) => {
     currentCenter = coordinate as typeof currentCenter
     currentZoom = zoom
+  })
+  const setCenterMap = vi.fn((coordinate: unknown) => {
+    currentCenter = coordinate as typeof currentCenter
   })
   const setZoomMap = vi.fn((zoom: number) => {
     currentZoom = zoom
@@ -119,6 +126,7 @@ function createFakeSdk(): FakeSdk {
   }
   const stopMap = vi.fn()
   let dragStartListener: (() => void) | null = null
+  let clickListener: (() => void) | null = null
   let idleListener: (() => void) | null = null
   let initListener: (() => void) | null = null
   const removeListener = vi.fn((listener: naver.maps.MapEventListener) => {
@@ -140,6 +148,9 @@ function createFakeSdk(): FakeSdk {
       }
       if (eventName === 'dragstart') {
         dragStartListener = listener
+      }
+      if (eventName === 'click') {
+        clickListener = listener
       }
 
       return { eventName } as unknown as naver.maps.MapEventListener
@@ -172,6 +183,7 @@ function createFakeSdk(): FakeSdk {
     getZoom: () => currentZoom,
     morph: morphMap,
     panTo: panToMap,
+    setCenter: setCenterMap,
     setZoom: setZoomMap,
     stop: stopMap,
   }
@@ -230,6 +242,7 @@ function createFakeSdk(): FakeSdk {
       }),
       setPosition: vi.fn(),
       setZIndex: vi.fn((zIndex: number) => markerSetZIndex(zIndex)),
+      setIcon: vi.fn(),
     }
     markerInstances.push(instance)
     return instance
@@ -254,6 +267,7 @@ function createFakeSdk(): FakeSdk {
     destroyMap,
     emitDragStart: () => dragStartListener?.(),
     emitIdle: () => idleListener?.(),
+    emitBackgroundClick: () => clickListener?.(),
     mapboxOn,
     mapboxOff,
     emitInit: () => {
@@ -301,6 +315,7 @@ function createFakeSdk(): FakeSdk {
     setCurrentZoom: (zoom) => {
       currentZoom = zoom
     },
+    setCenterMap,
     setZoomMap,
     stopMap,
   }
@@ -563,6 +578,33 @@ describe('NaverMap', () => {
       cameraTarget={{ latitude: 35.18, longitude: 129.07, zoom: 14 }} />)
     act(() => fakeSdk.emitIdle())
     expect(onUserInteraction).not.toHaveBeenCalled()
+  })
+
+  it('지도 그림을 다 받기 전이라도 초기화되면 보이는 영역을 한 번 알린다', async () => {
+    const fakeSdk = createFakeSdk()
+    loadNaverMapsSdkMock.mockResolvedValue(fakeSdk.maps)
+    const onViewportChange = vi.fn()
+    render(<NaverMap representation="INDIVIDUAL" markers={[]} onViewportChange={onViewportChange} />)
+    await screen.findByRole('button', { name: '지도 확대' })
+    expect(onViewportChange).not.toHaveBeenCalled()
+    act(() => fakeSdk.emitInit())
+    expect(onViewportChange).toHaveBeenCalledOnce()
+    expect(onViewportChange).toHaveBeenCalledWith(expect.objectContaining({
+      bounds: { southWestLat: 37.5, southWestLng: 126.8, northEastLat: 37.7, northEastLng: 127.1 },
+    }))
+  })
+
+  it('지도 바탕을 누르면 가장 최근 처리로 알린다', async () => {
+    const fakeSdk = createFakeSdk()
+    loadNaverMapsSdkMock.mockResolvedValue(fakeSdk.maps)
+    const first = vi.fn()
+    const latest = vi.fn()
+    const { rerender } = render(<NaverMap representation="INDIVIDUAL" markers={[]} onBackgroundSelect={first} />)
+    await screen.findByRole('button', { name: '지도 확대' })
+    rerender(<NaverMap representation="INDIVIDUAL" markers={[]} onBackgroundSelect={latest} />)
+    fakeSdk.emitBackgroundClick()
+    expect(first).not.toHaveBeenCalled()
+    expect(latest).toHaveBeenCalledOnce()
   })
 
   it('Client ID가 없으면 SDK를 요청하지 않고 설정 안내를 표시한다', async () => {
@@ -1556,7 +1598,8 @@ describe('NaverMap', () => {
 
     expect(fakeSdk.markerSetMap).toHaveBeenCalledOnce()
     expect(fakeSdk.markerSetMap).toHaveBeenCalledWith(null)
-    expect(fakeSdk.removeListener).toHaveBeenCalledTimes(4)
+    expect(fakeSdk.removeListener).toHaveBeenCalledTimes(6)
+    expect(fakeSdk.removeListener).toHaveBeenCalledWith(expect.objectContaining({ eventName: 'click' }))
     expect(fakeSdk.removeListener).toHaveBeenCalledWith(expect.objectContaining({ eventName: 'dragend' }))
     expect(fakeSdk.removeListener).toHaveBeenCalledWith(
       expect.objectContaining({ eventName: 'init' }),
@@ -1567,12 +1610,174 @@ describe('NaverMap', () => {
     )
   })
 
+  describe('겹치는 단지 묶음', () => {
+    const complex = (id: string, changes: Partial<NaverMapMarker> = {}): NaverMapMarker =>
+      ({ ...markerPresentation, id, name: `${id} 단지`, latitude: 37.6, longitude: 127, ...changes })
+    /** 화면에 보이고 누를 수 있는 단지 상자의 접근성 이름 앞부분 */
+    const boxes = () => [...document.querySelectorAll<HTMLButtonElement>('.housing-map-marker:not([inert])')]
+      .map((button) => button.getAttribute('aria-label')!.split(',')[0])
+
+    async function renderMarkers(markers: readonly NaverMapMarker[], props: { onMarkerSelect?: () => void, onMarkerHighlight?: (id: string | null) => void, visibleCenterOffset?: () => { x: number, y: number } } = {}) {
+      const fakeSdk = createFakeSdk()
+      loadNaverMapsSdkMock.mockResolvedValue(fakeSdk.maps)
+      const map = (next: readonly NaverMapMarker[]) => <NaverMap representation="INDIVIDUAL" markers={next} {...props} />
+      const { rerender } = render(map(markers))
+      await waitFor(() => expect(fakeSdk.markerConstructor).toHaveBeenCalledTimes(markers.length))
+      fakeSdk.setZoomMap.mockClear()
+      return { fakeSdk, update: (next: readonly NaverMapMarker[]) => rerender(map(next)) }
+    }
+
+    it('겹치는 단지를 한 상자로 묶고 숨은 단지는 초점과 접근성에서 뺀다', async () => {
+      const { fakeSdk } = await renderMarkers([complex('a'), complex('b', { applicationStatus: 'APPLYING' }), complex('c', { longitude: 127.5 })])
+      expect(boxes()).toEqual(['단지 2곳', 'c 단지'])
+      const bundle = createdMarkerButton(fakeSdk, 1)
+      expect(bundle).toHaveAccessibleName('단지 2곳, 접수중 1곳, 접수중 보증금 1천부터, 확대해서 보기')
+      expect(bundle).not.toHaveAttribute('aria-pressed')
+      expect(createdMarkerButton(fakeSdk, 0)).toHaveAttribute('inert')
+    })
+
+    it('고른 단지는 묶이지 않고, 고르거나 풀어도 다른 상자는 사라지지 않는다', async () => {
+      const markers = (selectedId: string | null) => [
+        complex('a', { selected: selectedId === 'a' }), complex('b', { selected: selectedId === 'b' }), complex('c', { selected: selectedId === 'c' }),
+        complex('d', { longitude: 127.5 }),
+      ]
+      const { fakeSdk, update } = await renderMarkers(markers(null))
+      expect(boxes()).toEqual(['단지 3곳', 'd 단지'])
+
+      update(markers('b'))
+      expect(boxes()).toEqual(['단지 2곳', 'b 단지', 'd 단지'])
+      const selected = createdMarkerButton(fakeSdk, 1)
+      expect(selected).toHaveAttribute('aria-pressed', 'true')
+      const zIndex = (index: number) => fakeSdk.markerInstances[index].setZIndex.mock.lastCall?.[0] as number
+      expect(zIndex(1)).toBeGreaterThan(Math.max(zIndex(0), zIndex(2), zIndex(3)))
+
+      // 묶음 자리를 갖고 있던 단지를 골랐다 풀어도, 그동안 자리를 이어받은 상자가 그대로 남는다.
+      update(markers('a'))
+      expect(boxes()).toEqual(['a 단지', '단지 2곳', 'd 단지'])
+      update(markers(null))
+      expect(createdMarkerButton(fakeSdk, 1)).toHaveAccessibleName(/^단지 3곳,/)
+      expect(createdMarkerButton(fakeSdk, 1)).not.toHaveAttribute('aria-pressed')
+      expect(createdMarkerButton(fakeSdk, 0)).toHaveAttribute('inert')
+      expect(fakeSdk.markerConstructor).toHaveBeenCalledTimes(4)
+    })
+
+    it('묶음을 누르면 단지를 열지 않고 묶음 가운데로 확대해 한 번에 갈라진다', async () => {
+      const onMarkerSelect = vi.fn()
+      const { fakeSdk } = await renderMarkers([complex('a'), complex('b', { longitude: 127.001 })], { onMarkerSelect })
+      expect(boxes()).toEqual(['단지 2곳'])
+
+      fireEvent.click(createdMarkerButton(fakeSdk, 0))
+      expect(onMarkerSelect).not.toHaveBeenCalled()
+      expect(fakeSdk.morphMap).toHaveBeenCalledOnce()
+      const [center, zoom] = fakeSdk.morphMap.mock.calls[0] as [{ latitude: number, longitude: number }, number]
+      expect(center.latitude).toBeCloseTo(37.6)
+      expect(center.longitude).toBeCloseTo(127.0005)
+      expect(zoom).toBeLessThan(17)
+      act(() => fakeSdk.emitIdle())
+      expect(boxes()).toEqual(['a 단지', 'b 단지'])
+
+      fireEvent.click(createdMarkerButton(fakeSdk, 0))
+      expect(onMarkerSelect).toHaveBeenCalledExactlyOnceWith('a')
+      expect(fakeSdk.morphMap).toHaveBeenCalledOnce()
+    })
+
+    it('묶음을 누르면 목록이나 검색창에 가리지 않는 자리의 가운데로 옮긴다', async () => {
+      const members = [complex('a'), complex('b', { longitude: 127.001 })]
+      const plain = await renderMarkers(members)
+      fireEvent.click(createdMarkerButton(plain.fakeSdk, 0))
+      const middle = plain.fakeSdk.morphMap.mock.lastCall as [{ latitude: number, longitude: number }, number]
+      cleanup()
+
+      const { fakeSdk } = await renderMarkers(members, { visibleCenterOffset: () => ({ x: 200, y: 40 }) })
+      fireEvent.click(createdMarkerButton(fakeSdk, 0))
+      const [center, zoom] = fakeSdk.morphMap.mock.lastCall as [{ latitude: number, longitude: number }, number]
+      expect(zoom).toBe(middle[1])
+      // 왼쪽이 가려졌으니 지도 가운데를 왼쪽으로 옮겨야 묶음이 오른쪽에 온다.
+      expect(center.longitude).toBeLessThan(middle[0].longitude)
+      expect(center.latitude).not.toBe(middle[0].latitude)
+    })
+
+    it('주소가 같은 단지는 비켜 놓는 배율까지 확대해 모두 겹치지 않게 보이고, 하나를 골라도 자리가 그대로다', async () => {
+      const markers = ['a', 'b', 'c'].map((id) => complex(id))
+      const { fakeSdk, update } = await renderMarkers(markers)
+      fireEvent.click(createdMarkerButton(fakeSdk, 0))
+      expect(fakeSdk.morphMap.mock.lastCall?.[1]).toBe(17)
+      act(() => fakeSdk.emitIdle())
+
+      expect(boxes()).toEqual(['a 단지', 'b 단지', 'c 단지'])
+      const places = () => [0, 1, 2].map((index) => createdMarkerButton(fakeSdk, index).style.translate)
+      const heights = places().map((translate) => Number.parseFloat(translate.split(' ')[1] ?? '0')).sort((left, right) => left - right)
+      expect(heights[1] - heights[0]).toBeGreaterThanOrEqual(55)
+      expect(heights[2] - heights[1]).toBeGreaterThanOrEqual(55)
+      const before = places()
+      update(markers.map((marker) => ({ ...marker, selected: marker.id === 'b' })))
+      expect(places()).toEqual(before)
+
+      act(() => { fakeSdk.setCurrentZoom(14); fakeSdk.emitIdle() })
+      expect(boxes()).toEqual(['단지 2곳', 'b 단지'])
+      expect(places()).toEqual(['', '', ''])
+    })
+
+    it('움직임 줄이기 설정에서는 확대 과정을 보이지 않고 바로 옮긴다', async () => {
+      vi.stubGlobal('matchMedia', vi.fn((query: string) => ({ matches: query.includes('reduced-motion'), addEventListener: vi.fn(), removeEventListener: vi.fn() })))
+      const { fakeSdk } = await renderMarkers([complex('a'), complex('b')])
+      fireEvent.click(createdMarkerButton(fakeSdk, 0))
+      expect(fakeSdk.morphMap).not.toHaveBeenCalled()
+      expect(fakeSdk.setCenterMap).toHaveBeenCalledExactlyOnceWith({ latitude: 37.6, longitude: 127 })
+      expect(fakeSdk.setZoomMap).toHaveBeenCalledExactlyOnceWith(17)
+    })
+
+    it('묶음에 마우스를 올리면 단지 목록 카드를 열고, 목록에서 가리킨 단지는 자기 카드를 연다', async () => {
+      const onMarkerHighlight = vi.fn()
+      const markers = [complex('a'), complex('b')]
+      const { fakeSdk, update } = await renderMarkers(markers, { onMarkerHighlight })
+      const [bundle, hidden] = [0, 1].map((index) => createdMarkerButton(fakeSdk, index))
+      const card = (button: HTMLElement) => button.querySelector('.housing-map-marker__card')!
+      await hoverWithMouse(bundle)
+      expect(bundle).toHaveClass('is-previewing')
+      expect(card(bundle)).toHaveTextContent('국민 a 단지1천 /23만국민 b 단지1천 /23만')
+      // 묶음은 단지 하나가 아니라서 목록에서 어느 줄도 강조하지 않는다.
+      expect(onMarkerHighlight).not.toHaveBeenCalled()
+      fireEvent.pointerLeave(bundle, { pointerType: 'mouse' })
+
+      update(markers.map((marker) => ({ ...marker, highlighted: marker.id === 'b' })))
+      expect(hidden).toHaveClass('is-highlighted')
+      expect(card(hidden)).toHaveTextContent(/^b 단지LH · 국민임대/)
+      expect(bundle).not.toHaveClass('is-highlighted')
+      update(markers.map((marker) => ({ ...marker, highlighted: marker.id === 'a' })))
+      expect(card(bundle)).toHaveTextContent(/^a 단지LH · 국민임대/)
+    })
+
+    it('카드를 펼친 채 축소해 묶이면 묶음 목록으로 바꾸고 목록 강조를 푼다', async () => {
+      const onMarkerHighlight = vi.fn()
+      const { fakeSdk } = await renderMarkers([complex('a'), complex('b', { longitude: 127.005 })], { onMarkerHighlight })
+      expect(boxes()).toEqual(['a 단지', 'b 단지'])
+      const [a, b] = [0, 1].map((index) => createdMarkerButton(fakeSdk, index))
+      const zoomTo = (zoom: number) => act(() => { fakeSdk.setCurrentZoom(zoom); fakeSdk.emitIdle() })
+
+      await hoverWithMouse(a)
+      expect(onMarkerHighlight).toHaveBeenLastCalledWith('a')
+      zoomTo(12)
+      expect(boxes()).toEqual(['단지 2곳'])
+      expect(a.querySelector('.housing-map-marker__card')).toHaveTextContent(/^단지 2곳/)
+      expect(onMarkerHighlight).toHaveBeenLastCalledWith(null)
+      fireEvent.pointerLeave(a, { pointerType: 'mouse' })
+
+      zoomTo(14)
+      await hoverWithMouse(b)
+      expect(onMarkerHighlight).toHaveBeenLastCalledWith('b')
+      zoomTo(12)
+      expect(b).not.toHaveClass('is-previewing')
+      expect(onMarkerHighlight).toHaveBeenLastCalledWith(null)
+    })
+  })
+
   it.each(['pointerUp', 'pointerCancel'] as const)('모바일에서 누르는 동안만 마커를 펼치고 %s 뒤에는 접는다', async release => {
     vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() })))
     const fakeSdk = createFakeSdk()
     const onHighlight = vi.fn()
     const markers = ['a', 'b'].map(id => ({ ...markerPresentation, id,
-      latitude: 37.6, longitude: 127, name: id }))
+      latitude: 37.6, longitude: id === 'a' ? 127 : 127.1, name: id }))
     loadNaverMapsSdkMock.mockResolvedValue(fakeSdk.maps)
     render(<NaverMap representation="INDIVIDUAL" markers={markers} onMarkerHighlight={onHighlight} />)
     await waitFor(() => expect(fakeSdk.markerConstructor).toHaveBeenCalledTimes(2))
@@ -1584,6 +1789,8 @@ describe('NaverMap', () => {
     fireEvent.pointerEnter(b, { pointerType: 'touch' })
     fireEvent.pointerDown(b, { pointerType: 'touch' })
     expect(a).not.toHaveClass('is-previewing')
+    expect(b).not.toHaveClass('is-previewing')
+    await act(() => new Promise(resolve => setTimeout(resolve, MARKER_HOVER_DELAY_MS)))
     expect(b).toHaveClass('is-previewing')
     expect(onHighlight).toHaveBeenLastCalledWith('b')
     expect(fakeSdk.markerInstances[1].setZIndex).toHaveBeenLastCalledWith(4_000_000)
@@ -1598,6 +1805,36 @@ describe('NaverMap', () => {
     expect(fakeSdk.markerInstances[1].setZIndex).toHaveBeenLastCalledWith(1_000_001)
   })
 
+  it('마커를 누른 채 다른 손가락을 대거나 지도를 끌면 펼친 카드를 접는다', async () => {
+    vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() })))
+    const fakeSdk = createFakeSdk()
+    loadNaverMapsSdkMock.mockResolvedValue(fakeSdk.maps)
+    render(<NaverMap representation="INDIVIDUAL" markers={[{ ...markerPresentation, id: 'a', latitude: 37.6, longitude: 127, name: 'a' }]} />)
+    await waitFor(() => expect(fakeSdk.markerConstructor).toHaveBeenCalledOnce())
+    const a = createdMarkerButton(fakeSdk, 0)
+
+    fireEvent.pointerDown(a, { pointerType: 'touch', pointerId: 1, clientX: 100, clientY: 100 })
+    fireEvent.pointerMove(a, { pointerType: 'touch', pointerId: 1, clientX: 102, clientY: 100 })
+    await act(() => new Promise(resolve => setTimeout(resolve, MARKER_HOVER_DELAY_MS)))
+    expect(a).toHaveClass('is-previewing')
+    fireEvent.pointerDown(document.body, { pointerType: 'touch', pointerId: 2 })
+    expect(a).not.toHaveClass('is-previewing')
+    fireEvent.pointerUp(a, { pointerType: 'touch', pointerId: 1 })
+
+    fireEvent.pointerDown(a, { pointerType: 'touch', pointerId: 3, clientX: 100, clientY: 100 })
+    await act(() => new Promise(resolve => setTimeout(resolve, MARKER_HOVER_DELAY_MS)))
+    expect(a).toHaveClass('is-previewing')
+    fireEvent.pointerMove(a, { pointerType: 'touch', pointerId: 3, clientX: 120, clientY: 100 })
+    expect(a).not.toHaveClass('is-previewing')
+    fireEvent.pointerUp(a, { pointerType: 'touch', pointerId: 3 })
+
+    // 바로 끌기 시작한 손가락에는 카드가 한 번도 비치지 않는다.
+    fireEvent.pointerDown(a, { pointerType: 'touch', pointerId: 4, clientX: 100, clientY: 100 })
+    fireEvent.pointerMove(a, { pointerType: 'touch', pointerId: 4, clientX: 120, clientY: 100 })
+    await act(() => new Promise(resolve => setTimeout(resolve, MARKER_HOVER_DELAY_MS)))
+    expect(a).not.toHaveClass('is-previewing')
+  })
+
   it.each(['touch', 'pen'])('호버 수집이 연결되어도 모바일 %s 선택은 손을 떼면 접히고 호버 정보를 붙이지 않는다', async pointerType => {
     vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }))
     const fakeSdk = createFakeSdk()
@@ -1610,7 +1847,7 @@ describe('NaverMap', () => {
     const onSelect = vi.fn()
     const onHighlight = vi.fn()
     const markers = ['a', 'b'].map(id => ({ ...markerPresentation, id,
-      latitude: 37.6, longitude: 127, name: id }))
+      latitude: 37.6, longitude: id === 'a' ? 127 : 127.1, name: id }))
     render(<NaverMap representation="INDIVIDUAL" markers={markers} markerHoverAnalytics={analytics}
       onMarkerSelect={onSelect} onMarkerHighlight={onHighlight} />)
     await waitFor(() => expect(fakeSdk.markerConstructor).toHaveBeenCalledTimes(2))
@@ -1618,6 +1855,7 @@ describe('NaverMap', () => {
     const b = createdMarkerButton(fakeSdk, 1)
     focusWithKeyboard(a)
     fireEvent.pointerDown(b, { pointerType })
+    await act(() => new Promise(resolve => setTimeout(resolve, MARKER_HOVER_DELAY_MS)))
     expect(fakeSdk.markerInstances[0].setZIndex).toHaveBeenLastCalledWith(1_000_000)
     expect(fakeSdk.markerInstances[1].setZIndex).toHaveBeenLastCalledWith(4_000_000)
     fireEvent.pointerUp(b, { pointerType })
@@ -1980,7 +2218,7 @@ describe('NaverMap', () => {
       } }]} />)
     expect(fakeSdk.markerConstructor).toHaveBeenCalledTimes(2)
     expect(firstButton).not.toBeInTheDocument()
-    expect(createdMarkerButton(fakeSdk, 1)).toHaveTextContent('월24만~')
+    expect(createdMarkerButton(fakeSdk, 1)).toHaveTextContent('/24만')
     expect(createdMarkerButton(fakeSdk, 1)).toHaveClass('is-selected')
     expect(fakeSdk.markerInstances[1].setZIndex).toHaveBeenLastCalledWith(3_000_000)
     rerender(<NaverMap representation="INDIVIDUAL" markers={[]} />)
@@ -2087,7 +2325,7 @@ describe('NaverMap', () => {
     expect(aButton).toHaveClass('is-selected', 'is-highlighted')
     expect(aButton.parentElement).not.toHaveClass('housing-marker-enter')
     const updatedC = screen.getByRole('button', { name: /^c 단지,/ })
-    expect(updatedC).toHaveTextContent('월25만~')
+    expect(updatedC).toHaveTextContent('/25만')
     expect(updatedC.parentElement).not.toHaveClass('housing-marker-enter')
     focus.mockRestore()
     unmount()
@@ -2206,6 +2444,22 @@ describe('NaverMap', () => {
       .toHaveClass('housing-marker-enter')
   })
 
+  it('지역 상자는 붐벼도 일부만이 아니라 모두 함께 작은 상자로 바뀐다', async () => {
+    const fakeSdk = createFakeSdk()
+    loadNaverMapsSdkMock.mockResolvedValue(fakeSdk.maps)
+    const region = (groupLabel: string, longitude: number) => ({ ...aggregateMarker, groupKey: groupLabel, groupLabel, latitude: 37.5, longitude })
+    const far = region('강동구', 129)
+    const { rerender } = render(<NaverMap representation="AGGREGATE"
+      aggregateMarkers={[region('마포구', 127), far]} onAggregateMarkerSelect={vi.fn()} />)
+    const small = (name: RegExp) => screen.getByRole('button', { name }).classList.contains('is-collapsed')
+    await screen.findByRole('button', { name: /^마포구/ })
+    expect([small(/^마포구/), small(/^강동구/)]).toEqual([false, false])
+
+    rerender(<NaverMap representation="AGGREGATE"
+      aggregateMarkers={[region('마포구', 127), region('은평구', 127), far]} onAggregateMarkerSelect={vi.fn()} />)
+    expect([small(/^마포구/), small(/^은평구/), small(/^강동구/)]).toEqual([true, true, true])
+  })
+
   it('줌으로 일부 마커만 다시 만들어도 겹침 순서는 단지 수와 위치로 고정한다', async () => {
     const fakeSdk = createFakeSdk()
     loadNaverMapsSdkMock.mockResolvedValue(fakeSdk.maps)
@@ -2264,7 +2518,7 @@ describe('NaverMap', () => {
   it('선택이나 줌만 바뀌면 등장 효과를 재생하지 않고 새 조회 마커에만 적용한다', async () => {
     const fakeSdk = createFakeSdk()
     const markers = ['a', 'b'].map((id, index) => ({
-      ...markerPresentation, id, latitude: 37.5, longitude: 127 + index * 0.001, name: `${id} 단지`,
+      ...markerPresentation, id, latitude: 37.5, longitude: 127 + index * 0.01, name: `${id} 단지`,
     }))
     loadNaverMapsSdkMock.mockResolvedValue(fakeSdk.maps)
     const { rerender } = render(<NaverMap representation="INDIVIDUAL" markers={markers} />)
@@ -2314,11 +2568,10 @@ describe('NaverMap', () => {
     )
     const markerButton = createdMarkerButton(fakeSdk, 0)
 
-    expect(markerButton).toHaveTextContent('보1천~')
-    expect(markerButton).toHaveTextContent('월23만~')
-    expect(markerButton).not.toHaveTextContent('㎡')
+    const box = markerButton.querySelector('.housing-map-marker__box')
+    expect(box).toHaveTextContent(/^LH 국민1천 \/23만$/)
     expect(markerButton).toHaveAccessibleName(
-      '서울 공공임대 1단지, 한국토지주택공사 · 국민임대, 전용면적 공고문 확인, 보증금 최소 10,000,000원, 월 임대료 최소 234,000원, 단지 상세 보기',
+      '서울 공공임대 1단지, 한국토지주택공사 · 국민임대, 전용면적 공고문 확인, 보증금 최소 10,000,000원, 월세 최소 234,000원, 단지 상세 보기',
     )
     expect(markerButton).not.toHaveAttribute('title')
     expect(markerButton).toHaveAttribute('aria-pressed', 'true')
@@ -2326,17 +2579,13 @@ describe('NaverMap', () => {
     await waitFor(() =>
       expect(fakeSdk.markerSetZIndex).toHaveBeenLastCalledWith(3_000_000),
     )
-    expect(Array.from(markerButton.querySelectorAll('.housing-map-marker__name'))
-      .map((node) => node.textContent)).toEqual(['LH', '국민'])
-    expect(markerButton.querySelector('.housing-map-marker__body')).toHaveTextContent(
-      '보1천~월23만~',
-    )
+    const width = markerWidth([marker])
     expect(fakeSdk.markerConstructor.mock.calls[0]?.[0]).toMatchObject({
-      icon: { anchor: { x: 16, y: 58 }, size: { width: 76, height: 58 } },
+      icon: { anchor: { x: width / 2, y: 55 }, size: { width, height: 55 } },
     })
   })
 
-  it('금액에 따라 폭이 바뀌어도 왼쪽 꼬리의 anchor와 지도 좌표를 유지한다', async () => {
+  it('금액에 따라 폭이 바뀌어도 가운데 꼬리 끝의 anchor와 지도 좌표를 유지한다', async () => {
     const fakeSdk = createFakeSdk()
     const marker: NaverMapMarker = {
       ...markerPresentation,
@@ -2362,12 +2611,12 @@ describe('NaverMap', () => {
     const width = Number.parseFloat(button.style.getPropertyValue('--marker-width'))
 
     expect(originalButton).not.toBeInTheDocument()
-    expect(button).toHaveTextContent('보90,071,992.5억~')
+    expect(button).toHaveTextContent('90,071,992.5억')
     expect(button).toHaveAccessibleName(expect.stringContaining('보증금 최소 9,007,199,254,740,991원'))
     expect(button).toHaveClass('is-selected')
     expect(width).toBeGreaterThan(originalWidth)
     expect(fakeSdk.markerConstructor.mock.calls[1]?.[0]).toMatchObject({
-      icon: { anchor: { x: 16, y: 58 }, size: { width, height: 58 } },
+      icon: { anchor: { x: width / 2, y: 55 }, size: { width, height: 55 } },
       position: { latitude: marker.latitude, longitude: marker.longitude },
     })
 
@@ -2378,7 +2627,7 @@ describe('NaverMap', () => {
     expect(restoredButton.style.getPropertyValue('--marker-width')).toBe(`${originalWidth}px`)
     expect(restoredButton).toHaveClass('is-selected')
     expect(fakeSdk.markerConstructor.mock.calls[2]?.[0]).toMatchObject({
-      icon: { anchor: { x: 16, y: 58 }, size: { width: originalWidth, height: 58 } },
+      icon: { anchor: { x: originalWidth / 2, y: 55 }, size: { width: originalWidth, height: 55 } },
       position: { latitude: marker.latitude, longitude: marker.longitude },
     })
   })
@@ -2418,11 +2667,11 @@ describe('NaverMap', () => {
     )
     const nextButton = createdMarkerButton(fakeSdk, 1)
     expect(previousButton).not.toBeInTheDocument()
-    expect(nextButton).toHaveTextContent('LH통합')
-    expect(nextButton).toHaveTextContent('보1억~')
-    expect(nextButton).toHaveTextContent('월24만~')
+    expect(nextButton).toHaveTextContent('LH 통합')
+    expect(nextButton).toHaveTextContent('1억 /')
+    expect(nextButton).toHaveTextContent('/24만')
     expect(nextButton).toHaveAccessibleName(
-      '테스트 단지, 한국토지주택공사 · 통합공공임대, 전용면적 공고문 확인, 보증금 최소 100,000,000원, 월 임대료 최소 240,000원, 단지 상세 보기',
+      '테스트 단지, 한국토지주택공사 · 통합공공임대, 전용면적 공고문 확인, 보증금 최소 100,000,000원, 월세 최소 240,000원, 단지 상세 보기',
     )
   })
 
@@ -2439,9 +2688,9 @@ describe('NaverMap', () => {
       expected: '보증금 최소 10,000,100원',
     },
     {
-      description: '정확한 월 임대료',
+      description: '정확한 월세',
       change: { monthlyRent: { ...markerPresentation.monthlyRent, exactLabel: '234,100원' } },
-      expected: '월 임대료 최소 234,100원',
+      expected: '월세 최소 234,100원',
     },
   ])('보이는 축약값이 같아도 $description 변경을 접근성 이름에 반영한다', async ({ change, expected }) => {
     const fakeSdk = createFakeSdk()
@@ -2465,7 +2714,8 @@ describe('NaverMap', () => {
     expect(fakeSdk.markerConstructor).toHaveBeenCalledTimes(2)
     expect(previousButton).not.toBeInTheDocument()
     const nextButton = createdMarkerButton(fakeSdk, 1)
-    expect(nextButton.textContent).toBe(previousButton.textContent)
+    expect(nextButton.querySelector('.housing-map-marker__box')!.textContent)
+      .toBe(previousButton.querySelector('.housing-map-marker__box')!.textContent)
     expect(nextButton).toHaveAccessibleName(expect.stringContaining(expected))
     expect(nextButton).not.toHaveAttribute('title')
   })
@@ -2475,27 +2725,27 @@ describe('NaverMap', () => {
     change: Partial<MapMarkerPresentation>
     expected: string
   }>([
-    { description: '기관 축약값', change: { agencyLabel: 'SH' }, expected: 'SH국민' },
-    { description: '임대유형 축약값', change: { rentalTypeLabel: '행복' }, expected: 'LH행복' },
+    { description: '기관 축약값', change: { agencyLabel: 'SH' }, expected: 'SH 국민' },
+    { description: '임대유형 축약값', change: { rentalTypeLabel: '행복' }, expected: 'LH 행복' },
     {
       description: '보증금 숫자',
       change: { deposit: { ...markerPresentation.deposit, digits: '2' } },
-      expected: '보2천~',
+      expected: '2천 /',
     },
     {
       description: '보증금 단위',
       change: { deposit: { ...markerPresentation.deposit, unit: '억' } },
-      expected: '보1억~',
+      expected: '1억 /',
     },
     {
       description: '월세 숫자',
       change: { monthlyRent: { ...markerPresentation.monthlyRent, digits: '25' } },
-      expected: '월25만~',
+      expected: '/25만',
     },
     {
       description: '월세 단위',
       change: { monthlyRent: { ...markerPresentation.monthlyRent, unit: '천' } },
-      expected: '월23천~',
+      expected: '/23천',
     },
   ])('$description 하나만 바뀌어도 표시를 갱신하고 선택·강조·포커스를 보존한다', async ({ change, expected }) => {
     const fakeSdk = createFakeSdk()
@@ -2555,7 +2805,7 @@ describe('NaverMap', () => {
     },
   )
 
-  it('금액 결측은 하이픈으로 표시하고 확인된 0원과 구분한다', async () => {
+  it('금액을 모두 모르면 한 번만 알리고 하나만 모르면 하이픈으로 0원과 구분한다', async () => {
     const fakeSdk = createFakeSdk()
     const marker: NaverMapMarker = {
       ...markerPresentation,
@@ -2570,10 +2820,9 @@ describe('NaverMap', () => {
     const { rerender } = render(<NaverMap representation="INDIVIDUAL" markers={[marker]} />)
     await waitFor(() => expect(fakeSdk.markerConstructor).toHaveBeenCalledOnce())
     const missingButton = createdMarkerButton(fakeSdk, 0)
-    expect(missingButton).toHaveTextContent('보-월-')
-    expect(missingButton).not.toHaveTextContent('~')
+    expect(missingButton.querySelector('.housing-map-marker__price')).toHaveTextContent(/^금액 정보 없음$/)
     expect(missingButton).toHaveAccessibleName(
-      '금액 확인 단지, 한국토지주택공사 · 국민임대, 전용면적 공고문 확인, 보증금 공고문 확인, 월 임대료 공고문 확인, 단지 상세 보기',
+      '금액 확인 단지, 한국토지주택공사 · 국민임대, 전용면적 공고문 확인, 보증금 정보 없음, 월세 정보 없음, 단지 상세 보기',
     )
 
     rerender(<NaverMap representation="INDIVIDUAL" markers={[{
@@ -2582,10 +2831,9 @@ describe('NaverMap', () => {
     }]} />)
 
     const zeroButton = createdMarkerButton(fakeSdk, 1)
-    expect(zeroButton).toHaveTextContent('보0원~월-')
-    expect(zeroButton.querySelectorAll('.housing-map-marker__from')).toHaveLength(1)
+    expect(zeroButton.querySelector('.housing-map-marker__price')).toHaveTextContent(/^0원 \/-$/)
     expect(zeroButton).toHaveAccessibleName(
-      '금액 확인 단지, 한국토지주택공사 · 국민임대, 전용면적 공고문 확인, 보증금 최소 0원, 월 임대료 공고문 확인, 단지 상세 보기',
+      '금액 확인 단지, 한국토지주택공사 · 국민임대, 전용면적 공고문 확인, 보증금 최소 0원, 월세 정보 없음, 단지 상세 보기',
     )
   })
 
@@ -2606,10 +2854,8 @@ describe('NaverMap', () => {
     const { rerender } = render(<NaverMap representation="INDIVIDUAL" markers={[marker]} />)
     await waitFor(() => expect(fakeSdk.markerConstructor).toHaveBeenCalledOnce())
     const button = createdMarkerButton(fakeSdk, 0)
-    const top = button.querySelector('.housing-map-marker__metadata')
 
-    expect(top).toHaveTextContent(/^공고문 확인$/)
-    expect(top).toHaveAttribute('data-missing-summary', 'true')
+    expect(button.querySelector('.housing-map-marker__header')).toHaveTextContent(/^유형 확인 필요$/)
     expect(button).toHaveAccessibleName(expect.stringContaining('공급기관 및 임대유형 공고문 확인'))
 
     rerender(<NaverMap representation="INDIVIDUAL" markers={[{
@@ -2617,9 +2863,7 @@ describe('NaverMap', () => {
       agencyLabel: 'LH',
       agencyName: '한국토지주택공사',
     }]} />)
-    const mixedTop = createdMarkerButton(fakeSdk, 1).querySelector('.housing-map-marker__metadata')
-    expect(mixedTop).toHaveTextContent('LH공고문 확인')
-    expect(mixedTop).toHaveAttribute('data-missing-position', 'last')
+    expect(createdMarkerButton(fakeSdk, 1).querySelector('.housing-map-marker__header')).toHaveTextContent(/^LH$/)
   })
 
   it('서버 집계 marker를 화면에서 다시 묶지 않고 0곳도 각각 표시한다', async () => {
@@ -2660,8 +2904,7 @@ describe('NaverMap', () => {
       throw new Error('서버 집계 marker 버튼을 찾을 수 없습니다.')
     }
 
-    expect(seoulButton).toHaveTextContent('서울')
-    expect(seoulButton).toHaveTextContent('0곳')
+    expect(seoulButton).toHaveTextContent(/^서울0$/)
     expect(seoulButton).toHaveAccessibleName(
       '서울 0곳, 다음 지역 단계로 확대해서 보기',
     )
@@ -2673,7 +2916,7 @@ describe('NaverMap', () => {
     expect(seoulButton).toHaveAttribute('data-next-stage', '3')
     expect(seoulButton).toHaveAttribute('data-expansion-zoom', '11')
     expect(seoulButton).toHaveAttribute('data-unique-complex-count', '0')
-    expect(gyeonggiButton).toHaveTextContent('경기42곳')
+    expect(gyeonggiButton).toHaveTextContent(/^경기42$/)
     expect(fakeSdk.fromCoordToOffset).not.toHaveBeenCalled()
 
     fireEvent.click(seoulButton)
@@ -2966,7 +3209,8 @@ describe('NaverMap', () => {
       '지도 인증에 실패했어요.',
     )
     expect(fakeSdk.destroyMap).toHaveBeenCalledOnce()
-    expect(fakeSdk.removeListener).toHaveBeenCalledTimes(4)
+    expect(fakeSdk.removeListener).toHaveBeenCalledTimes(6)
+    expect(fakeSdk.removeListener).toHaveBeenCalledWith(expect.objectContaining({ eventName: 'click' }))
     expect(fakeSdk.removeListener).toHaveBeenCalledWith(expect.objectContaining({ eventName: 'dragend' }))
     expect(fakeSdk.removeListener).toHaveBeenCalledWith(
       expect.objectContaining({ eventName: 'init' }),
@@ -3042,7 +3286,8 @@ describe('NaverMap', () => {
       '지도를 표시하지 못했어요.',
     )
     expect(fakeSdk.destroyMap).toHaveBeenCalledOnce()
-    expect(fakeSdk.removeListener).toHaveBeenCalledTimes(4)
+    expect(fakeSdk.removeListener).toHaveBeenCalledTimes(6)
+    expect(fakeSdk.removeListener).toHaveBeenCalledWith(expect.objectContaining({ eventName: 'click' }))
     expect(fakeSdk.removeListener).toHaveBeenCalledWith(expect.objectContaining({ eventName: 'dragend' }))
     expect(fakeSdk.removeListener).toHaveBeenCalledWith(
       expect.objectContaining({ eventName: 'init' }),

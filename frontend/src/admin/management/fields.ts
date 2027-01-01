@@ -1,6 +1,6 @@
 import { type JsonValue, type ManagementValues } from './managementContract'
 export const labels: Record<string, string> = {
-  INITIAL_REGISTER: '마이홈 신규 단지 최초 등록',
+  INITIAL_REGISTER: '마이홈 신규 단지 최초 등록', REGISTER_FROM_ANNOUNCEMENT: '공고문으로 단지 등록',
   UPDATE_FROM_JSON: 'JSON으로 공고 갱신', CORRECT_FROM_PDF: 'PDF로 공고 보정', CONFIRM_FROM_PDF: 'PDF와 같음 확인(변경 없음)', MERGE_SPLIT_COMPLEXES: '나뉜 단지 합치기',
   CORRECT_SUPPLY: '공급정보 일괄 보정', REVIEW_SUPPLY: '공급정보 범위 검토',
   SAVE_SUPPLY_MATCH: '원천 매칭 선택 저장', RELEASE_SUPPLY_MATCH: '원천 매칭 선택 해제',
@@ -13,7 +13,7 @@ export const labels: Record<string, string> = {
   PUBLIC_RENTAL: '분양전환 공공임대', PUBLIC_RENTAL_50Y: '50년 공공임대',
   // 합치기 전 이력·검토 스냅샷에 남은 코드
   PUBLIC_RENTAL_5Y: '5년 공공임대', PUBLIC_RENTAL_10Y: '10년 공공임대',
-  INTEGRATED_PUBLIC_RENTAL: '통합공공임대', REDEVELOPMENT_RENTAL: '재개발임대', ETC: '기타',
+  INTEGRATED_PUBLIC_RENTAL: '통합공공임대', REDEVELOPMENT_RENTAL: '재개발임대', PURCHASED_RENTAL: '매입임대', ETC: '기타',
   INDIVIDUAL: '개별난방', CENTRAL: '중앙난방', DISTRICT: '지역난방', APARTMENT: '아파트', OFFICETEL: '오피스텔',
   STAIR: '계단식', CORRIDOR: '복도식', MIXED: '혼합식', UNKNOWN: '확인 필요',
   NEW: '신규 모집', WAITLIST: '예비 입주자', NEW_SUPPLY: '신규 공급', RESUPPLY: '재공급',
@@ -22,6 +22,8 @@ export const labels: Record<string, string> = {
   UPDATE: '정보 수정', DELETE: '휴지통 이동', RESTORE: '복구', UPDATE_SUPPLY: '공급정보 수정',
   UPDATE_HOUSING_TYPE: '주택형 수정', UPDATE_HOUSING_TYPE_FROM_PDF: 'PDF 공고로 주택형 갱신',
   DELETE_HOUSING_TYPE_REPLACED: '공고문 주택타입과 같은 주택형 휴지통 이동',
+  LINK_FLOOR_PLANS: '평면도 연결', HIDE_FLOOR_PLANS: '평면도 숨기기', LINK_KAPT_COMPLEX: 'K-apt 단지 연결',
+  REPLACE_HOMES: '주택목록 저장', CLEAR_HOMES: '주택목록 삭제',
   UPDATE_SUPPLY_TARGET: '공급대상 임대조건 수정', SOURCE_REVIEW_ACKNOWLEDGE: '원천 변경 확인',
 }
 /** 같은 이름의 단지를 가르는 공급유형·세대수. 모르는 값은 뺀다. */
@@ -29,7 +31,7 @@ export function complexFacts(rental: string | null | undefined, households: numb
   return [rental ? labels[rental] ?? rental : '', households != null ? `${households.toLocaleString()}세대` : ''].filter(Boolean).join(' · ')
 }
 export const rentals = ['HAPPY_HOUSING', 'NATIONAL_RENTAL', 'PERMANENT_RENTAL', 'PUBLIC_RENTAL',
-  'PUBLIC_RENTAL_50Y', 'INTEGRATED_PUBLIC_RENTAL', 'REDEVELOPMENT_RENTAL', 'LONG_TERM_JEONSE', 'ETC']
+  'PUBLIC_RENTAL_50Y', 'INTEGRATED_PUBLIC_RENTAL', 'REDEVELOPMENT_RENTAL', 'LONG_TERM_JEONSE', 'PURCHASED_RENTAL', 'ETC']
 export const provinces = [['11','서울'],['26','부산'],['27','대구'],['28','인천'],['29','광주'],['30','대전'],['31','울산'],['36','세종'],
   ['41','경기'],['51','강원'],['43','충북'],['44','충남'],['52','전북'],['46','전남'],['47','경북'],['48','경남'],['50','제주']]
 export type Field = { name: string; label: string; type?: 'text' | 'number' | 'date' | 'url' | 'month' | 'time'; required?: boolean;

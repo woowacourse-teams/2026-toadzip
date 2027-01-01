@@ -5,6 +5,8 @@ import com.toadzip.backend.announcement.complex.repository.AnnouncementComplexRe
 import com.toadzip.backend.announcement.complex.service.AnnouncementComplexAdminLinks;
 import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.exception.AnnouncementNotFoundException;
+import com.toadzip.backend.announcement.home.dto.HomeCount;
+import com.toadzip.backend.announcement.home.repository.RecruitedHomeRepository;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
 import com.toadzip.backend.announcement.supply.domain.SupplyRow;
 import com.toadzip.backend.announcement.supply.dto.SupplySheetInput;
@@ -23,6 +25,7 @@ import com.toadzip.backend.datachange.exception.AdminDataStaleException;
 import com.toadzip.backend.datachange.repository.AdminDataChangeRepository;
 import com.toadzip.backend.housing.domain.ComplexHousingTypes;
 import com.toadzip.backend.housing.domain.HousingType;
+import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.repository.HousingComplexRepository;
 import com.toadzip.backend.housing.repository.HousingTypeRepository;
 import jakarta.persistence.EntityManager;
@@ -39,6 +42,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -72,6 +76,7 @@ public class SupplyCorrectionService {
     private final AnnouncementComplexAdminLinks adminLinks;
     private final AnnouncementComplexRepository announcementComplexes;
     private final AgencyComplexRepository agencyComplexes;
+    private final RecruitedHomeRepository recruitedHomes;
     private final EntityManager entities;
     private final PdfComplexLinking complexLinking;
     private final ReplacedNumberOnlyTypes replacedNumberOnlyTypes;
@@ -94,13 +99,16 @@ public class SupplyCorrectionService {
     }
 
     private List<SupplyCorrection.AnnouncementComplexView> announcementComplexes(Announcement announcement, SupplySheetView sheet) {
+        Map<Long, Integer> homeCounts = recruitedHomes.countByAnnouncementComplex(announcement.getId()).stream()
+                .collect(Collectors.toMap(HomeCount::announcementComplexId, count -> Math.toIntExact(count.homes())));
         return announcementComplexes.findAllByAnnouncementOrderByIdAsc(announcement).stream().map(complex -> {
-            var linked = complex.linkedComplex();
+            var linked = complex.soleComplex();
             int rowCount = (int) sheet.housingTypes().stream()
                     .filter(type -> complex.getId().equals(type.announcementComplexId())).count();
             return new SupplyCorrection.AnnouncementComplexView(complex.getId(), complex.getSourceComplexName(),
                     complex.getRoadAddress(), linked == null ? null : linked.getId(), linked == null ? null : linked.getName(),
-                    linked == null ? null : complex.getLinkMethod().name(), rowCount);
+                    linked == null ? null : complex.getLinkMethod().name(), rowCount, complex.linkedComplexes().size(),
+                    homeCounts.getOrDefault(complex.getId(), 0));
         }).toList();
     }
 
@@ -116,25 +124,28 @@ public class SupplyCorrectionService {
     /**
      * 공고문 PDF 단지마다 어느 단지인지 찾는다(자동 공개와 같은 규칙, {@link PdfComplexLinking}). rentalType은 화면이 보낸 공급유형으로,
      * 화면은 관리자가 미확정 공고 공개에서 고른 공급유형이 있으면 그 값을, 없으면 저장된 공고 값을 보낸다. 보내지 않으면 저장된 공고
-     * 값이다. 결과의 renamable은 관리자가 고치거나 등록하지 않은 단지인지다. 실제로 이름을 바꾸는지는 다른 공고의 단지명까지 보는 적용
-     * 미리보기가 정한다.
+     * 값이다. parcels는 트랜잭션을 열기 전에 찾아 둔 지번 주소의 필지다({@link ComplexResolutionService}). 결과의 renamable은 관리자가
+     * 고치거나 등록하지 않은 단지인지다. 실제로 이름을 바꾸는지는 다른 공고의 단지명까지 보는 적용 미리보기가 정한다.
      */
-    public SupplyCorrection.ComplexResolutions resolveComplexes(long id, SupplyCorrection.ComplexResolutionRequest request) {
+    public SupplyCorrection.ComplexResolutions resolveComplexes(long id, RentalType rentalType, PdfComplexes pdf,
+            LotParcels parcels) {
         var announcement = find(id);
-        var type = request.rentalType() != null ? request.rentalType() : announcement.getSupplyType();
-        var overviews = request.overviews().stream().map(overview -> new PdfComplexes.Overview(overview.name(),
-                overview.address(), overview.totalHouseholdCount())).toList();
-        return complexLinking.resolve(id, type, PdfComplexes.read(overviews, request.sheetComplexNames()));
+        var type = rentalType != null ? rentalType : announcement.getSupplyType();
+        return complexLinking.resolve(id, type, pdf, parcels);
     }
 
     /**
      * 공고 단지 하나의 연결 단지를 관리자가 바꾼다(ADMIN). 그 공고 단지의 주택형도 새 단지로 옮긴다(AnnouncementComplexAdminLinks.relink).
      * 화면이 본 뒤 공급정보나 연결이 바뀌었으면 거절한다. 돌려주는 작업실은 옮긴 연결을 보인다.
+     * 공급정보 보정은 쓰기 소유권 없이 돌므로 보정과 같은 순서(공고, 단지)로 행을 잠근 뒤 비교하고 연결할 주택형을 고른다.
      */
     @Transactional
     public SupplyCorrection.Workspace linkAnnouncementComplex(long id, long announcementComplexId,
             SupplyCorrection.ComplexLinkRequest request, String actor) {
-        var announcement = find(id);
+        var announcement = announcements.findByIdForUpdate(id).orElseThrow(AnnouncementNotFoundException::new);
+        announcement.requireOutOfTrash();
+        // 잠그기만 한다. 없는 단지와 휴지통 단지는 relink가 거절한다.
+        complexes.findByIdForUpdate(request.housingComplexId());
         if (!workspace(id).snapshotToken().equals(request.snapshotToken())) {
             throw new AdminDataStaleException("공급정보가 바뀌었습니다. 최신 값을 다시 불러온 뒤 연결하세요.");
         }
@@ -168,7 +179,7 @@ public class SupplyCorrectionService {
     SupplyCorrection.Preview preview(SupplySheetPlan plan, SupplyCorrection.Request request) {
         return new SupplyCorrection.Preview(hash(List.of(request, plan.after(), new TreeMap<>(plan.targetAdminModified()),
                 plan.candidates(), plan.warnings())), plan.before(), plan.after(), plan.warnings(),
-                plan.replacedHousingTypes());
+                plan.replacedHousingTypes().stream().map(ReplacedNumberOnlyTypes.Notice::message).toList());
     }
 
     @Transactional

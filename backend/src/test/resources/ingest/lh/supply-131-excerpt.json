@@ -1,0 +1,74 @@
+[
+  {
+    "dsSch": [
+      {
+        "PAN_ID": "2015122300020821",
+        "CCR_CNNT_SYS_DS_CD": "03",
+        "SPL_INF_TP_CD": "131",
+        "UPP_AIS_TP_CD": "13",
+        "AIS_TP_CD": "26"
+      }
+    ]
+  },
+  {
+    "dsList02Nm": [
+      {
+        "SX_PP_DS_NM": "전용여부",
+        "DNG_HS_ADR": "주택정보",
+        "LTR_SPL_RMNO": "공급호수",
+        "CNP_NM": "지자체명",
+        "QUP_CNT": "모집인원"
+      }
+    ],
+    "resHeader": [
+      {
+        "RS_DTTM": "20261227050647",
+        "SS_CODE": "Y"
+      }
+    ],
+    "dsList02": [
+      {
+        "SX_PP_DS_NM": "해당없음",
+        "DNG_HS_ADR": "전북 전주시",
+        "LTR_SPL_RMNO": "41",
+        "CNP_NM": "전북특별자치도",
+        "QUP_CNT": "82"
+      },
+      {
+        "SX_PP_DS_NM": "해당없음",
+        "DNG_HS_ADR": "전북 군산시",
+        "LTR_SPL_RMNO": "2",
+        "CNP_NM": "전북특별자치도",
+        "QUP_CNT": "4"
+      },
+      {
+        "SX_PP_DS_NM": "해당없음",
+        "DNG_HS_ADR": "전북 익산시",
+        "LTR_SPL_RMNO": "8",
+        "CNP_NM": "전북특별자치도",
+        "QUP_CNT": "16"
+      },
+      {
+        "SX_PP_DS_NM": "해당없음",
+        "DNG_HS_ADR": "전북 남원시",
+        "LTR_SPL_RMNO": "2",
+        "CNP_NM": "전북특별자치도",
+        "QUP_CNT": "4"
+      },
+      {
+        "SX_PP_DS_NM": "해당없음",
+        "DNG_HS_ADR": "전북 김제시",
+        "LTR_SPL_RMNO": "1",
+        "CNP_NM": "전북특별자치도",
+        "QUP_CNT": "2"
+      },
+      {
+        "SX_PP_DS_NM": "해당없음",
+        "DNG_HS_ADR": "전북 완주군",
+        "LTR_SPL_RMNO": "2",
+        "CNP_NM": "전북특별자치도",
+        "QUP_CNT": "4"
+      }
+    ]
+  }
+]

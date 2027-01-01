@@ -48,10 +48,10 @@ it('알림 관리 주소에서 종류별 설정을 보고 해제한다', async (
   fireEvent.click(screen.getByRole('tab', { name: '공고 1' }))
   expect(screen.getByText('가을 모집 공고')).toBeVisible()
   expect(screen.getByText('접수중')).toBeVisible()
-  expect(screen.getByText('접수 10.20 ~ 10.30')).toBeVisible()
+  expect(screen.getByText(/10월 30일/)).toBeVisible()
   expect(screen.queryByText('서울 행복주택')).not.toBeInTheDocument()
   fireEvent.click(screen.getByRole('tab', { name: '지역 1' }))
-  expect(screen.getByText('서울특별시 전체')).toBeVisible()
+  expect(screen.getByText('서울 전체')).toBeVisible()
   fireEvent.click(screen.getByRole('tab', { name: '단지 1' }))
   fireEvent.click(screen.getByRole('button', { name: '서울 행복주택 알림 취소' }))
   await waitFor(() => expect(screen.queryByText('서울 행복주택')).not.toBeInTheDocument())
@@ -71,7 +71,13 @@ it('비회원이 관리 주소로 직접 접속해도 설정을 노출하지 않
   expect(screen.queryByText('서울 행복주택')).not.toBeInTheDocument()
 })
 
+function startEditing() {
+  const edit = screen.queryByRole('button', { name: '편집' })
+  if (edit) fireEvent.click(edit)
+}
+
 function clearAllAlarms() {
+  startEditing()
   const all = screen.getByRole<HTMLInputElement>('checkbox', { name: '전체 선택' })
   if (!all.checked) fireEvent.click(all)
   fireEvent.click(screen.getByRole('button', { name: /^알림 끄기 \(\d+\)$/ }))
@@ -83,6 +89,7 @@ it('전체 해제는 현재 분류만 비우며 다른 분류와 취소한 선�
   session()
   render(<MemoryRouter initialEntries={['/mypage/notifications']}><App /></MemoryRouter>)
   await screen.findByText('서울 행복주택')
+  startEditing()
   fireEvent.click(screen.getByRole('checkbox', { name: '전체 선택' }))
   fireEvent.click(screen.getByRole('button', { name: /^알림 끄기 \(\d+\)$/ }))
   expect(screen.getByRole('group', { name: '알림 해제 확인' })).toHaveTextContent('단지 알림 1개')
@@ -159,6 +166,7 @@ it('전체 해제 중에는 다른 탭에서도 중복·개별 해제를 막는�
   expect(screen.queryByText('서울 행복주택')).not.toBeInTheDocument()
   expect(within(screen.getByRole('region', { name: '알림 관리' })).getByRole('tab', { name: '단지 0' })).toHaveFocus()
   fireEvent.click(screen.getByRole('tab', { name: '공고 1' }))
+  startEditing()
   expect(screen.getByRole('checkbox', { name: '전체 선택' })).toBeDisabled()
   expect(screen.queryByRole('button', { name: /알림 끄기|^알림 해제$/ })).not.toBeInTheDocument()
   expect(screen.getByRole('button', { name: '가을 모집 공고 알림 취소' })).toBeDisabled()
@@ -168,7 +176,7 @@ it('전체 해제 중에는 다른 탭에서도 중복·개별 해제를 막는�
   expect(writes).toBe(1)
   expect(screen.getByText('가을 모집 공고')).toBeVisible()
   expect(screen.getByText('접수중')).toBeVisible()
-  expect(screen.getByText('접수 10.20 ~ 10.30')).toBeVisible()
+  expect(screen.getByText(/10월 30일/)).toBeVisible()
 })
 
 it('선택 해제는 체크한 항목만 전송하고 다른 종류의 동일 ID는 유지한다', async () => {
@@ -183,7 +191,9 @@ it('선택 해제는 체크한 항목만 전송하고 다른 종류의 동일 ID
     return fetcher(url, options)
   }))
   render(<MemoryRouter initialEntries={['/mypage/notifications']}><App /></MemoryRouter>)
-  fireEvent.click(await screen.findByRole('checkbox', { name: '선택한 단지 선택' }))
+  await screen.findByText('선택한 단지')
+  startEditing()
+  fireEvent.click(screen.getByRole('checkbox', { name: '선택한 단지 선택' }))
   fireEvent.click(screen.getByRole('button', { name: '알림 끄기 (1)' }))
   fireEvent.click(within(screen.getByRole('group', { name: '알림 해제 확인' })).getByRole('button', { name: '알림 해제' }))
   await screen.findByText('선택한 알림을 해제했어요.')
@@ -238,7 +248,7 @@ it('지도 보관함은 받은 알림만 표시하고 설정은 마이페이지�
   fireEvent.click(screen.getByRole('tab', { name: '공고 1' }))
   expect(screen.getByRole('tabpanel', { name: '공고 1' })).toHaveTextContent('가을 모집 공고')
   fireEvent.click(screen.getByRole('tab', { name: '지역 1' }))
-  expect(screen.getByRole('tabpanel', { name: '지역 1' })).toHaveTextContent('서울특별시 전체')
+  expect(screen.getByRole('tabpanel', { name: '지역 1' })).toHaveTextContent('서울 전체')
 })
 
 it('이전 정보·계정 메뉴 주소는 마이페이지 요약과 개인정보 링크로 연결한다', async () => {
@@ -307,7 +317,7 @@ it('알림 분류는 키보드로 이동하고 비어 있는 분류도 선택할
 it('지역 알림 이름은 단지나 공고 상세 링크로 만들지 않는다', async () => {
   session()
   render(<MemoryRouter initialEntries={['/mypage/notifications?type=REGION']}><App /></MemoryRouter>)
-  expect(await screen.findByText('서울특별시 전체')).toBeVisible()
-  expect(screen.queryByRole('link', { name: '서울특별시 전체' })).not.toBeInTheDocument()
-  expect(screen.queryByRole('button', { name: '서울특별시 전체' })).not.toBeInTheDocument()
+  expect(await screen.findByText('서울 전체')).toBeVisible()
+  expect(screen.queryByRole('link', { name: '서울 전체' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: '서울 전체' })).not.toBeInTheDocument()
 })

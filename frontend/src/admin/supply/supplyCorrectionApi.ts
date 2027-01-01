@@ -4,10 +4,14 @@ import { parseSupplySheet, toSheetInput, type SupplySheet, type SupplySheetInput
 
 /**
  * 공고 단지. 주택형의 complexName이 이 name이며, PDF 단지를 주소로 대응할 때 쓴다.
- * linkMethod는 연결 방법(AUTO 주소 규칙·ADMIN 관리자·MIGRATED 기존 연결 이관), 연결이 없으면 null이다. rowCount는 이 공고 단지의 주택형 수다.
+ * linkMethod는 연결 방법(AUTO 주소 규칙·ADMIN 관리자·MIGRATED 기존 연결 이관), 연결이 없거나 여러 곳이면 null이다. rowCount는 이 공고 단지의 주택형 수다.
+ * homeCount는 주택목록으로 저장한 집 수, buildingCount는 연결한 건물 수다. 둘 다 이전 응답에는 없다.
  */
 export type ComplexLinkMethod = 'AUTO' | 'ADMIN' | 'MIGRATED'
-export type AnnouncementComplex = { id: number; name: string; roadAddress: string | null; housingComplexId: number | null; housingComplexName: string | null; linkMethod: ComplexLinkMethod | null; rowCount: number }
+export type AnnouncementComplex = { id: number; name: string; roadAddress: string | null; housingComplexId: number | null; housingComplexName: string | null; linkMethod: ComplexLinkMethod | null; rowCount: number
+  buildingCount?: number; homeCount?: number }
+/** 집마다 면적·금액·건물이 따로 있어 공급표가 아니라 주택목록에서 바꾸는 공고 단지인지. */
+export const fromHomeList = (complex: AnnouncementComplex | null) => (complex?.homeCount ?? 0) > 0
 /**
  * 공급 보정 작업실. supplyConfirmed가 false면 공고문으로 확인한 공고 공급표가 아직 없어 sheet가 비어 있고, 사용자 화면에는 공급정보가 보이지 않는다.
  * 이 필드가 없는 이전 응답은 확정한 공고로 읽는다.
@@ -28,7 +32,8 @@ function invalid(): never { throw new Error('공급정보 보정 응답이 올�
 function complex(value: unknown): AnnouncementComplex {
   if (!isRecord(value) || !count(value.id) || value.id <= 0 || typeof value.name !== 'string' || !nullableText(value.roadAddress)
     || !nullableId(value.housingComplexId) || !nullableText(value.housingComplexName)
-    || ![null, 'AUTO', 'ADMIN', 'MIGRATED'].includes(value.linkMethod as string | null) || !count(value.rowCount)) invalid()
+    || ![null, 'AUTO', 'ADMIN', 'MIGRATED'].includes(value.linkMethod as string | null) || !count(value.rowCount)
+    || ![value.buildingCount, value.homeCount].every(item => item === undefined || count(item))) invalid()
   return value as AnnouncementComplex
 }
 export function parseSupplyWorkspace(value: unknown): SupplyWorkspace {
@@ -43,8 +48,9 @@ const path = (id: string) => `/api/admin/announcements/${encodeURIComponent(id)}
 export async function loadSupplyWorkspace(id: string, signal?: AbortSignal): Promise<SupplyWorkspace> {
   return parseSupplyWorkspace(await requestManagementApi(path(id), 'GET', undefined, signal))
 }
-/** 단지 찾기 후보. renamable이면 관리자가 고치거나 등록하지 않은 단지라 적용할 때 공고의 단지명으로 이름이 바뀔 수 있다. */
-export type ComplexCandidate = { housingComplexId: number; name: string; roadAddress: string | null; supplyType: string | null; totalHouseholdCount: number | null; renamable: boolean }
+/** 단지 찾기 후보. renamable이면 관리자가 고치거나 등록하지 않은 단지라 적용할 때 공고의 단지명으로 이름이 바뀔 수 있다.
+ * sameName이면 주소로 찾아보지 못해 이름이 같은 것만 보고 고른 후보다. */
+export type ComplexCandidate = { housingComplexId: number; name: string; roadAddress: string | null; supplyType: string | null; totalHouseholdCount: number | null; renamable: boolean; sameName: boolean }
 /** PDF 단지와 주소로 짝지은 이 공고의 기관(LH·GH) 준비 단지. name은 기관 원천이 알려 준 단지명이다. */
 export type PairedAgencyComplex = { id: number; name: string; roadAddress: string | null; housingComplexId: number | null; housingComplexName: string | null }
 /** LINKED는 단지가 정해졌고, CHOOSE는 후보 가운데 관리자가 고르고, CONFLICT는 두 주소가 다른 단지를 가리키며, NEW는 등록된 단지가 없다. */
@@ -62,9 +68,9 @@ const outcomes: unknown[] = ['LINKED', 'CHOOSE', 'CONFLICT', 'NEW']
 const nullableCount = (value: unknown) => value === null || count(value)
 function candidate(value: unknown): ComplexCandidate {
   if (!isRecord(value) || !count(value.housingComplexId) || value.housingComplexId <= 0 || typeof value.name !== 'string' || !nullableText(value.roadAddress)
-    || !nullableText(value.supplyType) || !nullableCount(value.totalHouseholdCount) || typeof value.renamable !== 'boolean') invalid()
+    || !nullableText(value.supplyType) || !nullableCount(value.totalHouseholdCount) || typeof value.renamable !== 'boolean' || typeof value.sameName !== 'boolean') invalid()
   return { housingComplexId: value.housingComplexId, name: value.name, roadAddress: value.roadAddress as string | null, supplyType: value.supplyType as string | null,
-    totalHouseholdCount: value.totalHouseholdCount as number | null, renamable: value.renamable }
+    totalHouseholdCount: value.totalHouseholdCount as number | null, renamable: value.renamable, sameName: value.sameName }
 }
 function agencyComplex(value: unknown): PairedAgencyComplex | null {
   if (value === null) return null

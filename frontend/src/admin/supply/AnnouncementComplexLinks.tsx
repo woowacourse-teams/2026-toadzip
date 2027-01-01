@@ -1,12 +1,18 @@
 import { Fragment, useState, type ReactNode } from 'react'
+import { Link } from 'react-router'
 import { ComplexPicker } from '../management/ComplexPicker'
 import { ManagementError } from '../management/api'
-import { linkAnnouncementComplex, type AnnouncementComplex, type SupplyWorkspace } from './supplyCorrectionApi'
+import { fromHomeList, linkAnnouncementComplex, type AnnouncementComplex, type SupplyWorkspace } from './supplyCorrectionApi'
 import styles from './SupplyCorrection.module.css'
 import { useConfirm } from '../shared/ConfirmDialog'
 
 /** 관리자가 확인하기 전 연결만 표시한다. 관리자가 확인한 연결(ADMIN)은 예외가 아니므로 표시하지 않는다. */
 const unconfirmedLabels = { AUTO: '자동 연결 · 확인 전', MIGRATED: '기존 연결 이관 · 확인 전' } as const
+
+/** 이은 단지가 한 곳이면 그 이름, 여러 곳이면 건물 수다. 잇지 않았으면 null이다. */
+const linkedName = (complex: AnnouncementComplex) => complex.housingComplexName ?? (complex.buildingCount ? `건물 ${complex.buildingCount.toLocaleString()}곳` : null)
+
+export const unlinkedComplex = (complex: AnnouncementComplex) => linkedName(complex) === null
 
 /** 등록 단지와 이어졌지만 관리자가 아직 확인하지 않은 연결(자동 연결·기존 연결 이관)인지. 표 위 개수·배지·'연결 맞음' 버튼이 함께 쓴다. */
 export function unconfirmedLink(complex: AnnouncementComplex): complex is AnnouncementComplex & { linkMethod: keyof typeof unconfirmedLabels } {
@@ -42,15 +48,15 @@ export function useComplexLinks({ id, workspace, disabled, onLinked, onBusyChang
   /** 단지 묶음 머리 행. columns는 표의 열 수, warning은 머리 아래 경고 한 줄이다. */
   function head(target: AnnouncementComplex, columns: number, warning: ReactNode) {
     return <Fragment key={`head:${target.id}`}><tr className={styles.groupHead}><th scope="rowgroup" colSpan={columns} id={`complex-head-${target.id}`} tabIndex={-1}><div className={styles.groupHeadLine}>
-      <span className={styles.groupName}>{target.name}<small className={`${styles.hint} ${styles.complexAddress}`}>{target.roadAddress ?? '주소 미확인'}</small></span>
-      <span className={styles.groupLink}>→ {target.housingComplexName ?? <span className={styles.linkBadge} data-plain>미연결</span>}
+      <span className={styles.groupName}>{target.name}{(target.roadAddress || !fromHomeList(target)) && <small className={`${styles.hint} ${styles.complexAddress}`}>{target.roadAddress ?? '주소 미확인'}</small>}</span>
+      <span className={styles.groupLink}>→ {linkedName(target) ?? <span className={styles.linkBadge} data-plain>미연결</span>}{fromHomeList(target) && ` · 집 ${target.homeCount!.toLocaleString()}채`}
         {unconfirmedLink(target) && <span className={styles.linkBadge}>{unconfirmedLabels[target.linkMethod]}</span>}</span>
-      <div className={styles.rowActions}>
+      {fromHomeList(target) ? <Link to={`/admin/announcements/${id}?section=homes`}>주택목록 보기</Link> : <div className={styles.rowActions}>
         {unconfirmedLink(target) && <button type="button" disabled={disabled || busy} aria-label={`${target.name} 연결 맞음`}
           onClick={() => void link(target, target.housingComplexId!, target.housingComplexName ?? '')}>연결 맞음</button>}
         <button type="button" disabled={disabled || busy} aria-expanded={changing === target.id} aria-label={`${target.name} 단지 바꾸기`}
           onClick={() => setChanging(changing === target.id ? null : target.id)}>{changing === target.id ? '닫기' : '단지 바꾸기'}</button>
-      </div></div></th></tr>
+      </div>}</div></th></tr>
     {changing === target.id && <tr><td colSpan={columns} className={styles.expandedCell}><div role="group" aria-label={`${target.name} 연결 단지 찾기`}>
       <p className={styles.hint}>{`고른 단지에 연결하고 주택형 ${target.rowCount}개를 그 단지의 같은 전용면적 주택형으로 옮깁니다.`}</p>
       <ComplexPicker disabled={disabled || busy} initialQuery={target.housingComplexName ?? target.name} onSelect={item => void link(target, item.id, item.name)} />

@@ -6,7 +6,7 @@ import { HousingTypeEditor } from './HousingTypeEditor'
 import { ComplexTypesPanel } from './ComplexTypesPanel'
 import type { Evidence } from './extraction'
 import type { ComplexLabels, HousingCandidates } from './matching'
-import { complexFor, editCell, expectedHousingType, housingTypePrice, linkName, linkedHousingType, linkedHousingTypeId, pendingCell, pendingPrice, validCellValue, typeCountFromGroups, countFollowsTarget, type Cell, type Review, type ReviewFilter, type RowReview } from './review'
+import { areaOnlyTypeName, complexFor, editCell, expectedHousingType, housingTypePrice, linkName, linkedHousingType, linkedHousingTypeId, pendingCell, pendingPrice, validCellValue, typeCountFromGroups, countFollowsTarget, type Cell, type Review, type ReviewFilter, type RowReview } from './review'
 import { ReviewCells } from './ReviewCells'
 import { fieldName, houseTypesOf, typeSummary } from './supplyView'
 import styles from './PdfCorrection.module.css'
@@ -78,7 +78,7 @@ export function SupplyTypeDetail({ review: current, index, workspace, housing, c
     </div>}
     {priceFirst && <HousingTypePrice review={review} index={index} update={update} />}
     <p className={styles.hint}>{complexId === null ? <>단지가 미정입니다. {onJump && <Button data-design-system className={styles.quietButton} onClick={() => onJump('complex')}>단지 정하기로 이동</Button>}</>
-      : `${destination} · ${row.existing ? '공고에 등록된 주택형' : '공고에 추가할 주택형'}`}</p>
+      : `${destination} · ${row.existing ? '공고에 등록된 주택형' : '공고에 추가'}`}</p>
     {/* 공고문은 주택형(신청형) 하나로 모집하고, 단지에는 그 아래 주택타입을 따로 둔다. 모집수·임대조건은 이 주택형 한 줄에 둔다. */}
     {houses.length > 0 && <p>{`함께 모집하는 단지 주택타입: ${houses.map(house => house.area === null ? house.name : `${house.name}(전용 ${house.area}㎡)`).join(', ')}`}</p>}
     {source.constructedHouseholdCount != null && <p className={styles.hint}>{`공고문 건설호수 ${String(source.constructedHouseholdCount)}세대`}</p>}
@@ -87,6 +87,7 @@ export function SupplyTypeDetail({ review: current, index, workspace, housing, c
       ? `연결 주택타입: 저장하면 '${expected.name}'(전용 ${expected.exclusiveArea}㎡)에 연결합니다.`
       : linkName(review, index) ? `연결 주택타입: 이 단지에 '${linkName(review, index)}' 주택타입이 없어 저장하면 새로 만듭니다.`
         : '연결 주택타입: 주택형 표기를 정하면 연결할 주택타입을 알려 줍니다.'}</p>}
+    {expected && areaOnlyTypeName(linkName(review, index)) && expected.name !== linkName(review, index) && <p className={styles.hint}>공고에는 PDF 표기를 쓰고, 같은 면적으로 연결한 단지에는 기존 주택타입 이름을 유지합니다.</p>}
     {regrouped && <p className={styles.hint}>모집수는 표에서 다시 묶은 수를 따릅니다.</p>}
     <ReviewCells renderResult={draft ? cell => <HousingTypeEditor cell={cell} candidates={row.candidates} name={name}
       onChange={value => changeCells([editCell(cell, value)])} /> : undefined}

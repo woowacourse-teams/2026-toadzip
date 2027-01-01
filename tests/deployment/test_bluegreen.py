@@ -48,6 +48,9 @@ class Harness(module.Deployment):
     def compose(self, *args, environment=None, timeout=30):
         self.commands.append(args)
         if args[0] == "ps":
+            # A candidate that failed to start is restarting, so only --all lists it.
+            if self.failure == "candidate" and args[-1] == self.service + "-green" and "--all" not in args:
+                return ""
             return args[-1]
         if args[0] == "config":
             return '{"services":{"edge-nginx":{}}}'
@@ -267,6 +270,20 @@ class DeploymentTests(unittest.TestCase):
             self.runner.run()
         self.assertEqual(self.runner.config.read_text(), CONFIG)
         self.assertFalse(list(self.runner.runtime.glob("before-switch-*.conf.bak")))
+        # Left running it would restart, retry its migrations and change the schema under the active container.
+        self.assertEqual(self.runner.stopped, {self.service + "-green"})
+
+    def test_candidate_that_cannot_be_stopped_is_reported(self):
+        self.runner.failure = "candidate"
+        with patch.object(module, "docker", side_effect=self.refuse_stop), \
+                self.assertRaisesRegex(module.DeploymentError, self.service + "-green is still running"):
+            self.runner.run()
+        self.assertEqual(self.runner.config.read_text(), CONFIG)
+
+    def refuse_stop(self, *args, **kwargs):
+        if args[0] == "stop":
+            raise module.DeploymentError("stop failed")
+        return self.runner.docker(*args, **kwargs)
 
     def test_syntax_reload_and_request_verification_failures_restore_previous_route(self):
         for failure in ["syntax", "reload", "probe"]:

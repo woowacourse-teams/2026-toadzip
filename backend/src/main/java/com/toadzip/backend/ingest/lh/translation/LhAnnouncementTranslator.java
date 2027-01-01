@@ -3,6 +3,7 @@ package com.toadzip.backend.ingest.lh.translation;
 import com.toadzip.backend.announcement.domain.AgencyAnnouncementSnapshot;
 import com.toadzip.backend.announcement.domain.AnnouncementNameClassification;
 import com.toadzip.backend.announcement.domain.SourceKey;
+import com.toadzip.backend.announcement.home.domain.HomeListFile;
 import com.toadzip.backend.announcement.schedule.domain.ScheduleType;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.RentalType;
@@ -52,7 +53,10 @@ public class LhAnnouncementTranslator implements AgencyAnnouncementTranslator<Lh
         return new LhAnnouncementSource(catalog, details, mapper.map(catalog.getPanId(), details));
     }
 
-    /** 공급유형을 정할 수 있는 원천만 번역하므로 번역한 {@code snapshot.supplyType()}은 null이 아니다. */
+    /**
+     * 공급유형을 정할 수 있는 원천만 번역하므로 번역한 {@code snapshot.supplyType()}은 null이 아니다. 매입임대는 모집하는 집을 주택목록에서만
+     * 알 수 있어, 주택목록을 첨부하지 않은 공고로는 새 공고를 시작하지 않는다.
+     */
     @Override
     public Optional<AgencyAnnouncementTranslation> translate(LhAnnouncementSource source) {
         LhAnnouncementCatalogSourceView catalog = source.catalog();
@@ -63,7 +67,12 @@ public class LhAnnouncementTranslator implements AgencyAnnouncementTranslator<Lh
         }
         // LH 첨부는 게시판 첨부가 아니라 일정과 함께 원천 행으로 맞추므로 넘기지 않는다.
         return Optional.of(new AgencyAnnouncementTranslation(SourceKey.of(AgencyCode.LH, catalog.getPanId()),
-                snapshot(catalog, source.rows(), supplyType.get()), null, detailComplexes(source.details())));
+                snapshot(catalog, source.rows(), supplyType.get()), null, detailComplexes(source.details()),
+                supplyType.get() == RentalType.PURCHASED_RENTAL && !hasHomeList(source)));
+    }
+
+    private static boolean hasHomeList(LhAnnouncementSource source) {
+        return source.rows().attachments().stream().anyMatch(attachment -> HomeListFile.isNamed(attachment.name()));
     }
 
     @Override

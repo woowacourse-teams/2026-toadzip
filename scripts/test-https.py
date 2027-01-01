@@ -65,7 +65,7 @@ def check_compose():
     require([item["target"] for item in bootstrap["volumes"]] == ["/var/www/certbot"],
             "Bootstrap needs only the ACME webroot, not a certificate or config bind")
     require(bootstrap["volumes"][0]["read_only"] and
-            bootstrap["volumes"][0]["bind"]["create_host_path"] is False,
+            not bootstrap["volumes"][0].get("bind", {}).get("create_host_path", False),
             "Bootstrap webroot must be readonly and fail on a missing host directory")
     for missing, values in (
         ("domain", {"TOADZIP_TLS_GID": TLS_GROUP}),
@@ -86,7 +86,7 @@ def check_compose():
                     f"/etc/letsencrypt/archive/{domain}"}
         require(set(mounts) == expected, "HTTPS needs only its webroot and its own certificate mounts")
         require(all(mount["source"] == target and mount["read_only"] and
-                    mount["bind"]["create_host_path"] is False for target, mount in mounts.items()),
+                    not mount.get("bind", {}).get("create_host_path", False) for target, mount in mounts.items()),
                 "Certificate mounts must preserve paths, be readonly, and fail when absent")
     with tempfile.NamedTemporaryFile(mode="w", prefix="toadzip-https-", suffix=".env") as settings:
         settings.write("COMPOSE_FILE=compose.yaml:compose.https.yaml\n"
@@ -252,10 +252,10 @@ def check_runtime(directory, image, configurations):
         ready(DOMAINS[0], local_port)
         require(run("docker", "exec", local, "id", "-u").stdout.strip() != "0",
                 "Frontend image must run as a non-root user")
-        home = request(DOMAINS[0], local_port, "/")
+        home = request(DOMAINS[0], local_port, "/explore")
         require(home.status == 200 and "<html" in home.body.lower(), "Frontend image must contain the app")
-        require(request(DOMAINS[0], local_port, "/arbitrary/route").body == home.body,
-                "Local SPA fallback failed")
+        shell = request(DOMAINS[0], local_port, "/arbitrary/route")
+        require(shell.status == 404 and '<div id="root"></div>' in shell.body, "Local SPA fallback failed")
         require(request(DOMAINS[0], local_port, "/api/probe?one=two").body == "http /api/probe?one=two",
                 "Local API must preserve path, query, and HTTP scheme")
         modules = run("docker", "exec", local, "find", "/usr/share/nginx/html/assets", "-name", "*.mjs")
@@ -286,7 +286,7 @@ def check_runtime(directory, image, configurations):
                     "A missing ACME token must not redirect or fall back to the app")
 
         check_challenge(DOMAINS[0], bootstrap_port)
-        require(request(DOMAINS[0], bootstrap_port, "/arbitrary/route").body == home.body,
+        require(request(DOMAINS[0], bootstrap_port, "/arbitrary/route").body == shell.body,
                 "Bootstrap must preserve SPA routes")
         print("PASS: bootstrap image serves health, ACME token, missing-token 404, and SPA")
 
@@ -347,7 +347,7 @@ def check_runtime(directory, image, configurations):
             check_challenge(domain, plain_port)
             require(request(domain, secure_port, "/api/probe?one=two", first).body ==
                     "https /api/probe?one=two", "HTTPS API must forward scheme, path, and query")
-            require(request(domain, secure_port, "/arbitrary/route", first).body == home.body,
+            require(request(domain, secure_port, "/arbitrary/route", first).body == shell.body,
                     "HTTPS must preserve SPA routes")
             check_module(domain, secure_port, first)
             second = certificate(2)

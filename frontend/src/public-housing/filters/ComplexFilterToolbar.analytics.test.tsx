@@ -35,7 +35,7 @@ it.each(['desktop', 'mobile'])('%s 전체 패널의 즉시 적용과 초기화�
   expect(capture).toHaveBeenCalledWith('apply_filter', expect.objectContaining({
     filter_edit_id: opened?.filter_edit_id, apply_mode: 'reset', operation: 'reset', changed_fields: ['agency'],
   }))
-  expect(screen.getByRole(layout === 'mobile' ? 'dialog' : 'region', { name: '전체 필터' })).toBeVisible()
+  expect(screen.getByRole(layout === 'mobile' ? 'dialog' : 'region', { name: '필터' })).toBeVisible()
   expect(capture.mock.calls.filter(([event]) => event === 'filter_closed')).toHaveLength(0)
   fireEvent.click(screen.getByRole('button', { name: layout === 'mobile' ? '단지 필터 닫기' : '전체 필터 패널 닫기' }))
   await waitFor(() => expect(capture).toHaveBeenCalledWith('filter_closed', expect.objectContaining({

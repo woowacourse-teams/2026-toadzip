@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { IconButton } from '../design-system/components/IconButton'
 import { Icon } from '../design-system/components/Icon'
 import styles from './NotificationDialog.module.css'
+import { closeDialog, showDialog } from '../design-system/exitMotion'
 
 export function NotificationDialog({ title, children, onClose }: {
   readonly title: string; readonly children: ReactNode; readonly onClose: () => void
@@ -13,10 +14,10 @@ export function NotificationDialog({ title, children, onClose }: {
   useLayoutEffect(() => {
     const previous = document.activeElement
     const dialog = dialogRef.current
-    dialog?.showModal()
+    showDialog(dialog)
     titleRef.current?.focus()
     return () => {
-      dialog?.close()
+      closeDialog(dialog)
       if (previous instanceof HTMLElement && previous.isConnected) previous.focus({ preventScroll: true })
     }
   }, [])

@@ -37,6 +37,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.jdbc.Sql;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
@@ -173,6 +174,123 @@ class AnnouncementHousingTypeUpdateIntegrationTest {
         var stored = entities.find(HousingType.class, type.getId());
         assertThat(stored.getName()).isEqualTo("36A");
         assertThat(stored.getTotalHouseholdCount()).isEqualTo(7);
+    }
+
+    @Test
+    void 단지_전체와_맞던_세대수_합을_깨는_공고_세대수는_쓰지_않고_나머지는_반영한다() throws Exception {
+        // 단지 전체 100세대 = 36형 60 + 46형 40. 공고문은 두 주택형을 합친 100을 36A 건설호수로 적었다.
+        ReflectionTestUtils.setField(type, "totalHouseholdCount", 60);
+        entities.persist(HousingTypeFixtures.createFromAnnouncement(complex, "source-46", "46",
+                new BigDecimal("46.9"), null, 40));
+        entities.flush();
+        var request = request();
+        value(request, "row:" + row.getId(), "36A", "50.6512", 100);
+
+        var preview = preview(request);
+        assertThat(preview.path("housingTypeWarnings").toString())
+                .contains("36: 공고 값으로 바꾸면 주택형 세대수 합이 단지 전체 100세대와 어긋나 세대수 60을(를) 유지합니다(공고 100).");
+        assertThat(preview.path("housingTypes").get(0).path("after").path("householdCount").asInt()).isEqualTo(60);
+        apply(request, preview).andExpect(status().isOk());
+        entities.flush(); entities.clear();
+
+        var stored = entities.find(HousingType.class, type.getId());
+        assertThat(stored.getName()).isEqualTo("36A");
+        assertThat(stored.getSupplyArea()).isEqualByComparingTo("50.6512");
+        assertThat(stored.getTotalHouseholdCount()).isEqualTo(60);
+    }
+
+    @Test
+    void 비어_있던_세대수를_채워_합이_넘쳐도_다시_적용할_때_지킨_세대수를_바꾸지_않는다() throws Exception {
+        // 단지 전체 100세대 = 36형 100 + 세대수를 모르는 59형. 공고문은 36형 130, 59형 20으로 읽혔다.
+        ReflectionTestUtils.setField(type, "totalHouseholdCount", 100);
+        var unknown = HousingTypeFixtures.createFromAnnouncement(complex, "source-59", "59",
+                new BigDecimal("59.9"), null, null);
+        entities.persist(unknown);
+        entities.flush();
+
+        for (int time = 1; time <= 2; time++) {
+            var request = request();
+            if (time == 1) { addType(request, "unknown", "59", 1).put("housingTypeId", unknown.getId()); }
+            value(request, keyOf(request, type), "36", null, 130);
+            value(request, keyOf(request, unknown), "59", null, 20);
+
+            var preview = preview(request);
+            assertThat(preview.path("housingTypeWarnings").toString())
+                    .contains("36: 공고 값으로 바꾸면 주택형 세대수 합이 단지 전체 100세대와 어긋나 세대수 100을(를) 유지합니다(공고 130).");
+            apply(request, preview).andExpect(status().isOk());
+            entities.flush(); entities.clear();
+
+            assertThat(entities.find(HousingType.class, type.getId()).getTotalHouseholdCount()).isEqualTo(100);
+            assertThat(entities.find(HousingType.class, unknown.getId()).getTotalHouseholdCount()).isEqualTo(20);
+        }
+    }
+
+    @Test
+    void 숫자_형명을_대신하는_새_주택형의_세대수로_맞던_합이_깨지면_저장하기_전에_알린다() throws Exception {
+        // 단지 전체 100세대 = 36형 60 + 46형 40. 36형은 새 주택형 36A로 바뀌는데, 공고문은 두 주택형을 합친 100을 적었다.
+        ReflectionTestUtils.setField(type, "totalHouseholdCount", 60);
+        entities.persist(HousingTypeFixtures.createFromAnnouncement(complex, "source-46", "46",
+                new BigDecimal("46.9"), null, 40));
+        entities.flush();
+        var request = request();
+        firstType(request).putNull("housingTypeId").putObject("newHousingType").put("name", "36A")
+                .put("exclusiveArea", new BigDecimal("36.91")).putNull("supplyArea");
+        value(request, "row:" + row.getId(), "36A", null, 100);
+
+        var preview = preview(request);
+
+        assertThat(preview.path("supply").path("replacedHousingTypes")).hasSize(1);
+        assertThat(preview.path("housingTypeWarnings").toString())
+                .contains("주택형 세대수 합 140세대가 단지 전체 100세대와 어긋납니다. 세대수를 확인하세요.");
+    }
+
+    @Test
+    void 새_주택형으로_나눠도_세대수_합이_단지_전체와_맞으면_공고_세대수를_반영한다() throws Exception {
+        // 새 주택형을 먼저 만든 뒤에도 미리보기와 같은 판단으로 쓴다.
+        ReflectionTestUtils.setField(type, "totalHouseholdCount", 100);
+        entities.flush();
+        var request = request();
+        value(request, "row:" + row.getId(), "36A", null, 70);
+        addType(request, "added", "36B", 1).putObject("newHousingType").put("name", "36B")
+                .put("exclusiveArea", new BigDecimal("36.91")).putNull("supplyArea");
+        value(request, "added", "36B", null, 30);
+
+        var preview = preview(request);
+        assertThat(preview.path("housingTypeWarnings").toString()).doesNotContain("단지 전체");
+        apply(request, preview).andExpect(status().isOk());
+        entities.flush(); entities.clear();
+
+        assertThat(entities.find(HousingType.class, type.getId()).getTotalHouseholdCount()).isEqualTo(70);
+        assertThat(typesNamed("36B")).singleElement().extracting(HousingType::getTotalHouseholdCount).isEqualTo(30);
+    }
+
+    @Test
+    void 숫자_형명이_나뉘어_휴지통으로_가면_그_세대수를_빼고_합이_맞는지_본다() throws Exception {
+        // 단지 전체 100세대 = 36형 50 + 46형 50. 공고문은 36을 36A 30·36B 30으로 나누고 46형을 40으로 적었다.
+        ReflectionTestUtils.setField(type, "totalHouseholdCount", 50);
+        var other = HousingTypeFixtures.createFromAnnouncement(complex, "source-46", "46",
+                new BigDecimal("46.9"), null, 50);
+        entities.persist(other);
+        entities.flush();
+        var request = request();
+        firstType(request).putNull("housingTypeId").putObject("newHousingType").put("name", "36A")
+                .put("exclusiveArea", new BigDecimal("36.91")).putNull("supplyArea");
+        value(request, "row:" + row.getId(), "36A", null, 30);
+        addType(request, "split", "36B", 1).putObject("newHousingType").put("name", "36B")
+                .put("exclusiveArea", new BigDecimal("36.91")).putNull("supplyArea");
+        value(request, "split", "36B", null, 30);
+        addType(request, "other", "46", 2).put("housingTypeId", other.getId());
+        value(request, "other", "46", null, 40);
+
+        var preview = preview(request);
+        assertThat(preview.path("supply").path("replacedHousingTypes")).hasSize(1);
+        assertThat(preview.path("housingTypeWarnings").toString()).doesNotContain("단지 전체");
+        apply(request, preview).andExpect(status().isOk());
+        entities.flush(); entities.clear();
+
+        assertThat(entities.find(HousingType.class, other.getId()).getTotalHouseholdCount()).isEqualTo(40);
+        assertThat(jdbc.queryForObject("SELECT sum(total_household_count) FROM housing_types "
+                + "WHERE housing_complex_id = ? AND NOT admin_deleted", Integer.class, complex.getId())).isEqualTo(100);
     }
 
     @Test
@@ -595,6 +713,55 @@ class AnnouncementHousingTypeUpdateIntegrationTest {
     }
 
     @Test
+    void 반올림하면_면적이_같은_숫자_형명은_휴지통으로_옮기고_반올림해도_다르면_남긴다() throws Exception {
+        var different = HousingTypeFixtures.createFromAnnouncement(complex, "source-37", "37", new BigDecimal("36.92"), null, null);
+        entities.persist(different);
+        entities.flush();
+        var request = request();
+        var input = firstType(request);
+        input.putNull("housingTypeId");
+        input.put("exclusiveArea", new BigDecimal("36.914"));
+        input.putObject("newHousingType").put("name", "36A").put("exclusiveArea", new BigDecimal("36.914"));
+
+        var preview = preview(request);
+        assertThat(preview.path("supply").path("replacedHousingTypes").valueStream().map(JsonNode::asText).toList())
+                .containsExactly("단지 '" + complex.getName() + "'의 주택타입 '36'(전용 36.91㎡)은(는) 공고문 주택타입 '36A'와(과) 같은 집이라 저장하면 휴지통으로 옮깁니다.");
+        apply(request, preview).andExpect(status().isOk());
+        entities.flush();
+        assertThat(jdbc.queryForObject("SELECT admin_deleted FROM housing_types WHERE id = ?", Boolean.class, type.getId()))
+                .isTrue();
+        assertThat(jdbc.queryForObject("SELECT admin_deleted FROM housing_types WHERE id = ?", Boolean.class, different.getId()))
+                .isFalse();
+    }
+
+    @Test
+    void 전용면적을_읽지_못한_주택형도_기존_주택타입에_연결하면_저장한다() throws Exception {
+        var request = request();
+        firstType(request).put("housingTypeId", type.getId()).putNull("exclusiveArea").putNull("supplyArea");
+
+        apply(request, preview(request)).andExpect(status().isOk());
+        entities.flush();
+        entities.clear();
+        assertThat(entities.find(SupplyRow.class, row.getId()).getHousingType().getId()).isEqualTo(type.getId());
+    }
+
+    @Test
+    void 공고와_연결한_주택형의_면적이_다르면_연결한_면적만_보고_다른_주택형을_지우지_않는다() throws Exception {
+        var other = HousingTypeFixtures.createFromAnnouncement(complex, "source-36a", "36A", new BigDecimal("36.91"), null, 16);
+        entities.persist(other);
+        entities.flush();
+        var request = request();
+        firstType(request).put("housingTypeId", other.getId()).put("exclusiveArea", new BigDecimal("36.21"));
+
+        var preview = preview(request);
+        assertThat(preview.path("supply").path("replacedHousingTypes").size()).isZero();
+        apply(request, preview).andExpect(status().isOk());
+        entities.flush();
+        assertThat(jdbc.queryForObject("SELECT admin_deleted FROM housing_types WHERE id = ?", Boolean.class, type.getId()))
+                .isFalse();
+    }
+
+    @Test
     void 이번_공고만_쓰던_숫자_형명은_연결을_바꾸면_미리보기에서_알리고_휴지통으로_옮긴다() throws Exception {
         var request = request();
         var input = firstType(request);
@@ -654,8 +821,8 @@ class AnnouncementHousingTypeUpdateIntegrationTest {
         // 적용 확인 창이 문장 모양에 기대지 않도록 휴지통 이동 안내만 따로 내려준다.
         assertThat(preview.path("supply").path("replacedHousingTypes").valueStream().map(JsonNode::asText).toList())
                 .containsExactlyInAnyOrder(
-                        "주택타입 '55'(전용 55.91㎡)은(는) 공고문 주택타입 '55B'와(과) 같은 집이라 저장하면 휴지통으로 옮깁니다.",
-                        "주택타입 '26'(전용 26.37㎡)은(는) 공고문 주택타입 '39.04'와(과) 같은 집이라 저장하면 휴지통으로 옮깁니다.");
+                        "단지 '" + complex.getName() + "'의 주택타입 '55'(전용 55.91㎡)은(는) 공고문 주택타입 '55B'와(과) 같은 집이라 저장하면 휴지통으로 옮깁니다.",
+                        "단지 '" + complex.getName() + "'의 주택타입 '26'(전용 26.37㎡)은(는) 공고문 주택타입 '39.04'와(과) 같은 집이라 저장하면 휴지통으로 옮깁니다.");
         apply(request, preview).andExpect(status().isOk());
         entities.flush(); entities.clear();
 
@@ -682,6 +849,12 @@ class AnnouncementHousingTypeUpdateIntegrationTest {
                 .put("category", "NEW_SUPPLY").put("displayOrder", displayOrder);
         added.putNull("id");
         return added;
+    }
+
+    private String keyOf(ObjectNode request, HousingType linked) {
+        return sheet(request).path("housingTypes").valueStream()
+                .filter(input -> input.path("housingTypeId").asLong() == linked.getId()).findFirst().orElseThrow()
+                .path("key").asText();
     }
 
     private List<HousingType> typesNamed(String name) {

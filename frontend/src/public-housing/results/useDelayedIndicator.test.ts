@@ -1,4 +1,5 @@
 import { act, renderHook } from '@testing-library/react'
+import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useDelayedIndicator, useDelayedLoadingView } from './useDelayedIndicator.ts'
 
@@ -78,6 +79,18 @@ describe('useDelayedLoadingView', () => {
     expect(result.current).toBe('B 로딩')
     act(() => vi.advanceTimersByTime(500))
     expect(result.current).toBe('B')
+  })
+
+  it('로딩을 표시할 시간과 응답이 겹치면 로딩 화면을 거치지 않고 바로 바꾼다', () => {
+    const { result } = renderHook(() => {
+      const [{ value, loading }, answer] = useState({ value: 'B 로딩', loading: true })
+      return { shown: useDelayedLoadingView(value, loading, true), answer }
+    })
+    act(() => {
+      vi.advanceTimersByTime(300)
+      result.current.answer({ value: 'B', loading: false })
+    })
+    expect(result.current.shown).toBe('B')
   })
 
   it('최소 표시 중에도 닫으면 바로 닫는다', () => {

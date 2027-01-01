@@ -1,5 +1,6 @@
 package com.toadzip.backend.notification.delivery.service;
 
+import com.toadzip.backend.eligibility.domain.RegionalDiscovery;
 import com.toadzip.backend.notification.delivery.domain.ClaimedNotificationDelivery;
 import com.toadzip.backend.notification.delivery.domain.NotificationRetryPolicy;
 import com.toadzip.backend.notification.delivery.domain.NotificationSendResult.Status;
@@ -22,16 +23,18 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 public class NotificationDeliveryService {
     private final NotificationDeliveryRepository deliveries;
     private final NotificationAudienceRepository audience;
+    private final EligibleNoticeAudience eligibleAudience;
     private final NotificationPushSender sender;
     private final TransactionTemplate transactions;
     private final Clock clock;
     private final NotificationRetryPolicy retry = new NotificationRetryPolicy();
 
     public NotificationDeliveryService(NotificationDeliveryRepository deliveries,
-            NotificationAudienceRepository audience, NotificationPushSender sender,
-            PlatformTransactionManager manager, Clock clock) {
+            NotificationAudienceRepository audience, EligibleNoticeAudience eligibleAudience,
+            NotificationPushSender sender, PlatformTransactionManager manager, Clock clock) {
         this.deliveries = deliveries;
         this.audience = audience;
+        this.eligibleAudience = eligibleAudience;
         this.sender = sender;
         this.transactions = new TransactionTemplate(manager);
         this.clock = clock;
@@ -96,10 +99,32 @@ public class NotificationDeliveryService {
             return NotificationSendResult.retryWindowExhausted();
         }
         if (!deliveries.hasCurrentBinding(delivery, now) || audience.visibleTitle(delivery.announcementId(), delivery.snapshot()).isEmpty()
-                || delivery.snapshot() == null
-                || !audience.isSubscribed(delivery.userId(), delivery.snapshot(), delivery.content(), delivery.occurredAt(), now)) {
-            return new NotificationSendResult(Status.SKIPPED, null, "AUDIENCE_OR_DEVICE_CHANGED", null);
+                || delivery.snapshot() == null) {
+            return audienceChanged();
+        }
+        if (delivery.snapshot().eligibleNoticeId() != null) {
+            return validateEligible(delivery, now);
+        }
+        if (!audience.isSubscribed(delivery.userId(), delivery.snapshot(), delivery.content(), delivery.occurredAt(),
+                now)) {
+            return audienceChanged();
         }
         return null;
+    }
+
+    private NotificationSendResult validateEligible(ClaimedNotificationDelivery delivery, Instant now) {
+        var discovery = eligibleAudience.find(delivery.userId(), delivery.snapshot().eligibleNoticeId(),
+                delivery.occurredAt(), now);
+        if (discovery.state() == RegionalDiscovery.State.RECHECKING) {
+            return NotificationSendResult.postponed("ELIGIBILITY_RECHECKING");
+        }
+        if (!discovery.regions().contains(delivery.content().targetId())) {
+            return audienceChanged();
+        }
+        return null;
+    }
+
+    private static NotificationSendResult audienceChanged() {
+        return new NotificationSendResult(Status.SKIPPED, null, "AUDIENCE_OR_DEVICE_CHANGED", null);
     }
 }

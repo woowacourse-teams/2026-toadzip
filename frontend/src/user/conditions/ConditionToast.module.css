@@ -2,7 +2,8 @@
   position: fixed;
   z-index: 1000;
   right: 0;
-  bottom: 28px;
+  /* 상세 아래쪽의 버튼 줄과 모바일 하단 메뉴를 가리지 않는 높이 */
+  bottom: calc(96px + env(safe-area-inset-bottom));
   left: 0;
   display: flex;
   justify-content: center;
@@ -28,12 +29,6 @@
 @keyframes rise {
   from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: none; }
-}
-
-@media (max-width: 767px), (hover: none) and (pointer: coarse) {
-  .region {
-    bottom: calc(96px + env(safe-area-inset-bottom));
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
