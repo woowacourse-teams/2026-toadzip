@@ -130,6 +130,27 @@ it('주소 검색이 실패한 건물은 까닭을 보이고 주소를 고쳐 �
   await waitFor(() => expect(saved()).toMatchObject({ buildings: [{ housingComplexId: 11 }, { address: { roadAddress: '경기도 수원시 팔달구 중앙로 22' } }] }))
 })
 
+it('주소를 찾을 건물이 여럿이면 주소 API가 막지 않도록 사이를 두고 찾는다', async () => {
+  const roads = ['경기도 수원시 팔달구 중앙로 20', '경기도 수원시 팔달구 중앙로 30']
+  const respond = request.getMockImplementation()!
+  let last = -Infinity
+  request.mockImplementation(async (path, ...rest) => {
+    if (path.startsWith('/api/admin/addresses')) {
+      const tooSoon = performance.now() - last < 900
+      last = performance.now()
+      if (tooSoon) throw new Error('주소 검색을 사용할 수 없습니다.')
+      return [{ ...address, roadAddress: new URLSearchParams(path.split('?')[1]).get('keyword') }]
+    }
+    if (path.endsWith('/preview')) return { version: 7, list: { ...list, buildings: roads.map((road, index) => building(`건물${index}`, road)) }, agencyHomeCount: 2, groups: [group],
+      buildings: roads.map(() => ({ registered: [], pnu: PNU, totalHouseholdCount: 8 })) }
+    return respond(path, ...rest)
+  })
+  open()
+
+  await waitFor(() => expect(screen.getByRole('button', { name: '저장하고 공개' })).toBeEnabled(), { timeout: 3_000 })
+  expect(screen.queryByText('주소 검색을 사용할 수 없습니다.')).toBeNull()
+})
+
 it('모집 유형이 비어 있으면 공개를 막고 채울 자리로 보낸다', async () => {
   const { onOpenBasics } = open({ data: { recruitmentType: null } })
   await waitFor(() => expect(screen.getByRole('button', { name: '비공개로 저장' })).toBeEnabled())
