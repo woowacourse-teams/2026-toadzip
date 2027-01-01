@@ -125,6 +125,15 @@ class AnnouncementCalendarTest {
     }
 
     @Test
+    void 마감이_그날의_마지막_순간이면_시각을_모르는_종일_일정으로_둔다() {
+        List<CalendarEvent> events = remaining(announcement, List.of(
+                schedule(ScheduleType.APPLICATION, "접수", "2026-12-07T10:00", "2026-12-09T23:59:59", null)));
+
+        assertThat(events.getFirst().allDay()).isTrue();
+        assertThat(events.getFirst().endAt().toLocalDate()).isEqualTo(END);
+    }
+
+    @Test
     void 띄어쓰기만_다른_같은_일정은_시각을_아는_쪽만_남긴다() {
         List<CalendarEvent> events = remaining(announcement, List.of(
                 schedule(ScheduleType.ETC, "서류제출 대상자발표", "2026-12-20T00:00", "2026-12-20T00:00", null),
