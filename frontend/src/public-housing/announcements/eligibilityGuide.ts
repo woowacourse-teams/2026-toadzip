@@ -170,10 +170,11 @@ function splitName(name: string) {
 
 /**
  * 이 사람들을 부르는 이름. 경우가 하나뿐일 때 고른 대상이나 '일반공급'을 되풀이하는 이름은 뺀다.
- * 다른 이름은 그 사람만 신청한다는 뜻이라 꼭 적는다.
+ * 다른 이름은 그 사람만 신청한다는 뜻이라 꼭 적는다. '일반공급'과 함께 적힌 이름은 누구나 신청하는 모집에서 따로 우대하는 사람이라 모두 뺀다.
  */
 export function calledNames({ names }: EligibilityApplicant, only: boolean, target: string | null) {
   const bare = (name: string) => name.replace(/\s|일반공급/g, '')
+  if (only && names.some((name) => bare(name) === '')) return []
   return only ? names.filter((name) => bare(name) !== '' && bare(name) !== bare(target ?? '')) : names
 }
 

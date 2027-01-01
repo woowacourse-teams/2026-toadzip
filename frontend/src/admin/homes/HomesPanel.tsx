@@ -12,6 +12,9 @@ import styles from './HomesPanel.module.css'
 const message = (cause: unknown) => cause instanceof Error ? cause.message : '요청을 처리하지 못했습니다.'
 const count = (value: number, unit: string) => `${value.toLocaleString()}${unit}`
 
+/** 주소 API는 짧은 시간에 여러 번 부르면 잠시 모두 거절한다. 쉬지 않으면 7~11곳에서 막혔고 1초에 한 곳이면 막히지 않았다. */
+const ADDRESS_INTERVAL_MS = 1_000
+
 /** 공개에 필요한데 비어 있는 기본정보. 서버의 공개 조건과 같다. */
 function missingBasics({ data }: ManagementDetailData) {
   return [['recruitmentType', '모집 유형'], ['applicationStartDate', '접수 시작일'], ['applicationEndDate', '접수 종료일']]
@@ -58,9 +61,13 @@ export function HomesPanel({ id, detail, onChanged, onBusyChange, onOpenBasics }
     const first = next.buildings.map(building => decideBuilding(rental, building, null))
     setDecisions(first); setReserves(next.groups.map(group => String(group.reserveCount ?? group.savedReserveCount ?? '')))
     setPreview(next); setWork(null)
-    // 등록된 단지로 정해지지 않은 건물만 주소를 하나씩 검색한다.
+    // 등록된 단지로 정해지지 않은 건물만 주소를 하나씩, 사이를 두고 검색한다.
+    let searchedBefore = false
     for (const [index, building] of next.buildings.entries()) {
       if (first[index]) continue
+      if (searchedBefore) await new Promise(resolve => setTimeout(resolve, ADDRESS_INTERVAL_MS))
+      if (controller.signal.aborted) return
+      searchedBefore = true
       const found = await findAddress(building.address, building.pnu, controller.signal)
       if (controller.signal.aborted) return
       setDecisions(current => replaced(current, index, searched(rental, next, index, found)))
