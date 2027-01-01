@@ -191,7 +191,7 @@ class MaintenanceFeeCollectionIntegrationTest {
         when(kapt.fetchListings(1)).thenReturn(new KaptListingPage(2, List.of(listing)));
         when(kapt.fetchListings(2)).thenReturn(new KaptListingPage(2, List.of()));
 
-        run();
+        assertThat(runToFailure()).isEqualTo("ALL_TARGETS_FAILED");
         assertThat(count("kapt_complexes")).isZero();
         assertThat(pendingFailures()).containsExactly("단지 목록");
 
