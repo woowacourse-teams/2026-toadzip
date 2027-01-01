@@ -361,6 +361,36 @@ class FloorPlanCollectionIntegrationTest {
     }
 
     @Test
+    void GH가_지운_주택형_그림을_숨기면_같은_공고의_지구_그림으로_채운다() throws Exception {
+        long complexId = complex("평택고덕 단지", PAJU);
+        link(announcement("GH:809", "GH"), "평택고덕 지구", "경기도 평택시 고덕동 1", complexId);
+        jdbc.sql("""
+                INSERT INTO gh_announcement_source (source_key, pbanc_no, board, kind_code, title, supply_type, region,
+                    posted_date, original_url, list_url, collected_at, districts)
+                VALUES ('GH:809', '809', 'RENTAL_HOUSE', '01', '평택고덕 행복주택 모집', '행복주택', '평택', DATE '2026-05-01',
+                    'https://apply.gh.or.kr/809', 'https://apply.gh.or.kr', now(), :districts)
+                """).param("districts", """
+                [{"name":"평택고덕 지구","images":[{"name":"26A 평면도","url":"https://gh/26a"},
+                  {"name":"26B 평면도","url":"https://gh/26b"}],
+                  "housingTypes":[
+                    {"name":"26A1 청년","exclusiveArea":"26.50","detail":{"images":["https://gh/image?1&atchFlag=gp"]}},
+                    {"name":"26B 청년","exclusiveArea":"26.80","detail":{"images":["https://gh/image?2&atchFlag=gp"]}}]}]
+                """).update();
+        run();
+        floorPlans(complexId).andExpect(jsonPath("$.data.floorPlans[*].imageUrl").value(Matchers.contains(
+                "https://gh/image?1&atchFlag=gp", "https://gh/image?2&atchFlag=gp")));
+
+        mockMvc.perform(put("/api/admin/housing-complexes/{id}/hidden-floor-plans", complexId)
+                .with(user("admin").roles("ADMIN")).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"version\":0,\"imageUrls\":[\"https://gh/image?1&atchFlag=gp\"]}"))
+                .andExpect(status().isOk());
+        run();
+
+        floorPlans(complexId).andExpect(jsonPath("$.data.floorPlans[*].imageUrl").value(Matchers.containsInAnyOrder(
+                "https://gh/26a", "https://gh/image?2&atchFlag=gp")));
+    }
+
+    @Test
     void 휴지통_주택형에_정한_평면도는_새_공고의_그림을_막지_않는다() throws Exception {
         long complexId = complex("화성 행복주택", HWASEONG);
         long typeId = housingType(complexId, "26", "26.80");
