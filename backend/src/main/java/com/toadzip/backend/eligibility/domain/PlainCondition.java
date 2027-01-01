@@ -58,8 +58,6 @@ final class PlainCondition {
     private static final List<ProfileRule> NOT_MARRIED = List.of(
             new Equals(ProfileField.FAMILY_TYPE, "UNMARRIED"), new Equals(ProfileField.FAMILY_TYPE, "SINGLE_PARENT"));
     private static final String HOMELESS_HOUSEHOLD = "세대원 모두 무주택";
-    /** 주택 면적마다 나눠 적은 상한: '(전용면적 60㎡ 이하) 해당 무주택세대구성원의 월평균소득이…'. */
-    private static final Pattern AREA_SCOPE = Pattern.compile("^\\((전용면적[^()]*)\\)");
     /** 줄이 뭉개진 표: '1인 (+20%p) 170% 160% 150% - 170%…', '41,700만원 이하 4,542만원 이하'. 어느 칸의 값인지 알 수 없다. */
     private static final Pattern FLATTENED_TABLE = Pattern.compile("(?:\\d+%[\\s-]+){2,}\\d+%|만원 이하 [\\d,]+만원 이하");
     /** 공고문이 붙인 꼬리표: '총 5년(【완화조건】 7년(2~3순위)) 이내'. */
@@ -196,8 +194,8 @@ final class PlainCondition {
         };
         whose(base.field()).ifPresent(details::add);
         details.addAll(raisedFor(check.rule()));
-        Matcher area = AREA_SCOPE.matcher(check.label());
-        return new Limit(kind(base.field()).label, area.find() ? area.group(1) + " 주택은 " + text : text, details);
+        String scoped = AreaBand.scope(check.label()).map(area -> area + " 주택은 " + text).orElse(text);
+        return new Limit(kind(base.field()).label, scoped, details);
     }
 
     /** 가구원 수별 금액. 기준표에 금액이 없으면 비율로 쓴다. */

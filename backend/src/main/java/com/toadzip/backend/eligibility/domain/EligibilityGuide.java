@@ -179,8 +179,8 @@ public record EligibilityGuide(List<TargetApplicants> targets, List<Applicant> u
                     .concat(path.checks().stream(), content.commonChecks().stream())
                     .collect(Collectors.partitioningBy(check -> check.appliesWhen() == null || check.acceptsOutside()));
             Predicate<GuidanceTarget> onPath = target -> path.id().equals(target.pathId());
-            List<String> names = path.label().equals(WHOLE_ANNOUNCEMENT)
-                    ? List.of() : List.of(plain.name(path.label()));
+            AreaBand.NamedPath label = AreaBand.read(path.label());
+            List<String> names = label.name().equals(WHOLE_ANNOUNCEMENT) ? List.of() : List.of(plain.name(label.name()));
             // 국가유공자처럼 이름이 곧 자격이면 '…에 해당하는지' 항목은 이름과 같은 말이라 뺀다. 그 이름이 공급대상 이름을 되풀이할 뿐이고
             // 다른 항목도 없으면 누가 해당하는지 모르는 것이다.
             Map<Boolean, List<String>> items = items(onPath).collect(
@@ -190,7 +190,9 @@ public record EligibilityGuide(List<TargetApplicants> targets, List<Applicant> u
                     .anyMatch(items.get(true)::contains);
             // 일부에게만 걸리는 조건을 누구나 갖출 조건으로 적으면 신청할 수 있는 사람이 자신을 뺀다.
             Stream<String> conditional = checks.get(false).stream().map(check -> check.label() + CONDITIONAL_NOTE);
-            return new Applicant(names, plain.who(checks.get(true)), plain.limits(checks.get(true)),
+            // 면적은 이름마다 되풀이하지 않고 신청하는 집의 조건으로 한 번만 적는다.
+            List<String> who = Stream.concat(label.housing().stream(), plain.who(checks.get(true)).stream()).toList();
+            return new Applicant(names, who, plain.limits(checks.get(true)),
                     Stream.concat(conditional, items.get(false).stream()).distinct().toList(),
                     page(path, guidances(onPath)), unresolved);
         }

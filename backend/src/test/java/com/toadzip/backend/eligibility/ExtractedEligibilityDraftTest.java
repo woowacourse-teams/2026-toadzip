@@ -98,6 +98,93 @@ class ExtractedEligibilityDraftTest {
     }
 
     @Test
+    void 면적마다_다른_공통_소득_기준은_그_면적의_공급행에만_건다() {
+        // 제9차 장기전세주택2: 60㎡ 이하는 120%, 60㎡ 초과는 150%다. 둘 다 만족해야 한다고 보면 84형에 지원할 수 있는 부부를 떨어뜨린다.
+        EligibilityContent content = byArea(List.of(areaUnit("1", "60.00"), areaUnit("2", "84.66")));
+        EligibilityProfile between = with(b(), HOUSEHOLD_MONTHLY_INCOME, 8_000_000L);
+        validate(content);
+
+        // 2025 도시근로자 2인 5,866,270원 × 120% = 7,039,524원, × 150% = 8,799,405원.
+        assertThat(status(content, between, "신청자격 (전용면적 60㎡ 이하)")).isEqualTo(Status.INELIGIBLE);
+        assertThat(status(content, between, "신청자격 (전용면적 60㎡ 초과)")).isEqualTo(Status.ELIGIBLE);
+        assertThat(units(content, "신청자격 (전용면적 60㎡ 이하)")).containsExactly("unit-1");
+        assertThat(units(content, "신청자격 (전용면적 60㎡ 초과)")).containsExactly("unit-2");
+        assertThat(status(content, with(b(), HOUSEHOLD_MONTHLY_INCOME, 7_039_524L), "신청자격 (전용면적 60㎡ 이하)"))
+                .isEqualTo(Status.ELIGIBLE);
+        assertThat(status(content, with(b(), HOUSEHOLD_MONTHLY_INCOME, 8_799_406L), "신청자격 (전용면적 60㎡ 초과)"))
+                .isEqualTo(Status.INELIGIBLE);
+    }
+
+    @Test
+    void 모집하는_집이_한_면적_기준에만_들면_경로를_나누지_않고_그_기준만_건다() {
+        EligibilityContent content = byArea(List.of(areaUnit("1", "84.66"), areaUnit("2", "73.96")));
+
+        assertThat(content.paths()).extracting(EligibilityContent.EligibilityPath::label).containsExactly("신청자격");
+        assertThat(status(content, with(b(), HOUSEHOLD_MONTHLY_INCOME, 8_000_000L), "신청자격")).isEqualTo(Status.ELIGIBLE);
+    }
+
+    @Test
+    void 전용면적을_모르는_공급행은_면적별_기준을_직접_확인하게_한다() {
+        EligibilityContent content = byArea(List.of(areaUnit("1", "84.66"), areaUnit("2", null)));
+
+        assertThat(status(content, b(), "신청자격 (전용면적 확인 필요)")).isEqualTo(Status.UNDETERMINED);
+        assertThat(guidance(content, "direct-path-2-area").items()).containsExactly(
+                "(전용면적 60㎡ 이하) 월평균소득의 120% 이하일 것", "(전용면적 60㎡ 초과) 월평균소득의 150% 이하일 것");
+    }
+
+    @Test
+    void 어느_면적_기준에도_들지_않는_공급행은_기준이_없다고_단정하지_않고_직접_확인하게_한다() {
+        Group common = new Group(COMMON, List.of(areaIncome("이하", 120, COMMON + ".requirements[0]")), List.of());
+        EligibilityContent content = ExtractedEligibilityDraft.build(source(
+                new ExtractedEligibility(common, List.of(), List.of(), evidence(), List.of()),
+                List.of(areaUnit("1", "59.55"), areaUnit("2", "84.66")))).content();
+
+        assertThat(status(content, b(), "신청자격 (그 밖의 면적)")).isEqualTo(Status.UNDETERMINED);
+        assertThat(units(content, "신청자격 (그 밖의 면적)")).containsExactly("unit-2");
+        assertThat(guidance(content, "direct-path-2-area").items())
+                .containsExactly("이 면적의 주택에 적용되는 기준(공고문에서 확인)");
+    }
+
+    @Test
+    void 판정하지_않는_안내만_면적으로_나뉘면_걸리지_않는_공급행의_지원_가능을_막지_않는다() {
+        Requirement savings = Requirement.of(RequirementKind.OTHER, null, null, null, null, null, null, null, Map.of(),
+                List.of(), null, List.of(), List.of(), List.of(), "(전용면적 60㎡ 초과) 청약통장 가입자일 것",
+                COMMON + ".requirements[0]");
+        Requirement income = Requirement.of(RequirementKind.INCOME, "HOUSEHOLD", null, null, null,
+                "URBAN_WORKER_MONTHLY_INCOME", 2025, 120, Map.of(), List.of(), null, List.of(), List.of(), List.of(),
+                "월평균소득의 120% 이하일 것", COMMON + ".requirements[1]");
+        EligibilityContent content = ExtractedEligibilityDraft.build(source(
+                new ExtractedEligibility(new Group(COMMON, List.of(savings, income), List.of()), List.of(), List.of(), evidence(),
+                        List.of()), List.of(areaUnit("1", "59.55"), areaUnit("2", "84.66")))).content();
+
+        assertThat(status(content, with(b(), HOUSEHOLD_MONTHLY_INCOME, 5_000_000L), "신청자격 (그 밖의 면적)"))
+                .isEqualTo(Status.ELIGIBLE);
+    }
+
+    @Test
+    void 대상마다_적은_면적별_소득_기준도_그_면적의_공급행에만_건다() {
+        Group route = new Group(YOUTH, List.of(areaIncome("이하", 120, YOUTH + ".requirements[0]"),
+                areaIncome("초과", 150, YOUTH + ".requirements[1]")), List.of());
+        ExtractedEligibility eligibility = new ExtractedEligibility(new Group(COMMON, List.of(), List.of()),
+                List.of(new Route("신혼부부", List.of("일반"), route)), List.of(), evidence(), List.of());
+        EligibilityContent content = ExtractedEligibilityDraft.build(
+                source(eligibility, List.of(areaUnit("1", "59.55"), areaUnit("2", "84.66")))).content();
+        EligibilityProfile between = with(b(), HOUSEHOLD_MONTHLY_INCOME, 8_000_000L);
+
+        assertThat(status(content, between, "신혼부부 (전용면적 60㎡ 이하)")).isEqualTo(Status.INELIGIBLE);
+        assertThat(status(content, between, "신혼부부 (전용면적 60㎡ 초과)")).isEqualTo(Status.ELIGIBLE);
+    }
+
+    @Test
+    void 공급행이_없는_미리보기는_면적별_기준을_모두_보인다() {
+        EligibilityContent content = ExtractedEligibilityDraft.preview(source(areaEligibility(), List.of()));
+
+        assertThat(content.paths()).extracting(path -> path.checks().stream().map(check -> check.label()).toList())
+                .containsExactly(List.of("(전용면적 60㎡ 이하) 월평균소득의 120% 이하일 것"),
+                        List.of("(전용면적 60㎡ 초과) 월평균소득의 150% 이하일 것"));
+    }
+
+    @Test
     void 출산자녀_가산을_받을_수_있는_사람은_기본_소득_상한을_넘어도_지원_가능으로_본다() {
         EligibilityContent content = draft(evidence());
         EligibilityProfile overLimit = with(b(), HOUSEHOLD_MONTHLY_INCOME, 6_452_898L);
@@ -1242,6 +1329,32 @@ class ExtractedEligibilityDraftTest {
                 List.copyOf(units), eligibility, base.incomeTables(), base.regionCodes()));
         validate(draft.content());
         return draft;
+    }
+
+    private EligibilityContent byArea(List<Unit> units) {
+        return ExtractedEligibilityDraft.build(source(areaEligibility(), units)).content();
+    }
+
+    private static ExtractedEligibility areaEligibility() {
+        Group common = new Group(COMMON, List.of(areaIncome("이하", 120, COMMON + ".requirements[0]"),
+                areaIncome("초과", 150, COMMON + ".requirements[1]")), List.of());
+        return new ExtractedEligibility(common, List.of(), List.of(), evidence(), List.of());
+    }
+
+    private static Source source(ExtractedEligibility eligibility, List<Unit> units) {
+        Source base = source(evidence(), null, List.of());
+        return new Source(base.referenceDate(), base.document(), units, eligibility, base.incomeTables(), base.regionCodes());
+    }
+
+    private static Unit areaUnit(String key, String area) {
+        return new Unit(key, "마곡 16단지", "형" + key, area == null ? null : new BigDecimal(area), 10L, 20L, "장기전세",
+                List.of("11500"), List.of(new Target("일반", 10)));
+    }
+
+    private static Requirement areaIncome(String side, int percent, String path) {
+        return Requirement.of(RequirementKind.INCOME, "HOUSEHOLD", null, null, null, "URBAN_WORKER_MONTHLY_INCOME", 2025,
+                percent, Map.of(), List.of(), null, List.of(), List.of(), List.of(),
+                "(전용면적 60㎡ " + side + ") 월평균소득의 " + percent + "% 이하일 것", path);
     }
 
     private static Unit unit(String key, Target... targets) {

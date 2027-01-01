@@ -295,11 +295,33 @@ class EligibilityGuideTest {
     void 주택_면적마다_다른_상한은_어느_주택의_금액인지_밝힌다() {
         EligibilityContent content = content(List.of(
                 income(100, "").replace("월평균소득 기준", "(전용면적 60㎡ 이하) 월평균소득의 100% 이하"),
-                income(150, "").replace("월평균소득 기준", "(전용면적 60㎡ 초과) 월평균소득의 150% 이하")), List.of(), "전체");
+                income(150, "").replace("월평균소득 기준", "(전용면적 60㎡ 초과) 월평균소득의 150% 이하")), List.of(),
+                Stream.of("59.97", "84.92").map(area -> new Unit(area, "마곡엠밸리", area, new BigDecimal(area), null, null,
+                        "장기전세", List.of(), List.of(new Target("전체", null, 10)))).toList());
 
-        assertThat(only(EligibilityGuide.of(content, STANDARDS, Map.of())).limits()).extracting(Limit::text).containsExactly(
+        List<Applicant> applicants = EligibilityGuide.of(content, STANDARDS, Map.of()).targets().stream()
+                .flatMap(target -> target.applicants().stream()).toList();
+        assertThat(applicants).extracting(Applicant::who)
+                .containsExactly(List.of("전용면적 60㎡ 이하 주택"), List.of("전용면적 60㎡ 초과 주택"));
+        assertThat(applicants).flatExtracting(Applicant::limits).extracting(Limit::text).containsExactly(
                 "전용면적 60㎡ 이하 주택은 가구원 수별 1인 382만원, 2인 587만원, 3인 817만원, 4인 881만원 이하",
                 "전용면적 60㎡ 초과 주택은 가구원 수별 1인 573만원, 2인 880만원, 3인 1,226만원, 4인 1,321만원 이하");
+    }
+
+    @Test
+    void 전용면적을_모르는_주택은_면적별_상한을_단정하지_않고_공고문에서_확인하게_한다() {
+        EligibilityContent content = content(List.of(
+                income(100, "").replace("월평균소득 기준", "(전용면적 60㎡ 이하) 월평균소득의 100% 이하")), List.of(),
+                List.of(new Unit("59.97", "마곡엠밸리", "59.97", new BigDecimal("59.97"), null, null,
+                                "장기전세", List.of(), List.of(new Target("전체", null, 10))),
+                        new Unit("미정", "마곡엠밸리", "미정", null, null, null,
+                                "장기전세", List.of(), List.of(new Target("전체", null, 10)))));
+
+        List<Applicant> applicants = EligibilityGuide.of(content, STANDARDS, Map.of()).targets().stream()
+                .flatMap(target -> target.applicants().stream()).toList();
+        assertThat(applicants).extracting(Applicant::who)
+                .containsExactly(List.of("전용면적 60㎡ 이하 주택"), List.of("전용면적을 공고문에서 확인해야 하는 주택"));
+        assertThat(applicants.getLast().limits()).isEmpty();
     }
 
     private static ProfileCheck check(ProfileRule rule, ProfileRule appliesWhen) {

@@ -26,6 +26,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
@@ -347,9 +349,10 @@ class EligibilityExtractionDraftIntegrationTest extends EligibilityIntegrationSu
         assertThat(texts(content.path("options"), "supplyUnitId")).containsExactly("unit-" + first);
     }
 
-    @Test
-    void 모집수가_0이어도_예비자를_모집하는_대상은_선택지에_잇는다() throws Exception {
-        // 예비입주자 모집 공고에 모집수 0과 예비자 수가 저장된 경우. 예비자로 신청할 수 있는 대상이라 거절하지 않는다.
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void 모집수가_0이거나_없어도_예비자를_모집하는_대상은_모집_중인_선택지에_잇는다(boolean zeroWinners) throws Exception {
+        // 예비입주자 모집 공고는 모집수를 0으로 적거나(다산진건) 아예 적지 않는다(구미송정). 예비자로 신청할 수 있는 대상이다.
         long announcement = notice(true);
         long row = jdbc.queryForObject("SELECT id FROM supply_rows WHERE announcement_id = ?", Long.class, announcement);
         jdbc.update("UPDATE supply_quotas SET household_count = 0 WHERE announcement_id = ? AND kind = 'WINNER'",
@@ -358,6 +361,12 @@ class EligibilityExtractionDraftIntegrationTest extends EligibilityIntegrationSu
                 SELECT c.id FROM supply_row_targets c JOIN announcement_supply_targets t ON t.id = c.supply_target_id
                 WHERE c.supply_row_id = ? AND t.label = '청년'
                 """, Long.class, row);
+        if (!zeroWinners) {
+            jdbc.update("""
+                    DELETE FROM supply_quotas q USING supply_quota_members m
+                    WHERE m.supply_quota_id = q.id AND m.supply_row_target_id = ? AND q.kind = 'WINNER'
+                    """, youthCell);
+        }
         Long reserve = jdbc.queryForObject("""
                 INSERT INTO supply_quotas (announcement_id, kind, household_count, admin_modified)
                 VALUES (?, 'RESERVE', 50, false) RETURNING id
